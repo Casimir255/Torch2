@@ -26,11 +26,13 @@ jobs:
           persist-credentials: false
 
       # The cache is outside of the repository's folder, so the game is only downloaded once.
+      # Set the repository variable GAME_CACHE to a folder that several runners on one machine should share.
       - name: Build, test and package
         shell: powershell
         env:
           GAME_BRANCH: ${{ inputs.game_branch }}
-        run: .\Build.ps1 -Version "1.0.0.$env:GITHUB_RUN_NUMBER" -GameCache "$env:RUNNER_TOOL_CACHE\ignite-se" -GameBranch "$env:GAME_BRANCH"
+          GAME_CACHE: ${{ vars.GAME_CACHE || format('{0}\ignite-se', runner.tool_cache) }}
+        run: .\Build.ps1 -Version "1.0.0.$env:GITHUB_RUN_NUMBER" -GameCache "$env:GAME_CACHE" -GameBranch "$env:GAME_BRANCH"
 
       - uses: actions/upload-artifact@v7
         if: always()

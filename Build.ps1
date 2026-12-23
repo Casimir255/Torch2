@@ -59,6 +59,18 @@ $stage = "$PSScriptRoot\obj\package"
 $game = "$PSScriptRoot\IgniteSE1\DedicatedServer64"
 
 if ($GameCache) {
+    # Runners on the same machine can share the folder, and the game's files must not change during a build.
+    New-Item -ItemType Directory -Force $GameCache | Out-Null
+    $giveUp = (Get-Date).AddHours(1)
+    while (-not $lock) {
+        try { $lock = [IO.File]::Open((Join-Path $GameCache "in-use.lock"), "OpenOrCreate", "ReadWrite", "None") }
+        catch [IO.IOException] {
+            if ((Get-Date) -gt $giveUp) { throw }
+            "Another build is using $GameCache. Waiting..."
+            Start-Sleep 10
+        }
+    }
+
     $source = Update-Game $GameCache $GameBranch
     if (-not (Test-Path -LiteralPath "$source\Sandbox.Game.dll")) { throw "SteamCMD didn't put the game's files in $source." }
     $link = Get-Item -LiteralPath $game -ErrorAction SilentlyContinue
