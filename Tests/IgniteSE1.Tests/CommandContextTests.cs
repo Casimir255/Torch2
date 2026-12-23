@@ -1,0 +1,127 @@
+using IgniteAPI.Attributes;
+using IgniteAPI.DTOs.WebSockets;
+using IgniteAPI.Models.Commands;
+using IgniteSE1.Commands;
+using IgniteSE1.Commands.Configs;
+using InstanceUtils.Services;
+using InstanceUtils.Services.Commands.Contexts;
+using Microsoft.Extensions.DependencyInjection;
+using System;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Xunit;
+
+namespace IgniteSE1.Tests
+{
+    /// <summary>What the console and the website may run, and what a command receives from the console.</summary>
+    public class CommandContextTests
+    {
+        [CommandGroup("sample", "Sample commands", CommandTypeEnum.Console)]
+        public class SampleCommands
+        {
+            private readonly ICommandContext _ctx;
+
+            public SampleCommands(ICommandContext ctx)
+            {
+                _ctx = ctx;
+            }
+
+            [Command("show", "Shows what it was given")]
+            public async Task Show(
+                [Input("name")] string name,
+                [Input("count")] int count = 7,
+                [Option("template")] string template = "none",
+                [Option("port")] ushort? port = null,
+                [Option("--kill")] bool kill = false)
+            {
+                await Task.Delay(50);
+                _ctx.RespondLine($"{name}|{count}|{template}|{port}|{kill}");
+            }
+
+            [Command("throw", "Fails at once")]
+            public void Throw() => throw new InvalidOperationException("Broken on purpose");
+
+            [Command("throwlater", "Fails after waiting")]
+            public async Task ThrowLater()
+            {
+                await Task.Delay(50);
+                throw new InvalidOperationException("Broken a bit later");
+            }
+        }
+
+        private static (CommandService, IServiceProvider) Build(params Type[] types)
+        {
+            var services = new ServiceCollection();
+            services.AddScoped<CommandContextAccessor>();
+            services.AddScoped<ICommandContext>(sp => sp.GetRequiredService<CommandContextAccessor>().context);
+            var provider = services.BuildServiceProvider();
+            var commands = new CommandService(provider);
+            foreach (var type in types)
+                commands.BuildCommandsFromType(type);
+            commands.BuildCLICommands();
+            return (commands, provider);
+        }
+
+        /// <summary>Verifies that arguments and options reach the command, and that the answer waits for async commands.</summary>
+        [Theory]
+        [InlineData("World|7|none||False", "World")]
+        [InlineData("My World|3|Star System|27016|True", "My World", "3", "--template", "Star System", "--port", "27016", "--kill")]
+        public async Task Console_PassesArguments(string expected, params string[] args)
+        {
+            var (commands, _) = Build(typeof(SampleCommands));
+            var line = new string[args.Length + 2];
+            line[0] = "sample";
+            line[1] = "show";
+            args.CopyTo(line, 2);
+
+            Assert.Equal(expected, (await commands.InvokeCLICommand(line)).Trim());
+        }
+
+        [Fact]
+        public async Task Console_SaysWhenTheServerIsStillLoading()
+        {
+            Assert.Contains("still loading", await new CommandService(null).InvokeCLICommand(new[] { "sample", "show" }));
+        }
+
+        [Fact]
+        public async Task Console_SaysWhichArgumentIsMissing()
+        {
+            var (commands, _) = Build(typeof(SampleCommands));
+            Assert.Contains("Required argument missing", await commands.InvokeCLICommand(new[] { "sample", "show" }));
+        }
+
+        [Theory]
+        [InlineData("throw", "Broken on purpose")]
+        [InlineData("throwlater", "Broken a bit later")]
+        public async Task Console_ShowsErrors(string command, string message)
+        {
+            var (commands, _) = Build(typeof(SampleCommands));
+            Assert.Equal($"The command failed: {message}", (await commands.InvokeCLICommand(new[] { "sample", command })).Trim());
+        }
+
+        [Fact]
+        public async Task Website_CannotRunConsoleOnlyCommands()
+        {
+            var (commands, provider) = Build(typeof(SampleCommands));
+            Assert.True(commands.TryGetCommand("sample.throw", out var command));
+
+            var context = new WebPanelContext(command, new SocketMsgEnvelope("sample.throw") { Args = JsonSerializer.SerializeToElement(new { }) });
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => context.RunCommandAsync(provider));
+            Assert.Contains("can't be run from the website", error.Message);
+        }
+
+        /// <summary>Verifies that every command behind the website's Worlds and Profiles pages passes the check.</summary>
+        [Theory]
+        [InlineData("config.worlds", "list", "custom", "create", "delete", "setmodlist")]
+        [InlineData("config.profiles", "list", "create", "load", "update", "delete", "dedicatedcfg")]
+        public void Website_MayRunItsOwnCommands(string group, params string[] names)
+        {
+            var (commands, _) = Build(typeof(WorldCommands), typeof(ProfileCommands));
+            foreach (var name in names)
+            {
+                Assert.True(commands.TryGetCommand($"{group}.{name}", out var command), name);
+                Assert.True(command.CommandType?.HasFlag(CommandTypeEnum.WebPanel), name);
+            }
+        }
+    }
+}

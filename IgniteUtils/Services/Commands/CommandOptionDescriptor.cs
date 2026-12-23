@@ -9,6 +9,9 @@ namespace InstanceUtils.Services.Commands
         public string Name { get; set; }
         public string ArgName { get; set; }
 
+        /// <summary>How the option is typed on the command line. Names may be declared with or without the dashes.</summary>
+        public string CliName => "--" + Name.TrimStart('-');
+
         public string Description { get; set; }
         public object? DefaultValue { get; set; }
         public Type OptionType { get; set; }

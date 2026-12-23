@@ -4,6 +4,7 @@ using InstanceUtils.Utils.Identification;
 using Spectre.Console;
 using System;
 using System.Collections.Generic;
+using System.CommandLine.Parsing;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -155,7 +156,7 @@ IgniteSE1 --server <name or id> ...     Does either of those on another server, 
 
                 try
                 {
-                    Console.WriteLine(await client.SendCommandAsync(input.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)));
+                    Console.WriteLine(await client.SendCommandAsync(CommandLineParser.SplitCommandLine(input).ToArray()));
                 }
                 catch (Exception ex)
                 {
