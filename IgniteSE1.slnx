@@ -25,9 +25,7 @@
   </Folder>
   <Project Path="IgniteAPI/IgniteAPI.csproj" Id="69a879f4-f46f-4b13-ae1d-410a2ee199ce" />
   <Project Path="IgniteManager/IgniteManager.csproj" />
-  <Project Path="IgniteSE1/IgniteSE1.csproj" Id="18569b32-136d-4a7e-a3f3-63d84f90ad11">
-    <Platform Project="x64" />
-  </Project>
+  <Project Path="IgniteSE1/IgniteSE1.csproj" Id="18569b32-136d-4a7e-a3f3-63d84f90ad11" />
   <Project Path="IgniteUtils/InstanceUtils.shproj" Id="834c8593-3128-43ff-b7c8-c26ebb8aa1d3" />
   <Project Path="Examples/WelcomePlugin/Server/WelcomePlugin.csproj" />
   <Project Path="Examples/WelcomePlugin/Web/WelcomePlugin.Web.csproj" />
