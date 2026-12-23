@@ -11,6 +11,7 @@
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject VisitorTime Times
+@inject MyAccess Access
 
 <PageHeader Title="Plugins" Description="Add a plugin once and use it on as many servers as you like.">
     @if (Library.All.Count > 0)
@@ -213,7 +214,7 @@ else
         var updated = 0;
         foreach (var (server, choice) in servers)
         {
-            var result = await ServerPlugins.UpdateAsync(server, choice, newest);
+            var result = await ServerPlugins.UpdateAsync(Access.Caller, server, choice, newest);
             if (result.Success)
                 updated++;
             else

@@ -4,6 +4,7 @@
 @inherits WidgetBase
 @inject InstanceManager Servers
 @inject MachineRegistry Machines
+@inject MyAccess Access
 @attribute [Widget("server.performance", "Performance", Category = WidgetCategories.OneServer, Description = "Processor, memory and disk space a server uses", Icon = Icons.Material.Filled.MonitorHeart, Width = 4, Height = 3)]
 
 @if (Servers.GetInstanceByID(ServerOrPage(Server)) is not { } server)
@@ -46,7 +47,7 @@ else
                 if (Servers.GetInstanceByID(ServerOrPage(Server)) is not { } server)
                     continue;
 
-                var result = await Machines.ExecuteAsync(server.MachineId, MachineOperations.GetPerformance, server.InstanceID, new PerformanceRequest());
+                var result = await Machines.ExecuteAsync(Access.Caller, server.MachineId, MachineOperations.GetPerformance, server.InstanceID, new PerformanceRequest());
                 _report = result.Success ? result.Data!.Value.Deserialize<PerformanceReport>(MachineProtocol.JsonOptions) : null;
                 _problem = result.Message;
                 Refresh();

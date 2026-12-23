@@ -97,12 +97,12 @@ namespace IgniteWebUI.Services.InstanceServices
             }
         }
 
-        public LogLine[] GetAllHistory()
+        public LogLine[] GetAllHistory(Func<string, bool> includes)
         {
             lock (_lock)
             {
                 var allLogs = new List<LogLine>();
-                foreach (var queue in _histories.Values)
+                foreach (var (_, queue) in _histories.Where(h => includes(h.Key)))
                 {
                     allLogs.AddRange(queue.ToArray());
                 }

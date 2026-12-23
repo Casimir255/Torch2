@@ -6,6 +6,7 @@
 @inject MachineRegistry Machines
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
+@inject MyAccess Access
 
 <NavigationLock ConfirmExternalNavigation="HasChanges" OnBeforeInternalNavigation="ConfirmLeavingAsync" />
 
@@ -99,7 +100,7 @@ else
     private async Task LoadAsync()
     {
         _problem = null;
-        var result = await Machines.ExecuteAsync(MachineId, MachineOperations.GetMachineSettings);
+        var result = await Machines.ExecuteAsync(Access.Caller, MachineId, MachineOperations.GetMachineSettings);
         if (result.Success)
             Show(result);
         else
@@ -117,7 +118,7 @@ else
     private async Task SaveAsync()
     {
         _busy = true;
-        var result = await Machines.ExecuteAsync(MachineId, MachineOperations.SaveMachineSettings, payload: _settings);
+        var result = await Machines.ExecuteAsync(Access.Caller, MachineId, MachineOperations.SaveMachineSettings, payload: _settings);
         _busy = false;
         if (result.Success)
         {

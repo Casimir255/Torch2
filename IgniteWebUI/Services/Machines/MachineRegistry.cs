@@ -2,12 +2,13 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using IgniteAPI.Games;
 using IgniteAPI.Machines;
+using IgniteWebUI.Services.Accounts;
 using Microsoft.AspNetCore.SignalR;
 
 namespace IgniteWebUI.Services.Machines
 {
     /// <summary>The machines that are connected right now, and the way to ask them to do something.</summary>
-    public class MachineRegistry(IHubContext<MachineHub> hub)
+    public class MachineRegistry(IHubContext<MachineHub> hub, AccessService access, HistoryService history)
     {
         // A little longer than the manager's own limit, so its explanation arrives first.
         private static readonly TimeSpan OperationTimeout = TimeSpan.FromSeconds(75);
@@ -27,10 +28,59 @@ namespace IgniteWebUI.Services.Machines
         public GameDescriptor? FindGame(string? machineId, string? gameId) =>
             _games.TryGetValue($"{machineId}/{gameId}", out var game) ? game : null;
 
-        public async Task<OperationResult> ExecuteAsync(string? machineId, string operation, string serverId = "", object? payload = null)
+        /// <summary>Asks a machine to do something, when the caller may do that. What people change goes into the history.</summary>
+        public async Task<OperationResult> ExecuteAsync(Caller caller, string? machineId, string operation, string serverId = "", object? payload = null)
         {
+            var game = access.FindServer(serverId) is { } server ? FindGame(server.MachineId, server.GameId) : null;
+            var rule = OperationRules.Of(operation, serverId, payload, game);
+            if (Refuse(caller, rule, serverId) is { } refused)
+                return OperationResult.Fail(refused);
             if (Find(machineId) is not { } machine)
                 return OperationResult.Fail("The machine isn't connected.");
+
+            // The machine shows this name, so it has to be the real one.
+            if (caller.UserId != null)
+                SetUser(payload, caller.Name);
+
+            var serverName = access.FindServer(serverId)?.Name;
+            var result = await SendAsync(machine, operation, serverId, payload);
+            if (result.Success && rule.Done != null)
+                await RememberAsync(caller, rule, machine, operation, serverId, serverName, payload, result);
+            return result;
+        }
+
+        private string? Refuse(Caller caller, OperationRule rule, string serverId)
+        {
+            if (rule.ChangesSomething && caller.Preview != null)
+                return AccessService.OnlyLooking;
+            return rule.Permissions.All(p => access.Can(caller, p, Permissions.IsOnServers(p) ? serverId : null)) ? null : AccessService.Refused;
+        }
+
+        private static void SetUser(object? payload, string name)
+        {
+            if (payload is FeatureRequest feature)
+                feature.User = name;
+            else if (payload is FileChangeRequest change)
+                change.User = name;
+            else if (payload is UndoFileRequest undo)
+                undo.User = name;
+        }
+
+        private Task RememberAsync(
+            Caller caller, OperationRule rule, ConnectedMachine machine, string operation, string serverId, string? serverName, object? payload, OperationResult result)
+        {
+            if (operation == MachineOperations.CreateServer && result.Data?.Deserialize<ServerSnapshot>(MachineProtocol.JsonOptions) is { } created)
+                return history.AddAsync(caller, rule.Done!, created.Id, created.Name);
+            if (serverId.Length == 0)
+                return history.AddAsync(caller, $"{rule.Done} on {machine.Info.MachineName}");
+
+            var player = payload is FeatureRequest { Feature: WellKnownFeatures.Players, Args.ValueKind: JsonValueKind.Object } request
+                && request.Args.TryGetProperty(PlayerInput.Player, out var id) ? id.ToString() : null;
+            return history.AddAsync(caller, rule.Done!, serverId, serverName, player);
+        }
+
+        private async Task<OperationResult> SendAsync(ConnectedMachine machine, string operation, string serverId, object? payload)
+        {
 
             var request = new OperationRequest
             {
@@ -44,7 +94,7 @@ namespace IgniteWebUI.Services.Machines
             try
             {
                 // It may have disconnected before the operation was added, and then nothing would end the wait.
-                if (Find(machineId)?.ConnectionId != machine.ConnectionId)
+                if (Find(machine.Id)?.ConnectionId != machine.ConnectionId)
                     return OperationResult.Fail("The machine isn't connected.");
 
                 await hub.Clients.Client(machine.ConnectionId).SendAsync(MachineProtocol.Execute, request);

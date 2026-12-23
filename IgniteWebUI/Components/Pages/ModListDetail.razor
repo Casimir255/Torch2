@@ -12,6 +12,7 @@
 @inject IDialogService Dialogs
 @inject NavigationManager Navigation
 @inject VisitorTime Times
+@inject MyAccess Access
 
 <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.ArrowBack" Href="/mods" Class="mb-2">Mod lists</MudButton>
 
@@ -189,7 +190,7 @@ else
 
     private async Task LoadUsageAsync()
     {
-        _usage = await Worlds.LoadAllAsync();
+        _usage = await Worlds.LoadAllAsync(Access.Caller);
         StateHasChanged();
     }
 

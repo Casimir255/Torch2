@@ -5,6 +5,7 @@
 @inject IModsService Mods
 @inject WorldModsService Worlds
 @inject ISnackbar Snackbar
+@inject MyAccess Access
 
 @* Chooses the mod list of one world. *@
 <MudDialog>
@@ -85,7 +86,7 @@
     private async Task SaveAsync()
     {
         _busy = true;
-        var result = Chosen is { } list ? await Worlds.UseListAsync(World, list) : await Worlds.UseNoListAsync(World, _removeMods);
+        var result = Chosen is { } list ? await Worlds.UseListAsync(Access.Caller, World, list) : await Worlds.UseNoListAsync(Access.Caller, World, _removeMods);
         _busy = false;
         if (result.Success)
             MudDialog.Close(DialogResult.Ok(true));

@@ -19,6 +19,7 @@
 @inject IModsService ModLists
 @inject WorldModsService Worlds
 @inject VisitorTime Times
+@inject MyAccess Access
 
 
 <PageHeader Title="Worlds" Description="The worlds saved on this server. One of them loads when it starts.">
@@ -168,17 +169,7 @@
 
     private async Task UseWorldAsync(string world)
     {
-        var field = Machines.FindGame(_instance!.MachineId, _instance.GameId)?.Settings.FirstOrDefault(f => f.Type == SettingType.World);
-        if (field == null)
-            return;
-
-        var current = await CommandService.RunAsync(_instance, MachineOperations.GetSettings);
-        if (!current.Success)
-            return;
-
-        var configuration = current.Data!.Value.Deserialize<ServerConfiguration>(MachineProtocol.JsonOptions)!;
-        configuration.Settings = new() { [field.Key] = SettingValues.ToElement(world) };
-        var saved = await CommandService.RunAsync(_instance, MachineOperations.SaveSettings, configuration);
+        var saved = await CommandService.RunAsync(_instance, MachineOperations.ChooseWorld, new WorldChoice { World = world });
         if (saved.Success)
             Snackbar.Add(saved.Message ?? "Saved.", Severity.Success);
     }
@@ -195,7 +186,7 @@
             return;
 
         _lists = await ModLists.GetAllModListsAsync();
-        _mods = (await Worlds.LoadAsync(_instance)).Worlds;
+        _mods = (await Worlds.LoadAsync(Access.Caller, _instance)).Worlds;
         StateHasChanged();
     }
 

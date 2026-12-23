@@ -13,6 +13,7 @@
 @inject VisitorTime Times
 @inject NavigationManager Navigation
 @inject AuthenticationStateProvider Login
+@inject MyAccess Access
 
 <PageHeader Title="Files" Description="The files of this server, such as the settings of mods and plugins. Files that Torch2 looks after itself aren't shown.">
     @if (_instance != null)
@@ -237,7 +238,7 @@ else
     private async Task LoadAsync()
     {
         var asked = Current;
-        var result = await Machines.ExecuteAsync(_instance!.MachineId, MachineOperations.ListFiles, _instance.InstanceID, new FileRequest { Path = asked });
+        var result = await Machines.ExecuteAsync(Access.Caller, _instance!.MachineId, MachineOperations.ListFiles, _instance.InstanceID, new FileRequest { Path = asked });
         if (asked != Current)
             return; // Another folder was opened meanwhile.
 
@@ -317,7 +318,7 @@ else
                 Show(file, 0);
                 await using var stream = file.OpenReadStream(PlaceFileRequest.MaxBytes);
                 var request = new PlaceFileRequest { Path = Join(folder, file.Name), Replace = existing.Contains(file.Name), AtNextStart = atNextStart, User = user };
-                if (await Machines.UploadAsync(_instance!, stream, request, sent => Show(file, sent)) is { } problem)
+                if (await Machines.UploadAsync(Access.Caller, _instance!, stream, request, sent => Show(file, sent)) is { } problem)
                     Snackbar.Add($"{file.Name}: {problem}", Severity.Error);
                 else
                     done++;

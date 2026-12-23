@@ -5,6 +5,7 @@
 @inject MachineRegistry Machines
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
+@inject MyAccess Access
 
 @* Draws a page that a plugin on a server described. The plugin has no code here. *@
 @if (_page == null)
@@ -157,7 +158,7 @@ else
 
     private async Task LoadAsync()
     {
-        var result = await Machines.ExecuteAsync(Server.MachineId, MachineOperations.OpenPluginPage, Server.InstanceID, new PageRequest { PluginId = PluginId, PageId = PageId });
+        var result = await Machines.ExecuteAsync(Access.Caller, Server.MachineId, MachineOperations.OpenPluginPage, Server.InstanceID, new PageRequest { PluginId = PluginId, PageId = PageId });
         _problem = result.Success ? null : result.Message ?? "The plugin didn't answer.";
         if (result.Success)
             _page = result.Data!.Value.Deserialize<PageModel>(MachineProtocol.JsonOptions);
@@ -192,7 +193,7 @@ else
             return;
 
         _busy = true;
-        var result = await Machines.ExecuteAsync(Server.MachineId, MachineOperations.RunPluginPageAction, Server.InstanceID, new PageActionRequest
+        var result = await Machines.ExecuteAsync(Access.Caller, Server.MachineId, MachineOperations.RunPluginPageAction, Server.InstanceID, new PageActionRequest
         {
             PluginId = PluginId, PageId = PageId, ButtonId = button.Id, Values = form == null ? [] : FormValues(form)
         });

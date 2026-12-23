@@ -173,6 +173,21 @@ public sealed class ServerSupervisor(
         };
     }
 
+    public List<string> GetWorlds(string serverId) =>
+        Get(serverId).Game.Descriptor.Settings.FirstOrDefault(f => f.Type == SettingType.World) is { } field
+            ? GetConfiguration(serverId).Options.GetValueOrDefault(field.Key) ?? []
+            : [];
+
+    /// <summary>Sets the world that loads when the server starts, and leaves its other settings alone.</summary>
+    public Task ChooseWorldAsync(string serverId, string world)
+    {
+        var field = Get(serverId).Game.Descriptor.Settings.FirstOrDefault(f => f.Type == SettingType.World)
+            ?? throw new GameOperationException("This game has no worlds to choose from.");
+        var configuration = GetConfiguration(serverId);
+        configuration.Settings = new() { [field.Key] = SettingValues.ToElement(world) };
+        return SaveConfigurationAsync(serverId, configuration);
+    }
+
     public async Task SaveConfigurationAsync(string serverId, ServerConfiguration configuration)
     {
         await _changes.WaitAsync();

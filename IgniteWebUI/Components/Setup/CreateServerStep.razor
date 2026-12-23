@@ -2,6 +2,7 @@
 @using IgniteAPI.Games
 @using IgniteAPI.Machines
 @inject MachineRegistry Machines
+@inject MyAccess Access
 
 @* Only what a first server needs. Everything else has a default and is on the server's settings page. *@
 <MudTextField @bind-Value="_configuration.Name" Label="Server name" Variant="Variant.Outlined" MaxLength="100" Immediate="true" />
@@ -29,7 +30,7 @@
     {
         _busy = true;
         _problem = null;
-        var result = await Machines.ExecuteAsync(Machine.Id, MachineOperations.CreateServer,
+        var result = await Machines.ExecuteAsync(Access.Caller, Machine.Id, MachineOperations.CreateServer,
             payload: new CreateServerRequest { GameId = Game.Id, Configuration = _configuration });
 
         // When it worked, the machine reports the server and the guide moves on.

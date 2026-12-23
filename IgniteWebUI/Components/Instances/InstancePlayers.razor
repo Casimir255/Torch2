@@ -11,6 +11,7 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject VisitorTime Times
+@inject MyAccess Access
 
 @* Who plays on this server. The game says what it knows about them and what can be done, so this works for any game. *@
 <PageHeader Title="Players" Description="Who is on this server now, and who has been in its world before." />
@@ -193,7 +194,7 @@
         if (_loading)
             return;
         _loading = true;
-        var result = await Machines.ExecuteAsync(_instance.MachineId, MachineOperations.GetPlayers, _instance.InstanceID);
+        var result = await Machines.ExecuteAsync(Access.Caller, _instance.MachineId, MachineOperations.GetPlayers, _instance.InstanceID);
         _loading = false;
         _problem = result.Success ? null : result.Message;
         if (result.Success)

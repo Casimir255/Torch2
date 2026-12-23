@@ -1,8 +1,10 @@
 @using IgniteAPI.DTOs.Logs
+@using IgniteWebUI.Logging
 @inherits WidgetBase
 @inject InstanceLogService Logs
 @inject InstanceManager Servers
 @inject VisitorTime Times
+@inject MyAccess Access
 @attribute [Widget("core.log", "Log", Category = WidgetCategories.LogsAndChat, Description = "The newest log lines of one or all servers", Icon = Icons.Material.Filled.Article, Width = 6, Height = 4, MinWidth = 3, Link = "/logs")]
 @attribute [ReadyWidget("Warnings and errors", nameof(ProblemsOnly), true, Description = "Only what went wrong", Icon = Icons.Material.Filled.WarningAmber)]
 
@@ -45,14 +47,14 @@
         OnRemoved(() => Logs.OnLog -= OnLog);
         lock (_lines)
         {
-            foreach (var line in _serverId.Length > 0 ? Logs.GetHistory(_serverId) : Logs.GetAllHistory())
+            foreach (var line in _serverId.Length > 0 ? MayRead(_serverId) ? Logs.GetHistory(_serverId) : [] : Logs.GetAllHistory(MayRead))
                 Add(line);
         }
     }
 
     private void OnLog(string serverId, LogLine line)
     {
-        if (_serverId.Length > 0 && serverId != _serverId)
+        if ((_serverId.Length > 0 && serverId != _serverId) || !MayRead(serverId))
             return;
         lock (_lines)
         {
@@ -61,6 +63,10 @@
         }
         Refresh();
     }
+
+    /// <summary>Of a page about all servers, only what this person may see. The website's own log goes with the machines.</summary>
+    private bool MayRead(string serverId) =>
+        serverId == LogViewerTarget.WebUIInstanceId ? Access.Can(Permissions.ViewMachines) : Access.Can(Permissions.ReadLogs, serverId);
 
     private bool Add(LogLine line)
     {

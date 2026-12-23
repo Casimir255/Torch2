@@ -75,6 +75,12 @@ namespace IgniteAPI.Games
         /// <summary>The website asks for confirmation before it runs a destructive action.</summary>
         public bool IsDestructive { get; set; }
 
+        /// <summary>
+        /// The website's permission a person needs for it, such as "server.settings". Without one, only administrators can use it.
+        /// The actions that every game shares already have theirs.
+        /// </summary>
+        public string? Permission { get; set; }
+
         /// <summary>What the action needs from the user. Uses the same fields as settings.</summary>
         public List<SettingField> Inputs { get; set; } = new();
     }

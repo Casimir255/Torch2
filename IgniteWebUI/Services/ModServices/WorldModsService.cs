@@ -3,6 +3,7 @@ using IgniteAPI.Games;
 using IgniteAPI.Machines;
 using IgniteWebUI.Models;
 using IgniteWebUI.Models.DTOs;
+using IgniteWebUI.Services.Accounts;
 using IgniteWebUI.Services.InstanceServices;
 using IgniteWebUI.Services.Machines;
 
@@ -54,28 +55,29 @@ namespace IgniteWebUI.Services.ModServices
     /// Connects the mod lists to the worlds of all servers. Editing a list changes no world by itself: a world only
     /// gets the new mods when a user sends them, because adding or removing mods can't be undone in a saved world.
     /// </summary>
-    public class WorldModsService(InstanceManager instances, MachineRegistry machines)
+    public class WorldModsService(InstanceManager instances, MachineRegistry machines, AccessService access)
     {
         public bool IsSupported(TorchInstance server) => machines.FindGame(server.MachineId, server.GameId)?.SupportsMods == true;
 
-        /// <summary>The worlds of every server whose game has mods.</summary>
-        public async Task<ServerWorlds> LoadAllAsync()
+        /// <summary>The worlds of every server that the caller can see and whose game has mods.</summary>
+        public async Task<ServerWorlds> LoadAllAsync(Caller caller)
         {
             // An offline machine's games are only known when it was connected since the website started.
             var servers = instances.ActiveInstances.Values
+                .Where(s => access.Can(caller, Permissions.ViewServer, s.InstanceID))
                 .Where(s => IsSupported(s) || machines.FindGame(s.MachineId, s.GameId) == null)
                 .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
                 .ToList();
-            var loaded = await Task.WhenAll(servers.Select(LoadAsync));
+            var loaded = await Task.WhenAll(servers.Select(s => LoadAsync(caller, s)));
 
             return new ServerWorlds(
                 loaded.SelectMany(l => l.Worlds).ToList(),
                 servers.Zip(loaded).Where(s => s.Second.Error != null).Select(s => s.First.Name ?? "").ToList());
         }
 
-        public async Task<(List<ServerWorld> Worlds, string? Error)> LoadAsync(TorchInstance server)
+        public async Task<(List<ServerWorld> Worlds, string? Error)> LoadAsync(Caller caller, TorchInstance server)
         {
-            var result = await machines.ExecuteAsync(server.MachineId, MachineOperations.GetMods, server.InstanceID);
+            var result = await machines.ExecuteAsync(caller, server.MachineId, MachineOperations.GetMods, server.InstanceID);
             if (!result.Success)
                 return ([], result.Message ?? "The server's mods couldn't be read.");
 
@@ -84,17 +86,17 @@ namespace IgniteWebUI.Services.ModServices
         }
 
         /// <summary>Gives a world the mods of a list. They load at the server's next start.</summary>
-        public Task<OperationResult> UseListAsync(ServerWorld world, ModListDto list) =>
-            SetAsync(world, new ModSelection { ModListId = list.Id, ModListName = list.Name, Mods = References(list) });
+        public Task<OperationResult> UseListAsync(Caller caller, ServerWorld world, ModListDto list) =>
+            SetAsync(caller, world, new ModSelection { ModListId = list.Id, ModListName = list.Name, Mods = References(list) });
 
         /// <summary>Stops using a list. The world keeps its mods, unless <paramref name="removeMods"/> is true.</summary>
-        public Task<OperationResult> UseNoListAsync(ServerWorld world, bool removeMods) =>
-            SetAsync(world, new ModSelection { Mods = removeMods ? [] : null });
+        public Task<OperationResult> UseNoListAsync(Caller caller, ServerWorld world, bool removeMods) =>
+            SetAsync(caller, world, new ModSelection { Mods = removeMods ? [] : null });
 
-        private Task<OperationResult> SetAsync(ServerWorld world, ModSelection selection)
+        private Task<OperationResult> SetAsync(Caller caller, ServerWorld world, ModSelection selection)
         {
             selection.World = world.Mods.World;
-            return machines.ExecuteAsync(world.Server.MachineId, MachineOperations.SetMods, world.Server.InstanceID, selection);
+            return machines.ExecuteAsync(caller, world.Server.MachineId, MachineOperations.SetMods, world.Server.InstanceID, selection);
         }
 
         /// <param name="list">The list this world uses, or null when it no longer exists.</param>

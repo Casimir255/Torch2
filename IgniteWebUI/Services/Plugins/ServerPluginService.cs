@@ -2,6 +2,7 @@ using System.Text.Json;
 using IgniteAPI.Machines;
 using IgniteAPI.Plugins;
 using IgniteWebUI.Models;
+using IgniteWebUI.Services.Accounts;
 using IgniteWebUI.Services.InstanceServices;
 using IgniteWebUI.Services.Machines;
 
@@ -32,9 +33,9 @@ namespace IgniteWebUI.Services.Plugins
 
         public void Handle(string instanceId, ServerEvent serverEvent) => Changed?.Invoke(instanceId);
 
-        public async Task<(List<PluginStatus>? Plugins, string? Error)> LoadAsync(TorchInstance server)
+        public async Task<(List<PluginStatus>? Plugins, string? Error)> LoadAsync(Caller caller, TorchInstance server)
         {
-            var result = await _machines.ExecuteAsync(server.MachineId, MachineOperations.GetPlugins, server.InstanceID);
+            var result = await _machines.ExecuteAsync(caller, server.MachineId, MachineOperations.GetPlugins, server.InstanceID);
             return result.Success
                 ? (result.Data!.Value.Deserialize<List<PluginStatus>>(MachineProtocol.JsonOptions), null)
                 : (null, result.Message ?? "The server's plugins couldn't be read.");
@@ -69,7 +70,7 @@ namespace IgniteWebUI.Services.Plugins
         }
 
         /// <summary>Gives a server this version of a plugin and what it depends on. It counts from the server's next start.</summary>
-        public async Task<OperationResult> UseAsync(TorchInstance server, StoredPlugin plugin, bool required, bool autoUpdate)
+        public async Task<OperationResult> UseAsync(Caller caller, TorchInstance server, StoredPlugin plugin, bool required, bool autoUpdate)
         {
             if (!PluginLibrary.IsFor(plugin, server.GameId))
                 return OperationResult.Fail($"{plugin.Name} isn't made for this server's game.");
@@ -81,27 +82,27 @@ namespace IgniteWebUI.Services.Plugins
             foreach (var dependency in dependencies)
             {
                 var current = server.Plugins.FirstOrDefault(p => p.Id == dependency.Id);
-                var result = await SetAsync(server, dependency, current?.Required ?? required, current?.AutoUpdate ?? autoUpdate);
+                var result = await SetAsync(caller, server, dependency, current?.Required ?? required, current?.AutoUpdate ?? autoUpdate);
                 if (!result.Success)
                     return result;
             }
 
-            return await SetAsync(server, plugin, required, autoUpdate);
+            return await SetAsync(caller, server, plugin, required, autoUpdate);
         }
 
         /// <summary>Lets a server load a plugin from a folder on its own machine. The machine finds out which plugin it is.</summary>
-        public Task<OperationResult> UseFolderAsync(TorchInstance server, string folder) =>
-            _machines.ExecuteAsync(server.MachineId, MachineOperations.SetPlugin, server.InstanceID, new PluginChoice { Folder = folder });
+        public Task<OperationResult> UseFolderAsync(Caller caller, TorchInstance server, string folder) =>
+            _machines.ExecuteAsync(caller, server.MachineId, MachineOperations.SetPlugin, server.InstanceID, new PluginChoice { Folder = folder });
 
-        public Task<OperationResult> UpdateAsync(TorchInstance server, PluginChoice choice, StoredPlugin version) =>
-            UseAsync(server, version, choice.Required, choice.AutoUpdate);
+        public Task<OperationResult> UpdateAsync(Caller caller, TorchInstance server, PluginChoice choice, StoredPlugin version) =>
+            UseAsync(caller, server, version, choice.Required, choice.AutoUpdate);
 
         /// <summary>Changes how a server uses a plugin, and leaves its version alone.</summary>
-        public Task<OperationResult> ChangeAsync(TorchInstance server, PluginChoice choice) =>
-            _machines.ExecuteAsync(server.MachineId, MachineOperations.SetPlugin, server.InstanceID, choice);
+        public Task<OperationResult> ChangeAsync(Caller caller, TorchInstance server, PluginChoice choice) =>
+            _machines.ExecuteAsync(caller, server.MachineId, MachineOperations.SetPlugin, server.InstanceID, choice);
 
-        public Task<OperationResult> RemoveAsync(TorchInstance server, string pluginId) =>
-            _machines.ExecuteAsync(server.MachineId, MachineOperations.RemovePlugin, server.InstanceID, new PluginRequest { PluginId = pluginId });
+        public Task<OperationResult> RemoveAsync(Caller caller, TorchInstance server, string pluginId) =>
+            _machines.ExecuteAsync(caller, server.MachineId, MachineOperations.RemovePlugin, server.InstanceID, new PluginRequest { PluginId = pluginId });
 
         /// <summary>The server's plugins that stop working without this one.</summary>
         public List<string> FindDependents(TorchInstance server, string pluginId) => server.Plugins
@@ -121,7 +122,7 @@ namespace IgniteWebUI.Services.Plugins
                     {
                         if (FindUpdate(choice) is not { } update)
                             continue;
-                        var result = await UpdateAsync(server, choice, update);
+                        var result = await UpdateAsync(Caller.Website, server, choice, update);
                         if (result.Success)
                             _logger.LogInformation("{Server} uses {Plugin} {Version} from its next start", server.Name, update.Name, update.Version);
                         else
@@ -139,8 +140,8 @@ namespace IgniteWebUI.Services.Plugins
             }
         }
 
-        private Task<OperationResult> SetAsync(TorchInstance server, StoredPlugin plugin, bool required, bool autoUpdate) =>
-            _machines.ExecuteAsync(server.MachineId, MachineOperations.SetPlugin, server.InstanceID, new PluginChoice
+        private Task<OperationResult> SetAsync(Caller caller, TorchInstance server, StoredPlugin plugin, bool required, bool autoUpdate) =>
+            _machines.ExecuteAsync(caller, server.MachineId, MachineOperations.SetPlugin, server.InstanceID, new PluginChoice
             {
                 Id = plugin.Id,
                 Name = plugin.Name,

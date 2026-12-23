@@ -10,6 +10,7 @@
 @inject WebParts WebParts
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
+@inject MyAccess Access
 
 <PageHeader Title="Plugins" Description="Changes count from the server's next start.">
     @if (_plugins is { Count: > 0 })
@@ -71,7 +72,7 @@ else
                     </div>
                     @if (update != null)
                     {
-                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="_busy" OnClick="() => RunAsync(ServerPlugins.UpdateAsync(_instance!, choice, update))">Update to @update.Version</MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="_busy" OnClick="() => RunAsync(ServerPlugins.UpdateAsync(Access.Caller, _instance!, choice, update))">Update to @update.Version</MudButton>
                     }
                     @if (plugin.HasSettings || plugin.Pages.Count > 0 || WebParts.Pages(choice.Id).Count > 0)
                     {
@@ -80,7 +81,7 @@ else
                     <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="@($"More for {choice.Name}")" Disabled="_busy">
                         @foreach (var version in versions.Where(v => choice.Folder.Length > 0 || v != choice.Version))
                         {
-                            <MudMenuItem OnClick="() => RunAsync(ServerPlugins.UpdateAsync(_instance!, choice, Library.Find(choice.Id, version)!))">Use version @version@(choice.Folder.Length > 0 ? " from the website" : "")</MudMenuItem>
+                            <MudMenuItem OnClick="() => RunAsync(ServerPlugins.UpdateAsync(Access.Caller, _instance!, choice, Library.Find(choice.Id, version)!))">Use version @version@(choice.Folder.Length > 0 ? " from the website" : "")</MudMenuItem>
                         }
                         <MudMenuItem Icon="@Icons.Material.Filled.Delete" IconColor="Color.Error" OnClick="() => RemoveAsync(choice)">Remove</MudMenuItem>
                     </MudMenu>
@@ -167,7 +168,7 @@ else
 
     private async Task LoadAsync()
     {
-        (_plugins, _problem) = await ServerPlugins.LoadAsync(_instance!);
+        (_plugins, _problem) = await ServerPlugins.LoadAsync(Access.Caller, _instance!);
         StateHasChanged();
     }
 
@@ -201,7 +202,7 @@ else
         return result.Success;
     }
 
-    private Task ChangeAsync(PluginChoice choice, bool required, bool autoUpdate) => RunAsync(ServerPlugins.ChangeAsync(_instance!, new PluginChoice
+    private Task ChangeAsync(PluginChoice choice, bool required, bool autoUpdate) => RunAsync(ServerPlugins.ChangeAsync(Access.Caller, _instance!, new PluginChoice
     {
         Id = choice.Id, Name = choice.Name, Version = choice.Version, Hash = choice.Hash, Folder = choice.Folder, Required = required, AutoUpdate = autoUpdate
     }));
@@ -210,7 +211,7 @@ else
     {
         var parameters = new DialogParameters<AddServerPluginDialog> { { d => d.Server, _instance! }, { d => d.Choices, Available.ToList() } };
         var dialog = await Dialogs.ShowAsync<AddServerPluginDialog>("Add plugin", parameters, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
-        if (await dialog.Result is { Canceled: false, Data: StoredPlugin plugin } && await RunAsync(ServerPlugins.UseAsync(_instance!, plugin, required: false, autoUpdate: false)))
+        if (await dialog.Result is { Canceled: false, Data: StoredPlugin plugin } && await RunAsync(ServerPlugins.UseAsync(Access.Caller, _instance!, plugin, required: false, autoUpdate: false)))
             Snackbar.Add($"{plugin.Name} loads at the server's next start.", Severity.Success);
     }
 
@@ -230,7 +231,7 @@ else
         var message = "The server stops using it from its next start. Its settings stay on the server, in case you add it again."
             + (dependents.Count > 0 ? $" These plugins need it and won't load without it: {string.Join(", ", dependents)}." : "");
         if (await Dialogs.ConfirmAsync($"Remove {choice.Name}?", message, "Remove plugin"))
-            await RunAsync(ServerPlugins.RemoveAsync(_instance!, choice.Id));
+            await RunAsync(ServerPlugins.RemoveAsync(Access.Caller, _instance!, choice.Id));
     }
 
     public void Dispose()

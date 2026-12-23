@@ -13,6 +13,7 @@
 @inject ISnackbar Snackbar
 @inject NavigationManager Navigation
 @inject VisitorTime Times
+@inject MyAccess Access
 
 <PageHeader Title="Backups" Description="Go back to an earlier moment when something goes wrong." />
 
@@ -215,7 +216,7 @@
 
     private async Task LoadAsync()
     {
-        var result = await Machines.ExecuteAsync(_instance!.MachineId, MachineOperations.GetBackups, _instance.InstanceID);
+        var result = await Machines.ExecuteAsync(Access.Caller, _instance!.MachineId, MachineOperations.GetBackups, _instance.InstanceID);
         if (result.Success)
         {
             Show(result.Data!.Value.Deserialize<BackupStatus>(MachineProtocol.JsonOptions)!);

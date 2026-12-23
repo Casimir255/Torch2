@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using IgniteAPI.Machines;
 using IgniteWebUI.Configs;
+using IgniteWebUI.Services.Accounts;
 using IgniteWebUI.Services.InstanceServices;
 using IgniteWebUI.Services.Machines;
 using Microsoft.AspNetCore.Http.Features;
@@ -29,15 +30,22 @@ namespace IgniteWebUI.Logging
     }
 
     /// <summary>Gets log files from the website's own folder, and from the machines through their connection.</summary>
-    public class LogFileService(IgniteWebUICfg config, InstanceManager servers, MachineRegistry machines)
+    public class LogFileService(IgniteWebUICfg config, InstanceManager servers, MachineRegistry machines, AccessService access)
     {
         private const string WebsiteId = "all";
 
         // The same place NLog puts them.
         private string WebsiteFolder => Path.GetFullPath(config.Logging.LogDirectory, AppContext.BaseDirectory);
 
-        /// <summary>Everything that has log files right now: the servers first, then what runs them.</summary>
-        public List<LogPlace> GetPlaces() =>
+        /// <summary>Everything that has log files right now and that the caller may read: the servers first, then what runs them.</summary>
+        public List<LogPlace> GetPlaces(Caller caller) =>
+        [.. AllPlaces().Where(p => MayRead(caller, p))];
+
+        private bool MayRead(Caller caller, LogPlace place) => place.Kind == LogPlaceKind.Server
+            ? access.Can(caller, Permissions.ReadLogs, place.Id)
+            : access.Can(caller, Permissions.ViewMachines);
+
+        private List<LogPlace> AllPlaces() =>
         [
             .. servers.ActiveInstances.Values.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).Select(s => new LogPlace(LogPlaceKind.Server, s.InstanceID, s.Name)),
             .. machines.Machines.OrderBy(m => m.Info.MachineName, StringComparer.OrdinalIgnoreCase).Select(m => new LogPlace(LogPlaceKind.Machine, m.Id, $"Manager on {m.Info.MachineName}")),
@@ -45,47 +53,51 @@ namespace IgniteWebUI.Logging
         ];
 
         /// <param name="serverId">The server's full or short id.</param>
-        public LogPlace? FindServer(string serverId) =>
-            servers.GetInstanceByID(serverId) is { } server ? new LogPlace(LogPlaceKind.Server, server.InstanceID, server.Name) : null;
+        public LogPlace? FindServer(Caller caller, string serverId) =>
+            servers.GetInstanceByID(serverId) is { } server && access.Can(caller, Permissions.ReadLogs, server.InstanceID) ? new LogPlace(LogPlaceKind.Server, server.InstanceID, server.Name) : null;
 
-        public LogPlace? Find(LogPlaceKind kind, string id) => kind switch
+        public LogPlace? Find(Caller caller, LogPlaceKind kind, string id) => kind switch
         {
-            LogPlaceKind.Server => FindServer(id),
-            _ => GetPlaces().FirstOrDefault(p => p.Kind == kind && p.Id == id)
+            LogPlaceKind.Server => FindServer(caller, id),
+            _ => GetPlaces(caller).FirstOrDefault(p => p.Kind == kind && p.Id == id)
         };
 
         /// <summary>One server, or everything when no server is given.</summary>
-        public List<LogPlace> GetPlaces(string? serverId) =>
-            serverId == null ? GetPlaces() : FindServer(serverId) is { } server ? [server] : [];
+        public List<LogPlace> GetPlaces(Caller caller, string? serverId) =>
+            serverId == null ? GetPlaces(caller) : FindServer(caller, serverId) is { } server ? [server] : [];
 
         /// <returns>The files, newest first, or the reason why they can't be listed.</returns>
-        public async Task<(List<LogFileInfo> Files, string? Problem)> ListAsync(LogPlace place)
+        public async Task<(List<LogFileInfo> Files, string? Problem)> ListAsync(Caller caller, LogPlace place)
         {
+            if (!MayRead(caller, place))
+                return ([], AccessService.Refused);
             if (place.Kind == LogPlaceKind.Website)
                 return (LogFolder.List(WebsiteFolder), null);
 
-            var (files, problem) = await AskAsync<List<LogFileInfo>>(place, MachineOperations.GetLogFiles, null);
+            var (files, problem) = await AskAsync<List<LogFileInfo>>(caller, place, MachineOperations.GetLogFiles, null);
             return (files ?? [], problem);
         }
 
         /// <returns>The piece of the file that starts at the offset, or the reason why there is none.</returns>
-        public async Task<(FilePart? Part, string? Problem)> ReadAsync(LogPlace place, string name, long offset)
+        public async Task<(FilePart? Part, string? Problem)> ReadAsync(Caller caller, LogPlace place, string name, long offset)
         {
+            if (!MayRead(caller, place))
+                return (null, AccessService.Refused);
             if (place.Kind == LogPlaceKind.Website)
                 return LogFolder.Read(WebsiteFolder, name, offset) is { } part ? (part, null) : (null, "That log file no longer exists.");
 
-            return await AskAsync<FilePart>(place, MachineOperations.ReadLogFile, new LogFileRequest { Name = name, Offset = offset });
+            return await AskAsync<FilePart>(caller, place, MachineOperations.ReadLogFile, new LogFileRequest { Name = name, Offset = offset });
         }
 
         /// <summary>Writes a file as it is right now. The piece is its first one. Returns false when the rest can't be read any more.</summary>
-        public Task<bool> CopyAsync(LogPlace place, string name, FilePart? part, Stream target, CancellationToken ct) =>
-            FileDownloads.CopyAsync(part, async offset => (await ReadAsync(place, name, offset)).Part, target, ct);
+        public Task<bool> CopyAsync(Caller caller, LogPlace place, string name, FilePart? part, Stream target, CancellationToken ct) =>
+            FileDownloads.CopyAsync(part, async offset => (await ReadAsync(caller, place, name, offset)).Part, target, ct);
 
-        private async Task<(T? Data, string? Problem)> AskAsync<T>(LogPlace place, string operation, object? payload) where T : class
+        private async Task<(T? Data, string? Problem)> AskAsync<T>(Caller caller, LogPlace place, string operation, object? payload) where T : class
         {
             var isServer = place.Kind == LogPlaceKind.Server;
             var machine = isServer ? servers.GetInstanceByID(place.Id)?.MachineId : place.Id;
-            var result = await machines.ExecuteAsync(machine, operation, isServer ? place.Id : "", payload);
+            var result = await machines.ExecuteAsync(caller, machine, operation, isServer ? place.Id : "", payload);
             var data = result.Success ? result.Data?.Deserialize<T>(MachineProtocol.JsonOptions) : null;
             return (data, data == null ? result.Message ?? "The machine sent no answer." : null);
         }
@@ -102,24 +114,26 @@ namespace IgniteWebUI.Logging
         {
             app.MapGet("/logs/files/{kind}/{id}/{name}", async (LogPlaceKind kind, string id, string name, LogFileService files, HttpContext http) =>
             {
-                if (files.Find(kind, id) is not { } place)
+                var caller = AccessService.CallerOf(http.User);
+                if (files.Find(caller, kind, id) is not { } place)
                     return Results.NotFound();
 
-                var (part, problem) = await files.ReadAsync(place, name, 0);
+                var (part, problem) = await files.ReadAsync(caller, place, name, 0);
                 if (part == null)
                     return Results.Text(problem, statusCode: StatusCodes.Status404NotFound);
 
                 FileDownloads.SetHeaders(http.Response, MediaTypeNames.Text.Plain + "; charset=utf-8", $"{place.Name} {name}");
                 http.Response.ContentLength = part.Size;
-                if (!await files.CopyAsync(place, name, part, http.Response.Body, http.RequestAborted))
+                if (!await files.CopyAsync(caller, place, name, part, http.Response.Body, http.RequestAborted))
                     http.Abort(); // Too late for an error page, but the browser shows that the download failed.
                 return Results.Empty;
             });
 
             app.MapGet("/logs/days/{day}", async (DateOnly day, string? server, LogFileService files, HttpContext http) =>
             {
-                var places = files.GetPlaces(server);
-                var lists = await Task.WhenAll(places.Select(async place => (Place: place, Found: await files.ListAsync(place))));
+                var caller = AccessService.CallerOf(http.User);
+                var places = files.GetPlaces(caller, server);
+                var lists = await Task.WhenAll(places.Select(async place => (Place: place, Found: await files.ListAsync(caller, place))));
                 var wanted = lists.SelectMany(l => l.Found.Files.Select(f => new PlacedLogFile(l.Place, f))).Where(f => f.Day == day).ToList();
                 if (wanted.Count == 0)
                     return Results.NotFound();
@@ -144,7 +158,7 @@ namespace IgniteWebUI.Logging
                         folders[place] = folder = folders.ContainsValue(folder) ? $"{folder} {FileDownloads.FileName(place.Id)}" : folder;
                     }
 
-                    var (part, problem) = await files.ReadAsync(place, file.Name, 0);
+                    var (part, problem) = await files.ReadAsync(caller, place, file.Name, 0);
                     if (part == null)
                     {
                         missing.Add($"{place.Name}, {file.Name}: {problem}");
@@ -152,7 +166,7 @@ namespace IgniteWebUI.Logging
                     }
 
                     await using var entry = await zip.CreateEntry($"{folder}/{file.Name}").OpenAsync(ct);
-                    if (!await files.CopyAsync(place, file.Name, part, entry, ct))
+                    if (!await files.CopyAsync(caller, place, file.Name, part, entry, ct))
                         missing.Add($"{place.Name}, {file.Name}: only its first part could be read.");
                 }
 

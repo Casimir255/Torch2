@@ -121,7 +121,7 @@ public class InstanceChatServiceTests
         _sut.Append("inst-a", MakeChat("msg-a"));
         _sut.Append("inst-b", MakeChat("msg-b"));
 
-        var all = _sut.GetAllHistory();
+        var all = _sut.GetAllHistory(_ => true);
 
         _output.WriteLine($"All history count: {all.Length}");
 

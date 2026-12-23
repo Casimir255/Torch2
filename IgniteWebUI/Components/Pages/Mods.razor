@@ -10,6 +10,7 @@
 @inject IDialogService Dialogs
 @inject NavigationManager Navigation
 @inject VisitorTime Times
+@inject MyAccess Access
 
 <PageHeader Title="Mod lists" Description="Make a list once and use it on as many servers as you like.">
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.CallMerge" OnClick="() => MergeAsync(0)" Disabled="@(_lists.Count < 2)">Merge lists</MudButton>
@@ -132,7 +133,7 @@ else
 
     private async Task LoadUsageAsync()
     {
-        _usage = await Worlds.LoadAllAsync();
+        _usage = await Worlds.LoadAllAsync(Access.Caller);
         StateHasChanged();
     }
 

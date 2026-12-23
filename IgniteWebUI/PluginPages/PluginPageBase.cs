@@ -3,6 +3,7 @@ using IgniteAPI.Machines;
 using IgniteAPI.Plugins;
 using IgniteWebUI.Components.Shared;
 using IgniteWebUI.Models;
+using IgniteWebUI.Services.Accounts;
 using IgniteWebUI.Services.Plugins;
 using Microsoft.AspNetCore.Components;
 
@@ -19,6 +20,7 @@ public abstract class PluginPageBase : RefreshingComponent
     [Parameter] public string PluginId { get; set; } = default!;
 
     [Inject] private PluginLink Link { get; set; } = default!;
+    [Inject] private MyAccess Access { get; set; } = default!;
 
     /// <summary>
     /// Asks the plugin on the server, which answers with IWebsite.OnCall. The names have to be the same. Throws a
@@ -26,7 +28,7 @@ public abstract class PluginPageBase : RefreshingComponent
     /// </summary>
     protected async Task<T?> CallAsync<T>(string name, object? payload = null)
     {
-        var answer = await Link.CallAsync(Server, PluginId, name, payload);
+        var answer = await Link.CallAsync(Access.Caller, Server, PluginId, name, payload);
         return answer is { } json ? json.Deserialize<T>(MachineProtocol.JsonOptions) : default;
     }
 

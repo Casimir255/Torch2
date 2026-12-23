@@ -48,7 +48,7 @@ public sealed class PlayersPageTests : IAsyncLifetime
         _browser.Services.AddMudServices();
         _browser.Services.AddSingleton(Get<MachineRegistry>());
         _browser.Services.AddScoped<InstanceCommandService>();
-        _browser.AddAuthorization().SetAuthorized("Garrison");
+        await _browser.SignInAsync(_app);
         _browser.Services.AddFallbackServiceProvider(_app.Services);
 
         _machine = PanelConnection.Build(await PanelIdentity.EnrollAsync(_app.Urls.Single(), Get<MachineKeys>().CreateCode(), "Box", null, allowHttp: false));
@@ -187,9 +187,9 @@ public sealed class PlayersPageTests : IAsyncLifetime
     public async Task RunningServer_IsAskedForThePageOfAllServers()
     {
         var directory = Get<PlayerDirectory>();
-        for (var i = 0; i < 200 && (await directory.GetAsync()).Count == 0; i++)
+        for (var i = 0; i < 200 && (await directory.GetAsync(_ => true)).Count == 0; i++)
             await Task.Delay(100);
-        var players = await directory.GetAsync();
+        var players = await directory.GetAsync(_ => true);
         Assert.Equal(["1", "2", "3"], players.Select(p => p.Id).Order());
         Assert.Equal("Ann", Assert.Single(players, p => p.IsOnline).Name);
     }

@@ -2,6 +2,7 @@
 @using IgniteWebUI.Models.DTOs
 @using IgniteWebUI.Services.ModServices
 @inject WorldModsService Worlds
+@inject MyAccess Access
 
 @* Gives the mods of one list to any number of worlds. *@
 <MudDialog>
@@ -90,7 +91,7 @@
         _errors.Clear();
         foreach (var world in _chosen.ToList())
         {
-            var result = await Worlds.UseListAsync(world, List);
+            var result = await Worlds.UseListAsync(Access.Caller, world, List);
             if (result.Success)
             {
                 _chosen.Remove(world);

@@ -72,7 +72,7 @@ public sealed partial class WebsiteSettingsTests : IAsyncLifetime
 
     private static async Task<bool> IsSignedInAsync(HttpClient browser) => (await browser.GetAsync("/settings", Ct)).StatusCode == HttpStatusCode.OK;
 
-    private static async Task<int> CreateUserAsync(WebApplication app) => (await app.Services.GetRequiredService<AccountService>().CreateAsync("Garrison", Password)).User!.Id;
+    private static async Task<int> CreateUserAsync(WebApplication app) => (await app.Services.GetRequiredService<AccountService>().CreateAsync(Caller.Website, "Garrison", Password)).User!.Id;
 
     // Backups
 
@@ -335,7 +335,7 @@ public sealed partial class WebsiteSettingsTests : IAsyncLifetime
         await SignInAsync(second);
         Assert.True(await IsSignedInAsync(first) && await IsSignedInAsync(second));
 
-        await app.Services.GetRequiredService<AccountService>().SignOutEverywhereAsync(id);
+        await app.Services.GetRequiredService<AccountService>().SignOutEverywhereAsync(Caller.Website, id);
         Assert.False(await IsSignedInAsync(first) || await IsSignedInAsync(second));
         await SignInAsync(first);
         Assert.True(await IsSignedInAsync(first));

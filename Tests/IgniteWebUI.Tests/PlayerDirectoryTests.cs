@@ -59,7 +59,7 @@ public sealed class PlayerDirectoryTests : IAsyncLifetime
         TestFolder.Delete(_folder);
     }
 
-    private async Task<PlayerOverview> FindAsync(string id) => Assert.Single(await Players.GetAsync(), p => p.Id == id);
+    private async Task<PlayerOverview> FindAsync(string id) => Assert.Single(await Players.GetAsync(_ => true), p => p.Id == id);
 
     [Fact]
     public async Task OnePersonOnTwoServers_IsOneEntryWithTheLatestServerFirst()
@@ -90,7 +90,7 @@ public sealed class PlayerDirectoryTests : IAsyncLifetime
     {
         await _app.DisposeAsync();
         await StartAsync();
-        Assert.Equal(["1", "2", "3"], (await Players.GetAsync()).Select(p => p.Id).Order());
+        Assert.Equal(["1", "2", "3"], (await Players.GetAsync(_ => true)).Select(p => p.Id).Order());
         Assert.Equal(1, (await FindAsync("2")).Bans);
     }
 
@@ -117,7 +117,7 @@ public sealed class PlayerDirectoryTests : IAsyncLifetime
     public async Task DeletedServer_TakesItsPlayersAlong()
     {
         await SyncAsync(Server(One, "First"));
-        Assert.Equal(["1", "2"], (await Players.GetAsync()).Select(p => p.Id).Order());
+        Assert.Equal(["1", "2"], (await Players.GetAsync(_ => true)).Select(p => p.Id).Order());
         Assert.Equal("First", Assert.Single((await FindAsync("1")).Servers).ServerName);
     }
 
@@ -127,7 +127,7 @@ public sealed class PlayerDirectoryTests : IAsyncLifetime
         await using var browser = new BunitContext();
         browser.JSInterop.Mode = JSRuntimeMode.Loose;
         browser.Services.AddMudServices();
-        browser.AddAuthorization().SetAuthorized("Garrison");
+        await browser.SignInAsync(_app);
         browser.Services.AddFallbackServiceProvider(_app.Services);
         browser.Render<MudPopoverProvider>();
 
