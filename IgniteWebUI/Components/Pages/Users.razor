@@ -6,7 +6,7 @@
 @inject AuthenticationStateProvider Login
 @inject NavigationManager Navigation
 
-<PageHeader Title="Users" Description="Everyone who can sign in. Every user can manage all machines and servers.">
+<PageHeader Title="Users" Description="Everyone who can sign in. Every user can manage all machines and servers." Help="@HelpTexts.Users">
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd" OnClick="() => EditAsync(null)">Add user</MudButton>
 </PageHeader>
 

@@ -8,7 +8,7 @@
 @inject VisitorTime Times
 @implements IDisposable
 
-<PageHeader Title="Machines" Description="The computers that run your game servers.">
+<PageHeader Title="Machines" Description="The computers that run your game servers." Help="@HelpTexts.Machines">
     @if (_machines is { Count: > 0 })
     {
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddAsync">Add machine</MudButton>
@@ -54,6 +54,7 @@ else
                     <StatusBadge Color="@(connected != null ? Color.Success : Color.Default)" Text="@(connected != null ? "Connected" : "Offline")" />
                     @if (connected == null)
                     {
+                        <Hint About="Offline machine" Text="@HelpTexts.OfflineMachine" />
                         <div class="muted small" title="@(context.LastSeen is { } exact ? Times.Exact(exact) : null)">
                             @(context.LastSeen is { } seen ? $"Last seen {Times.Ago(seen)}" : "Never connected")
                         </div>

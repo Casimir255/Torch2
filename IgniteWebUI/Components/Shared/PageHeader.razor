@@ -10,12 +10,12 @@
     <div>
         @if (Page == null)
         {
-            <h1>@Title</h1>
+            <div class="page-title"><h1>@Title</h1>@HelpButton</div>
         }
         else
         {
             @* On a server's pages the server's name is the main title. *@
-            <h2>@Title</h2>
+            <div class="page-title"><h2>@Title</h2>@HelpButton</div>
         }
         @if (!string.IsNullOrWhiteSpace(Description))
         {
@@ -32,10 +32,15 @@
     [Parameter, EditorRequired] public string Title { get; set; } = "";
     [Parameter] public string? Description { get; set; }
 
+    /// <summary>What somebody who is new here wants to know about the page. Shown by an info button behind the title.</summary>
+    [Parameter] public string Help { get; set; } = "";
+
     /// <summary>The page's buttons, with the main one last.</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
     [CascadingParameter] public InstanceContext? Page { get; set; }
+
+    private RenderFragment? HelpButton => Help.Length == 0 ? null : @<Hint About="@Title" Text="@Help" />;
 
     private string? Server => Page == null ? null : Servers.GetInstanceByID(Page.InstanceId)?.Name;
 }

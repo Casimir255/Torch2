@@ -16,7 +16,7 @@ else
 {
     var points = ShowGraph ? Points(server.InstanceID) : [];
     <div class="metric">
-        <div class="metric-value"><strong>@Metric.Text(Metric.Of(server))</strong><span>@Label</span></div>
+        <div class="metric-value"><strong>@Metric.Text(Metric.Of(server))</strong><span>@Label</span>@if (Explanation.Length > 0) { <Hint About="@(Metric == ServerMetric.Grids ? "Grids" : "Sim speed")" Text="@Explanation" /> }</div>
         @if (points.Count > 1)
         {
             var top = Math.Max(1, points.Max(p => p.Value));
@@ -48,6 +48,13 @@ else
         ServerMetric.Players => "players online",
         ServerMetric.Grids => "grids",
         _ => "sim speed"
+    };
+
+    private string Explanation => Metric switch
+    {
+        ServerMetric.SimSpeed => HelpTexts.SimSpeed,
+        ServerMetric.Grids => HelpTexts.Grids,
+        _ => ""
     };
 
     /// <summary>The history in at most <see cref="MaxPoints"/> steps, each the average of its part.</summary>

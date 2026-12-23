@@ -1,0 +1,32 @@
+@* An info button with a short explanation. The browser opens and closes that itself, so it works with a mouse, by touch and
+   with a keyboard. *@
+<button type="button" class="info-button" popovertarget="@_id" aria-label="@($"About: {About}")" title="More about this" @onclick:stopPropagation="true">
+    <MudIcon Icon="@Icons.Material.Outlined.Info" Size="Size.Small" />
+</button>
+<div id="@_id" popover class="info-popup" role="group" aria-label="@About" @onclick:stopPropagation="true">
+    @if (ChildContent != null)
+    {
+        @ChildContent
+    }
+    else
+    {
+        <h3>@About</h3>
+        @foreach (var paragraph in Text.Split('\n'))
+        {
+            <p>@paragraph</p>
+        }
+    }
+</div>
+
+@code {
+    /// <summary>What it explains, such as "Sim speed".</summary>
+    [Parameter, EditorRequired] public string About { get; set; } = "";
+
+    /// <summary>The explanation, with a line for each paragraph. Texts are in <see cref="HelpTexts"/>.</summary>
+    [Parameter] public string Text { get; set; } = "";
+
+    /// <summary>Something else than text, such as a breakdown. It brings its own title.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private readonly string _id = $"info-{Guid.NewGuid():N}";
+}

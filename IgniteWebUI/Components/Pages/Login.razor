@@ -20,6 +20,12 @@
     <button type="submit">Sign in</button>
 </form>
 
+<details class="hint forgot">
+    <summary>Forgot your password?</summary>
+    <p>Another user can give you a new one on the Users page. If nobody can sign in, run this on the website's computer, in its folder. It shows a new password.</p>
+    <code>@(OperatingSystem.IsWindows() ? ".\\" : "./")IgniteWebUI reset-password @(string.IsNullOrWhiteSpace(Form?.Name) ? "<name>" : Form.Name)</code>
+</details>
+
 @code {
     [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
     [SupplyParameterFromForm] private LoginForm? Form { get; set; }

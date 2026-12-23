@@ -13,7 +13,7 @@
     var hasMachine = Machines.Machines.Any();
 }
 
-<PageHeader Title="Servers" Description="@(servers.Count > 0 ? Summary(InstanceManager.ActiveInstances.Values) : "Every game server on your machines.")">
+<PageHeader Title="Servers" Description="@(servers.Count > 0 ? Summary(InstanceManager.ActiveInstances.Values) : "Every game server on your machines.")" Help="@HelpTexts.Servers">
     @if (servers.Count > 0)
     {
         <MudTooltip Text="No machine is connected" Disabled="hasMachine">

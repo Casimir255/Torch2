@@ -11,7 +11,7 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 
-<PageHeader Title="Plugins" Description="Changes count from the server's next start.">
+<PageHeader Title="Plugins" Description="Changes count from the server's next start." Help="@HelpTexts.ServerPlugins">
     @if (_plugins is { Count: > 0 })
     {
         <MudButton Disabled="_busy" OnClick="AddFolderAsync">Add from a folder</MudButton>
@@ -99,14 +99,14 @@ else
                 }
 
                 <div class="d-flex flex-wrap mt-2" style="gap: 0 24px">
-                    <MudTooltip Text="When it can't be loaded, the server doesn't start">
+                    <Hinted About="Required" Text="@HelpTexts.RequiredPlugin" IsSwitch="true">
                         <MudSwitch T="bool" Label="Required" Color="Color.Primary" Disabled="_busy" Value="choice.Required" ValueChanged="v => ChangeAsync(choice, v, choice.AutoUpdate)" />
-                    </MudTooltip>
+                    </Hinted>
                     @if (choice.Folder.Length == 0)
                     {
-                        <MudTooltip Text="Use every new version that is added to the website, from the next start">
+                        <Hinted About="Update automatically" Text="@HelpTexts.UpdatePlugin" IsSwitch="true">
                             <MudSwitch T="bool" Label="Update automatically" Color="Color.Primary" Disabled="_busy" Value="choice.AutoUpdate" ValueChanged="v => ChangeAsync(choice, choice.Required, v)" />
-                        </MudTooltip>
+                        </Hinted>
                     }
                 </div>
             </MudPaper>
