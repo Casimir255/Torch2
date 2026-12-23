@@ -1,0 +1,56 @@
+# The website
+
+**Website settings** has what belongs to the website itself. It counts for everyone who uses it.
+
+![The website settings](images/website-settings.png)
+
+## Users
+
+Add people on the **Users** page. Every user can manage all machines and servers, so only add people you trust.
+
+You can change a password there, or sign somebody out everywhere.
+
+![The users of the website](images/users.png)
+
+### Nobody can sign in
+
+Run this on the website's computer. It shows a new password for that user:
+
+```powershell
+.\IgniteWebUI reset-password <name>
+```
+
+## Look
+
+Choose the colours under **Website settings**. Everyone picks light or dark for themselves, at the top of the page.
+
+![The home page in light colours](images/home-light.png)
+
+## Secure address (HTTPS)
+
+HTTPS encrypts passwords and everything else on the way to the website. You need a certificate for the website's name.
+
+1. Under **Secure address (HTTPS)**, choose one `.pfx` file, or the certificate and its key together (`.pem`, `.crt`, `.key`).
+2. Restart the website.
+3. Open `https://<its name>:7443` and sign in there.
+4. Turn on **Send visitors to the secure address**.
+
+If something is wrong with the certificate, `http://localhost:7076` on the website's own computer always works. Leave all this empty when a reverse proxy already does the encryption.
+
+![The secure address and the backup of the website](images/website-https-backup.png)
+
+## Backup of the website
+
+The website copies its users, machines, mod lists, players, dashboards, plugins and settings every day, and keeps the last 7. They are on the same computer, so also **Download** one now and then and store it somewhere else. Keep it private.
+
+To restore one:
+
+1. Close the website.
+2. Unpack the zip file into the folder with `IgniteWebUI.yml`, and replace the files there.
+3. Start the website. Everyone signs in with the password they had then.
+
+The certificate isn't in the backup, and neither are plugins that you put in the website's own `Plugins` folder.
+
+## Change the port
+
+Set `port` in `IgniteWebUI.yml` and restart the website. `httpsPort` changes the secure one.
