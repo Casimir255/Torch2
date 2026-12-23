@@ -10,6 +10,7 @@
 @inject PlayerDirectory Directory
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
+@inject VisitorTime Times
 
 @* Who plays on this server. The game says what it knows about them and what can be done, so this works for any game. *@
 <PageHeader Title="Players" Description="Who is on this server now, and who has been in its world before." />
@@ -91,7 +92,7 @@
             }
             @if (context.SinceUtc is { } since)
             {
-                <span class="muted small" title="@Display.Exact(since)">@(context.IsOnline ? $"for {Display.Duration(DateTime.UtcNow - since)}" : $"Last seen {Display.Ago(since)}")</span>
+                <span class="muted small" title="@Times.Exact(since)">@(context.IsOnline ? $"for {Display.Duration(DateTime.UtcNow - since)}" : $"Last seen {Times.Ago(since)}")</span>
             }
         </MudTd>
         <MudTd Class="player-rank">@context.Rank</MudTd>

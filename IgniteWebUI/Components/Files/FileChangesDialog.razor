@@ -2,6 +2,7 @@
 @using IgniteAPI.Machines
 @inject InstanceCommandService Commands
 @inject ISnackbar Snackbar
+@inject VisitorTime Times
 
 @* What was changed on the Files page, with a way back for each change. *@
 <MudDialog>
@@ -76,7 +77,7 @@
         _busy = false;
     }
 
-    private static string Describe(FileChange change)
+    private string Describe(FileChange change)
     {
         var what = change.Kind switch
         {
@@ -85,6 +86,6 @@
             FileChangeKind.Renamed => $"Renamed from {change.OldName}",
             _ => "Changed"
         };
-        return $"{what}{(change.User is { Length: > 0 } user ? $" by {user}" : "")}, {change.AtUtc.ToLocalTime():ddd d MMM, HH:mm}";
+        return $"{what}{(change.User is { Length: > 0 } user ? $" by {user}" : "")}, {Times.Local(change.AtUtc):ddd d MMM, HH:mm}";
     }
 }

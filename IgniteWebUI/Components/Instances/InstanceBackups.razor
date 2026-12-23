@@ -12,6 +12,7 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject NavigationManager Navigation
+@inject VisitorTime Times
 
 <PageHeader Title="Backups" Description="Go back to an earlier moment when something goes wrong." />
 
@@ -239,7 +240,7 @@
             }
 
             var next = _status.NextUtc is { } at
-                ? at <= DateTime.UtcNow.AddMinutes(1) ? " The next one starts in a moment." : $" The next one is at {at.ToLocalTime():t}."
+                ? at <= DateTime.UtcNow.AddMinutes(1) ? " The next one starts in a moment." : $" The next one is at {Times.Local(at):HH:mm}."
                 : _status.Options.IntervalMinutes == 0 ? " You only make them by hand." : " Automatic backups are made while the server runs.";
             if (last == null)
                 return (Icons.Material.Filled.Shield, Color.Default, "No backups yet", next.TrimStart());
@@ -328,19 +329,19 @@
     private static IEnumerable<(int, string)> Choices((int Value, string)[] usual, int current, Func<int, string> name) =>
         usual.Any(c => c.Value == current) ? usual : [.. usual, (current, name(current))];
 
-    private static string GroupName(WorldBackup backup) => (DateTime.Today - backup.CreatedUtc.ToLocalTime().Date).Days switch
+    private string GroupName(WorldBackup backup) => (Times.Today - Times.Local(backup.CreatedUtc).Date).Days switch
     {
         <= 0 => "Today",
         1 => "Yesterday",
         _ => "Earlier"
     };
 
-    private static string Time(WorldBackup backup, string group) => backup.CreatedUtc.ToLocalTime().ToString(group == "Earlier" ? "ddd d MMM, HH:mm" : "HH:mm");
+    private string Time(WorldBackup backup, string group) => Times.Local(backup.CreatedUtc).ToString(group == "Earlier" ? "ddd d MMM, HH:mm" : "HH:mm");
 
-    private static string When(DateTime utc)
+    private string When(DateTime utc)
     {
-        var local = utc.ToLocalTime();
-        return (DateTime.Today - local.Date).Days switch
+        var local = Times.Local(utc);
+        return (Times.Today - local.Date).Days switch
         {
             <= 0 => $"{local:HH:mm} today",
             1 => $"{local:HH:mm} yesterday",
@@ -348,7 +349,7 @@
         };
     }
 
-    private static string Why(WorldBackup backup) => backup.Reason switch
+    private string Why(WorldBackup backup) => backup.Reason switch
     {
         BackupReason.Manual => "Made by you",
         BackupReason.BeforeUpdate => "Before a game update",
@@ -358,7 +359,7 @@
         _ => "Automatic"
     };
 
-    private static string Ago(DateTime utc)
+    private string Ago(DateTime utc)
     {
         var age = DateTime.UtcNow - utc;
         return age.TotalMinutes < 1 ? "just now"

@@ -1,3 +1,4 @@
+@inject VisitorTime Times
 <CascadingValue Value="_mode" IsFixed="true">
 <Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(Pages.NotFound)">
     <Found Context="routeData">
@@ -13,7 +14,14 @@
     /// <summary>Comes from the browser's cookie, which can only be read while the page is first loaded.</summary>
     [Parameter] public bool IsDarkMode { get; set; } = true;
 
+    /// <summary>Comes from a cookie too.</summary>
+    [Parameter] public string? TimeZone { get; set; }
+
     private DisplayMode _mode = default!;
 
-    protected override void OnInitialized() => _mode = new DisplayMode { IsDark = IsDarkMode };
+    protected override void OnInitialized()
+    {
+        _mode = new DisplayMode { IsDark = IsDarkMode };
+        Times.Use(TimeZone);
+    }
 }

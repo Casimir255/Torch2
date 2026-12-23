@@ -22,6 +22,8 @@
     }
 </PageHeader>
 
+<LowDiskWarnings />
+
 @if (servers.Count == 0 && hasMachine)
 {
     <EmptyState Title="No servers yet" Description="Create the first one. The game is downloaded when it starts." Icon="@Icons.Material.Outlined.Dns">

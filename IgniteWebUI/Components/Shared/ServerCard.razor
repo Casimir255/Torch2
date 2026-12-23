@@ -1,5 +1,6 @@
 @using IgniteWebUI.Widgets
 @inject MachineRegistry Machines
+@inject VisitorTime Times
 
 @* One server on the page with all servers: its state, how it is doing, and its buttons. *@
 <article class="panel server-card">
@@ -48,7 +49,7 @@
 
     private IEnumerable<(string Label, string? Value)> Details() =>
     [
-        ("Since", Server.ServerStatus != ServerStatusEnum.Running && Server.StateSince is { } since ? Display.Ago(since) : null),
+        ("Since", Server.ServerStatus != ServerStatusEnum.Running && Server.StateSince is { } since ? Times.Ago(since) : null),
         ("World", WorldWaits ? Server.LoadedWorld : Server.TargetWorld),
         ("World after a restart", WorldWaits ? Server.TargetWorld : null),
         ("Address", Server.GamePort > 0 ? $"{Server.IPAddress}:{Server.GamePort}" : Server.IPAddress),

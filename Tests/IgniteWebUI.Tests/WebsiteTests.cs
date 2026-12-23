@@ -483,6 +483,41 @@ public sealed partial class WebsiteTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task MachineSettings_AreChangedFromTheWebsite()
+    {
+        using var manager = await StartManagerAsync();
+        var registry = Get<MachineRegistry>();
+        await WaitAsync(() => registry.Machines.Count == 1, "the manager to connect");
+        var machine = registry.Machines.Single().Id;
+        var server = await manager.Services.GetRequiredService<ServerSupervisor>().CreateAsync(new CreateServerRequest
+        {
+            GameId = "app:echo",
+            Configuration = new() { Name = "One", Settings = { ["port"] = SettingValues.ToElement(1004) } }
+        });
+
+        // No drive has this much space, so this also turns the warning on.
+        var changed = new MachineSettings { Name = "Basement", KeepServersRunning = false, StopTimeoutSeconds = 300, LowDiskGigabytes = 100_000 };
+        var result = await registry.ExecuteAsync(machine, MachineOperations.SaveMachineSettings, payload: changed);
+        Assert.True(result.Success, result.Message);
+        await WaitAsync(() => registry.Find(machine)!.Info is { MachineName: "Basement", LowDiskFree: > 0 }, "the new name and the warning");
+        await WaitAsync(() => Get<InstanceManager>().GetInstanceByID(server.Definition.Id)?.MachineName == "Basement", "the server's machine");
+        Assert.Equal("Basement", (await Get<MachineKeys>().ListAsync()).Single().Name);
+
+        await CreateUserAsync();
+        using var browser = Browser();
+        await SignInAsync(browser, Password);
+        foreach (var page in new[] { "/", "/instances", "/machines" })
+            Assert.Contains("Basement is low on disk space.", await browser.GetStringAsync(page));
+        var settings = await browser.GetStringAsync($"/machines/{machine}/settings");
+        Assert.Contains("Settings of Basement", settings);
+        Assert.Contains("Manager version", settings);
+
+        await registry.ExecuteAsync(machine, MachineOperations.SaveMachineSettings, payload: new MachineSettings { LowDiskGigabytes = 0 });
+        await WaitAsync(() => registry.Find(machine)!.Info is { LowDiskFree: null } info && info.MachineName == Environment.MachineName, "the warning to end");
+        await manager.StopAsync();
+    }
+
+    [Fact]
     public async Task LogFiles_AreSavedFromEveryMachine()
     {
         using var manager = await StartManagerAsync();
@@ -871,6 +906,7 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         {
             DataDirectory = Path.Combine(_folder, "manager"),
             MachineName = "Box",
+            filePath = Path.Combine(_folder, "manager.yml"),
             StopServersOnExit = true,
             SE1HostPath = host,
             Apps = [new() { Id = "echo", Name = "Echo", Executable = host, Arguments = ["{port}"], StopCommand = "quit" }]

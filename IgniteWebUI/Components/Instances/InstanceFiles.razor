@@ -10,6 +10,7 @@
 @inject MachineRegistry Machines
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
+@inject VisitorTime Times
 @inject NavigationManager Navigation
 @inject AuthenticationStateProvider Login
 
@@ -137,7 +138,7 @@ else
                     <StatusBadge Color="Color.Info" Text="Changes at next start" />
                 }
                 <span class="muted small size">@(entry.IsFolder ? "" : SizeText(entry.Size))</span>
-                <span class="muted small time">@entry.ModifiedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+                <span class="muted small time">@Times.Local(entry.ModifiedUtc).ToString("yyyy-MM-dd HH:mm")</span>
                 @if (entry.IsFolder && (entry.IsFixed || entry.Locked != null))
                 {
                     <span class="no-menu"></span>

@@ -19,9 +19,10 @@ public sealed class DisplayTests
     public void Ago_BecomesADateAfterAWeek()
     {
         var now = new DateTime(2026, 12, 23, 12, 0, 0, DateTimeKind.Utc);
-        Assert.Equal("just now", Display.Ago(now.AddSeconds(5), now));
-        Assert.Equal("5m ago", Display.Ago(now.AddMinutes(-5), now));
-        Assert.Equal(Display.Exact(now.AddDays(-8)), Display.Ago(now.AddDays(-8), now));
+        var time = new VisitorTime();
+        Assert.Equal("just now", time.Ago(now.AddSeconds(5), now));
+        Assert.Equal("5m ago", time.Ago(now.AddMinutes(-5), now));
+        Assert.Equal(time.Exact(now.AddDays(-8)), time.Ago(now.AddDays(-8), now));
     }
 
     [Theory]

@@ -218,6 +218,25 @@ public sealed class ServerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Stop_WithoutALimit_WaitsUntilTheServerIsKilled()
+    {
+        _env.Options.StopTimeout = Timeout.InfiniteTimeSpan;
+        _env.Game.IgnoreStop = true;
+        var server = await _env.CreateAsync(restartOnCrash: true);
+        await server.StartAsync(LaunchMode.Normal);
+        await WaitForAsync(server, ServerState.Running);
+
+        var stop = server.StopAsync();
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken); // Longer than the tests' usual limit.
+        Assert.Equal(ServerState.Stopping, server.State);
+        Assert.False(stop.IsCompleted);
+
+        server.Kill();
+        await stop.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        Assert.Equal(ServerState.Stopped, server.State);
+    }
+
+    [Fact]
     public async Task Kill_DoesNotCountAsACrash()
     {
         var server = await _env.CreateAsync(restartOnCrash: true);

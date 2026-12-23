@@ -894,7 +894,11 @@ public class ServerOptions
     /// <summary>How long players are warned before a restore restarts their server.</summary>
     public TimeSpan PlayerWarning { get; init; } = TimeSpan.FromSeconds(60);
 
-    public TimeSpan StopTimeout { get; init; } = TimeSpan.FromSeconds(120);
+    /// <summary>The website can change it while servers run. <see cref="Timeout.InfiniteTimeSpan"/> waits as long as it takes.</summary>
+    public TimeSpan StopTimeout { get; set; } = TimeSpan.FromSeconds(120);
+
+    /// <summary>How long the closing manager waits. A little longer than its servers get.</summary>
+    public TimeSpan ManagerTimeout => StopTimeout == Timeout.InfiniteTimeSpan ? StopTimeout : StopTimeout + TimeSpan.FromSeconds(30);
 
     /// <summary>How long a running game may be silent. Saving a big world also makes it silent for a while.</summary>
     public TimeSpan FrozenAfter { get; init; } = TimeSpan.FromMinutes(3);

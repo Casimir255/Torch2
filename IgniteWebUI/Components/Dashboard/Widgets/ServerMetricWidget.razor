@@ -2,6 +2,7 @@
 @inherits WidgetBase
 @inject InstanceManager Servers
 @inject InstanceMetricsService Metrics
+@inject VisitorTime Times
 @attribute [Widget("server.metric", "Server graph", Listed = false, Category = WidgetCategories.OneServer, Icon = Icons.Material.Filled.ShowChart, Width = 4, Height = 3)]
 @attribute [ReadyWidget("Sim speed", nameof(Metric), ServerMetric.SimSpeed, Description = "How fast the game runs, with a graph", Icon = Icons.Material.Filled.Speed)]
 @attribute [ReadyWidget("Players", nameof(Metric), ServerMetric.Players, Description = "Players online, with a graph", Icon = Icons.Material.Filled.People)]
@@ -26,11 +27,11 @@ else
                     var (time, value) = points[i];
                     var width = 100.0 / points.Count;
                     <rect x="@((i * width).ToString("0.##", CultureInfo.InvariantCulture))" y="0" width="@(width.ToString("0.##", CultureInfo.InvariantCulture))" height="100">
-                        <title>@time.ToLocalTime().ToString("HH:mm:ss"): @Metric.Text(value)</title>
+                        <title>@Times.Local(time).ToString("HH:mm:ss"): @Metric.Text(value)</title>
                     </rect>
                 }
             </svg>
-            <div class="metric-times"><span>@points[0].Time.ToLocalTime().ToString("HH:mm")</span><span>highest @Metric.Text(points.Max(p => p.Value))</span><span>@points[^1].Time.ToLocalTime().ToString("HH:mm")</span></div>
+            <div class="metric-times"><span>@Times.Local(points[0].Time).ToString("HH:mm")</span><span>highest @Metric.Text(points.Max(p => p.Value))</span><span>@Times.Local(points[^1].Time).ToString("HH:mm")</span></div>
         }
     </div>
 }

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 using IgniteAPI.Machines;
+using IgniteWebUI.Configs;
 using IgniteWebUI.Models.Database;
 using IgniteWebUI.Services.Machines;
 using Microsoft.AspNetCore.Authentication;
@@ -35,12 +36,16 @@ namespace IgniteWebUI.Services.Accounts
                     options.Cookie.Name = "Torch2.Login";
                     options.Cookie.SameSite = SameSiteMode.Lax;
                     options.LoginPath = "/login";
-                    options.ExpireTimeSpan = TimeSpan.FromDays(7);
                     options.SlidingExpiration = true;
+                    options.Events.OnSigningIn = context =>
+                    {
+                        context.Properties.ExpiresUtc = context.Properties.IssuedUtc + LoginLength(context.HttpContext);
+                        return Task.CompletedTask;
+                    };
                     options.Events.OnValidatePrincipal = async context =>
                     {
                         var accounts = context.HttpContext.RequestServices.GetRequiredService<AccountService>();
-                        if (await accounts.IsCurrentAsync(context.Principal))
+                        if (await accounts.IsCurrentAsync(context.Principal) && UseCurrentLength(context))
                             return;
                         context.RejectPrincipal();
                         await context.HttpContext.SignOutAsync();
@@ -85,6 +90,21 @@ namespace IgniteWebUI.Services.Accounts
                         : Results.BadRequest())
                 .AllowAnonymous()
                 .RequireRateLimiting(RateLimit);
+        }
+
+        private static TimeSpan LoginLength(HttpContext http) =>
+            TimeSpan.FromDays(Math.Clamp(http.RequestServices.GetRequiredService<IgniteWebUICfg>().LoginDays, 1, 365));
+
+        /// <summary>Makes a changed length count for logins from before it too. Returns false when one is over by now.</summary>
+        private static bool UseCurrentLength(CookieValidatePrincipalContext context)
+        {
+            var expires = context.Properties.IssuedUtc + LoginLength(context.HttpContext);
+            if (expires == context.Properties.ExpiresUtc)
+                return true;
+
+            context.Properties.ExpiresUtc = expires;
+            context.ShouldRenew = true;
+            return expires > DateTimeOffset.UtcNow;
         }
 
         public static Task SignInAsync(this HttpContext http, User user)
