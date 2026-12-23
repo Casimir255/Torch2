@@ -43,6 +43,17 @@ namespace IgniteWebUI.Services.Machines
                 ? instances.SyncServersAsync(MachineId, machine.Info.MachineName, machine.Address, servers)
                 : Task.CompletedTask;
 
+        [HubMethodName(MachineProtocol.ReportMachine)]
+        public async Task ReportMachineAsync(MachineReport report)
+        {
+            if (!registry.IsCurrent(MachineId, Context.ConnectionId) || string.IsNullOrWhiteSpace(report.MachineName))
+                return;
+
+            report.MachineName = report.MachineName[..Math.Min(report.MachineName.Length, 100)];
+            await keys.SeenAsync(MachineId, report.MachineName);
+            registry.Update(MachineId, report);
+        }
+
         [HubMethodName(MachineProtocol.ReportEvents)]
         public void ReportEvents(List<ServerEvent> batch)
         {

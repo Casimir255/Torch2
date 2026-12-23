@@ -5,6 +5,7 @@
 @inject InstanceManager Instances
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
+@inject VisitorTime Times
 @implements IDisposable
 
 <PageHeader Title="Machines" Description="The computers that run your game servers.">
@@ -13,6 +14,8 @@
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddAsync">Add machine</MudButton>
     }
 </PageHeader>
+
+<LowDiskWarnings />
 
 @if (_machines == null)
 {
@@ -40,6 +43,10 @@ else
                 <div>
                     <div>@(connected?.Info.MachineName ?? context.Name)</div>
                     <div class="muted small">@connected?.Info.OperatingSystem</div>
+                    @if (connected?.Info.ManagerVersion is { Length: > 0 } version)
+                    {
+                        <div class="muted small">Manager @version</div>
+                    }
                 </div>
             </MudTd>
             <MudTd DataLabel="Status">
@@ -47,8 +54,8 @@ else
                     <StatusBadge Color="@(connected != null ? Color.Success : Color.Default)" Text="@(connected != null ? "Connected" : "Offline")" />
                     @if (connected == null)
                     {
-                        <div class="muted small" title="@(context.LastSeen is { } exact ? Display.Exact(exact) : null)">
-                            @(context.LastSeen is { } seen ? $"Last seen {Display.Ago(seen)}" : "Never connected")
+                        <div class="muted small" title="@(context.LastSeen is { } exact ? Times.Exact(exact) : null)">
+                            @(context.LastSeen is { } seen ? $"Last seen {Times.Ago(seen)}" : "Never connected")
                         </div>
                     }
                 </div>
@@ -60,6 +67,7 @@ else
             <MudTd Style="text-align: right">
                 <div class="d-inline-flex align-center">
                     <MudButton Color="Color.Primary" Size="Size.Small" Href="@($"/machines/{context.Id}/performance")">Performance</MudButton>
+                    <MudButton Color="Color.Primary" Size="Size.Small" Href="@($"/machines/{context.Id}/settings")">Settings</MudButton>
                     <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" AriaLabel="@($"More for {context.Name}")">
                         @if (connected?.Info.Games.Any(g => g.SupportsAddOns && g.IsAvailable) == true)
                         {

@@ -2,6 +2,7 @@
 @inherits WidgetBase
 @inject InstanceLogService Logs
 @inject InstanceManager Servers
+@inject VisitorTime Times
 @attribute [Widget("core.log", "Log", Category = WidgetCategories.LogsAndChat, Description = "The newest log lines of one or all servers", Icon = Icons.Material.Filled.Article, Width = 6, Height = 4, MinWidth = 3, Link = "/logs")]
 @attribute [ReadyWidget("Warnings and errors", nameof(ProblemsOnly), true, Description = "Only what went wrong", Icon = Icons.Material.Filled.WarningAmber)]
 
@@ -14,7 +15,7 @@
     @foreach (var line in shown)
     {
         <div class="@(IsError(line) ? "error" : IsProblem(line) ? "warning" : "")" title="@line.Message">
-            <time>@line.Timestamp.ToLocalTime().ToString("HH:mm:ss")</time>
+            <time>@Times.Local(line.Timestamp).ToString("HH:mm:ss")</time>
             @if (_serverId.Length == 0)
             {
                 <span class="from">@line.InstanceName</span>

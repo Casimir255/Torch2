@@ -1,6 +1,7 @@
 @using IgniteAPI.Machines
 @using IgniteWebUI.Logging
 @inject LogFileService Files
+@inject VisitorTime Times
 
 @* Lists the log files of one server, or of everything, day by day, to save them. *@
 <MudDialog>
@@ -34,7 +35,7 @@
                                 <a href="@place.Key.Link(file)" download>
                                     <MudIcon Icon="@Icons.Material.Filled.Download" Size="Size.Small" />
                                     <span class="name">@file.Name</span>
-                                    <span class="muted">@file.ChangedUtc.ToLocalTime().ToString("HH:mm")</span>
+                                    <span class="muted">@Times.Local(file.ChangedUtc).ToString("HH:mm")</span>
                                     <span class="muted size">@Readable(file.Size)</span>
                                 </a>
                             </li>
@@ -91,7 +92,7 @@
         StateHasChanged();
     }
 
-    private static string DayName(DateOnly day) => (DateOnly.FromDateTime(DateTime.Today).DayNumber - day.DayNumber) switch
+    private string DayName(DateOnly day) => (DateOnly.FromDateTime(Times.Today).DayNumber - day.DayNumber) switch
     {
         0 => "Today",
         1 => "Yesterday",

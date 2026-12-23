@@ -45,12 +45,21 @@ The [releases](https://github.com/Casimir255/Torch2/releases) have a zip file fo
 3. On the **Machines** page, choose to add a machine, then run the command it shows on that machine: `IgniteManager enroll <website> <code>`. For a website without encryption on another computer the command ends with `--allow-http`, so only use it in a network you trust. The code works once. The machine gets its own key, and the website refuses managers without one.
 4. Start `IgniteManager`, then create servers from the website. The manager connects out to the website, so only the game ports have to be open.
 
+**Website settings** has what belongs to the website itself:
+
+- **Secure address (HTTPS)**: choose a certificate, as a `.pfx` file or as the certificate and its key together (`.pem`, `.crt`, `.key`). After a restart the website also opens at `https://<its name>:7443`, which `httpsPort` in `IgniteWebUI.yml` changes. A later certificate is used at once. When something is wrong with it, `http://localhost:7076` on the website's computer always works.
+- **Backup of this website**: the website copies its users, machines, mod lists, players, dashboards, plugins and settings every day to `Data/Backups` and keeps the last 7. **Download** saves how everything is right now. To restore one, close the website, unpack the zip file over the folder with `IgniteWebUI.yml`, and start it again. The certificate and plugins you put in the website's own `Plugins` folder aren't in it.
+
 If nobody can sign in any more, run `IgniteWebUI reset-password <name>` on the website's computer. It shows a new password for that user.
 
 To keep the manager running in the background:
 
 - **Windows** (as administrator): `sc.exe create IgniteManager binPath= "C:\Ignite\IgniteManager.exe" start= auto`
-- **Linux**: a systemd unit with `Type=notify` and `ExecStart=/opt/ignite/IgniteManager`. If you set `stopServersOnExit: false`, add `KillMode=process`, or systemd ends the servers together with the manager.
+- **Linux**: a systemd unit with `Type=notify` and `ExecStart=/opt/ignite/IgniteManager`. If you set `stopServersOnExit: false`, add `KillMode=process`, or systemd ends the servers together with the manager. If servers need longer than 90 seconds to save and stop, also set `TimeoutStopSec` to more than that.
+
+### Settings of a machine
+
+**Settings** on the Machines page changes a machine's name, how long its servers get to shut down, whether they keep running when the manager closes, and when the website warns about low disk space. They are used at once and saved in `manager.yml`. The other settings in that file, such as folders, can only be changed there, because a wrong value could cut the machine off.
 
 ### The manager's window
 
@@ -161,6 +170,8 @@ A plugin is a .NET Framework 4.8.1 library that references `Torch2.PluginsAPI`. 
 
 - A class that inherits `ServerPlugin` starts the plugin. `StartingAsync` runs before the game is created, and the server waits for it.
 - Constructors can ask for `IServer`, `IChat`, `IPlayers`, `ICommands`, `ILog`, `IPluginInfo`, `IWebsite`, `ISettings<T>` and the plugin's own `[PluginService]` classes. With `Shared = true`, plugins that depend on this one can ask for them too.
+- Every plugin gets the libraries in its own package, so two plugins can use different versions of the same library. What the server has itself, such as `0Harmony`, comes from the server. A warning on the Plugins page says when a library is missing, or when the server's is older than the plugin's.
+- A plugin that names another one in `dependencies` uses that plugin's DLL, and its libraries when they have the same major version and aren't older. Plugins for the old Torch can't be named there.
 - `[Setting]` properties become a form on the website, for each server.
 - `[Commands]` classes work in the game's chat as `!name`, and in the console without the exclamation mark. Only admins can use a command, unless it sets another `Rank`.
 - `[Page]` classes describe a page with values, tables, buttons and forms. The website draws it, so it needs no code there.

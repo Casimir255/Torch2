@@ -93,6 +93,17 @@ public sealed class ServerCardTests : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData(ServerStatusEnum.Running, false)]
+    [InlineData(ServerStatusEnum.Stopping, true)]
+    [InlineData(ServerStatusEnum.Stopped, false)]
+    public void ForceStop_ShowsOnlyWhileStopping(ServerStatusEnum status, bool shows)
+    {
+        var server = Server();
+        server.ServerStatus = status;
+        Assert.Equal(shows, _browser.Render<ServerCard>(p => p.Add(c => c.Server, server)).Markup.Contains("Force stop"));
+    }
+
+    [Theory]
     [InlineData(1f, "")]
     [InlineData(0.9f, "")]
     [InlineData(0.89f, "warning")]

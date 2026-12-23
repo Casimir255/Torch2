@@ -1,6 +1,7 @@
 @typeparam TItem where TItem : class
 @inherits RefreshingComponent
 @inject IJSRuntime JS
+@inject VisitorTime Times
 
 @* A list that keeps growing at the bottom, such as a log. It follows the newest line until somebody scrolls up or
    pauses it. Then it stands still, so what they are reading doesn't move. *@
@@ -81,7 +82,7 @@
 
             @foreach (var item in matching.Skip(older))
             {
-                var time = TimeOf(item).ToLocalTime();
+                var time = Times.Local(TimeOf(item));
                 if (time.Date != day)
                 {
                     day = time.Date;

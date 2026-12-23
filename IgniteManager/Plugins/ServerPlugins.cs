@@ -100,6 +100,7 @@ public sealed class ServerPlugins(PluginStore store, ILogger<ServerPlugins> logg
                 State = report == null ? PluginState.NotLoaded : report.Problem == null ? PluginState.Loaded : PluginState.Failed,
                 LoadedVersion = report?.Version,
                 Problem = report?.Problem,
+                Warnings = report?.Warnings ?? [],
                 NeedsRestart = report?.NeedsRestart == true,
                 IsKnown = description != null,
                 HasSettings = description?.Settings.Count > 0,
@@ -202,6 +203,9 @@ public sealed class ServerPlugins(PluginStore store, ILogger<ServerPlugins> logg
                     continue;
                 }
 
+                // Plugins in other formats load after all others.
+                if (other.Plugin.Format.Length > 0 && plugin.Format.Length == 0)
+                    plugin.Problem ??= $"It needs {other.Plugin.Name}, but plugins for Torch2 can't use plugins of other kinds.";
                 if (dependency.MinVersion.Length > 0 && PluginPackage.CompareVersions(other.Plugin.Version, dependency.MinVersion) < 0)
                     plugin.Problem ??= $"It needs {other.Plugin.Name} {dependency.MinVersion} or newer, but the server uses {other.Plugin.Version}.";
                 if (visiting.Contains(dependency.Id))

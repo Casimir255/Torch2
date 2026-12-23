@@ -2,6 +2,7 @@
 @inherits RefreshingComponent
 @inject PlayerDirectory Directory
 @inject InstanceManager Instances
+@inject VisitorTime Times
 
 @* The website's own record of who plays where, so it also has the players of servers that aren't running. *@
 <PageHeader Title="Players" Description="Everyone who has been on your servers. Choose one to see all their servers." />
@@ -190,7 +191,7 @@
 
     private static string Name(PlayerOverview player) => player.Name.Length > 0 ? player.Name : "Unknown name";
     private static string Key(PlayerOverview player) => $"{player.Latest.Player.GameId}/{player.Id}";
-    private static string Seen(DateTime? time) => time is { } seen ? $"Last seen {Display.Ago(seen)}" : "Never seen";
+    private string Seen(DateTime? time) => time is { } seen ? $"Last seen {Times.Ago(seen)}" : "Never seen";
     private static string Link(PlayerOnServer server) => $"/instances/{server.Player.ServerId[^6..]}/players";
 
     private bool IsOpen(PlayerOverview player) => _open.Contains(Key(player));

@@ -22,11 +22,12 @@ namespace Torch2.LegacyTorch
             if (wanted.Name.EndsWith(".resources", StringComparison.OrdinalIgnoreCase))
                 return null;
 
-            // Those without a file came from a plugin's zip. Torch goes by the first two numbers for them.
+            // Those without a file came from a plugin's zip. Torch goes by the first two numbers for them, and gives every
+            // plugin the one that loaded first. Some plugins talk to each other through such a library.
             var loaded = FindLoaded(wanted.Name);
-            return loaded.FirstOrDefault(a => a.Location.Length > 0 && IsEnough(a.GetName(), wanted))
+            return loaded.FirstOrDefault(a => IsShared(a) && IsEnough(a.GetName(), wanted))
                 ?? FindFile(wanted)
-                ?? loaded.LastOrDefault(a => a.Location.Length == 0 && IsSame(a.GetName().Version, wanted.Version));
+                ?? loaded.FirstOrDefault(a => a.Location.Length == 0 && IsSame(a.GetName().Version, wanted.Version));
         }
 
         /// <summary>True for a library that the server, the game or Torch has in the same or a newer version.</summary>
@@ -43,11 +44,18 @@ namespace Torch2.LegacyTorch
                 return false;
             }
 
-            return FindLoaded(name.Name).Any(a => a.Location.Length > 0 && IsEnough(a.GetName(), name))
+            return FindLoaded(name.Name).Any(a => IsShared(a) && IsEnough(a.GetName(), name))
                 || Folders.Concat(new[] { GameFolder }).Any(f => HasFile(f, name));
         }
 
         private static string GameFolder => Path.GetDirectoryName(typeof(Sandbox.MySandboxGame).Assembly.Location);
+
+        // The others belong to a plugin that was made for Torch2, and can be in any version.
+        private static bool IsShared(Assembly library) => library.GlobalAssemblyCache
+            || (library.Location.Length > 0 && Folders.Concat(new[] { GameFolder }).Any(f => IsSameFolder(f, Path.GetDirectoryName(library.Location))));
+
+        private static bool IsSameFolder(string left, string right) =>
+            Path.GetFullPath(left).TrimEnd('\\').Equals(Path.GetFullPath(right).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
 
         private static List<Assembly> FindLoaded(string name) =>
             AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic && a.GetName().Name.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();

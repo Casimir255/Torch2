@@ -75,10 +75,11 @@ namespace InstanceUtils.Plugins
 
         private void Load(IReadOnlyList<LoadedPlugin> dependencies, string dataFolder)
         {
-            PluginAssemblies.Add(AssemblyFolder, dependencies.Select(d => d.AssemblyFolder));
-            WarnAboutOtherVersions();
+            var assembly = PluginAssemblies.Load(Source.Assembly, dependencies.Select(d => d.Source.Assembly));
+            Source.Warnings = PluginAssemblies.Check(assembly);
+            Source.Warnings.ForEach(w => Log.Warn(w));
 
-            var types = GetTypes(Assembly.LoadFrom(Source.Assembly)).Where(t => t is { IsClass: true, IsAbstract: false, ContainsGenericParameters: false }).ToList();
+            var types = GetTypes(assembly).Where(t => t is { IsClass: true, IsAbstract: false, ContainsGenericParameters: false }).ToList();
             Directory.CreateDirectory(dataFolder);
 
             var services = new ServiceCollection();
@@ -161,27 +162,6 @@ namespace InstanceUtils.Plugins
             if (found.Count == 1 && !SettingsClass.HasSettings(found[0]))
                 throw new PluginException($"No property of {found[0].Name} has [Setting].");
             return found.FirstOrDefault();
-        }
-
-        // .NET Framework runs one version of most libraries in a process, which can surprise whoever wrote the plugin.
-        private void WarnAboutOtherVersions()
-        {
-            var loaded = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName()).ToLookup(a => a.Name, StringComparer.OrdinalIgnoreCase);
-            foreach (var file in Directory.GetFiles(AssemblyFolder, "*.dll"))
-            {
-                AssemblyName name;
-                try
-                {
-                    name = AssemblyName.GetAssemblyName(file);
-                }
-                catch (BadImageFormatException)
-                {
-                    continue; // Not a .NET library.
-                }
-
-                if (loaded[name.Name].FirstOrDefault() is { } other && other.Version != name.Version)
-                    Log.Info($"Brings {name.Name} {name.Version}, but the server already uses {other.Version}. If something in the plugin is missing, this is why.");
-            }
         }
     }
 }

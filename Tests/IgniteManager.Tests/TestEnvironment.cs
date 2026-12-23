@@ -133,6 +133,7 @@ internal sealed class TestEnvironment : IAsyncDisposable
     public FakePluginSource Plugins { get; } = new();
     public ServerSupervisor Supervisor { get; private set; }
     public ServerStore Store { get; private set; } = null!;
+    public ServerOptions Options { get; private set; } = null!;
     public ServerPlugins PluginService { get; private set; } = null!;
     public List<ServerEvent> Events { get; } = [];
 
@@ -157,7 +158,7 @@ internal sealed class TestEnvironment : IAsyncDisposable
             Store,
             installs,
             PluginService = new ServerPlugins(new PluginStore(Config, Plugins, Store, NullLogger<PluginStore>.Instance), NullLogger<ServerPlugins>.Instance),
-            new ServerOptions
+            Options = new ServerOptions
             {
                 PlayerWarning = TimeSpan.FromMilliseconds(100),
                 StopTimeout = TimeSpan.FromSeconds(2),

@@ -42,7 +42,7 @@ namespace InstanceUtils.Plugins
 
         public List<PluginReport> Reports => _listed.Select(p => new PluginReport
         {
-            Id = p.Id, Version = p.Version, Problem = p.Problem, NeedsRestart = Find(p.Id)?.Settings?.NeedsRestart == true
+            Id = p.Id, Version = p.Version, Problem = p.Problem, Warnings = p.Warnings, NeedsRestart = Find(p.Id)?.Settings?.NeedsRestart == true
         }).ToList();
 
         /// <summary>Has a folder with a loader for each format besides the own one.</summary>

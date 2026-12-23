@@ -15,8 +15,8 @@ namespace IgniteManager.Panel;
 /// their outcome shows in the server's state.
 /// </summary>
 public class OperationHandler(
-    ServerSupervisor supervisor, ServerStore store, BackupService backups, PerformanceService performance, AddOnService addOns,
-    ILogger<OperationHandler> logger)
+    ServerSupervisor supervisor, ServerStore store, BackupService backups, PerformanceService performance,
+    MachineSettingsService machine, AddOnService addOns, ILogger<OperationHandler> logger)
 {
     public async Task<OperationResult> HandleAsync(OperationRequest request, CancellationToken ct)
     {
@@ -136,6 +136,13 @@ public class OperationHandler(
             case MachineOperations.KillServer:
                 supervisor.Get(request.ServerId).Kill();
                 return OperationResult.Ok();
+
+            case MachineOperations.GetMachineSettings:
+                return OperationResult.Ok(machine.Get());
+
+            case MachineOperations.SaveMachineSettings:
+                machine.Save(Payload<MachineSettings>(request));
+                return OperationResult.Ok(machine.Get());
 
             case MachineOperations.GetPerformance:
                 return OperationResult.Ok(performance.Report(request.ServerId, Payload<PerformanceRequest>(request)));

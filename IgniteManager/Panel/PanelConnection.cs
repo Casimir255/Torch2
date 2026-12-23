@@ -4,7 +4,6 @@ using System.Text.Json;
 using System.Threading.Channels;
 using IgniteAPI.Machines;
 using IgniteAPI.Utils;
-using IgniteManager.Configs;
 using IgniteManager.Servers;
 using Microsoft.AspNetCore.SignalR.Client;
 
@@ -17,7 +16,7 @@ namespace IgniteManager.Panel;
 public sealed class PanelConnection(
     ServerSupervisor supervisor,
     OperationHandler operations,
-    ManagerConfig config,
+    MachineSettingsService machine,
     PanelIdentitySource identities,
     ILogger<PanelConnection> logger) : BackgroundService
 {
@@ -32,6 +31,8 @@ public sealed class PanelConnection(
     private readonly Channel<bool> _serversChanged = Channel.CreateBounded<bool>(
         new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
 
+    private volatile bool _machineChanged;
+
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         if (identities.Identity is not { } identity)
@@ -43,6 +44,11 @@ public sealed class PanelConnection(
 
         supervisor.EventRaised += e => (e.Name == ServerEvents.Log ? _logs : _events).Writer.TryWrite(e);
         supervisor.ServersChanged += () => _serversChanged.Writer.TryWrite(true);
+        machine.Changed += () =>
+        {
+            _machineChanged = true;
+            _serversChanged.Writer.TryWrite(true);
+        };
 
         await using var connection = Build(identity);
         connection.On<OperationRequest>(MachineProtocol.Execute, request =>
@@ -146,11 +152,13 @@ public sealed class PanelConnection(
 
     private async Task SayHelloAsync(HubConnection connection, CancellationToken ct)
     {
+        var report = machine.Report;
         await connection.InvokeAsync(MachineProtocol.Hello, new MachineInfo
         {
-            MachineName = config.MachineName.Length > 0 ? config.MachineName : Environment.MachineName,
+            MachineName = report.MachineName,
             OperatingSystem = RuntimeInformation.OSDescription,
             ManagerVersion = ProgramVersion.Of(typeof(PanelConnection).Assembly),
+            LowDiskFree = report.LowDiskFree,
             Games = supervisor.Games,
             Servers = supervisor.Snapshots()
         }, ct);
@@ -209,6 +217,14 @@ public sealed class PanelConnection(
             {
                 // Taken off the queue before reading the servers, so a change during the send is sent again.
                 _serversChanged.Reader.TryRead(out _);
+
+                // First, because the website shows the machine's name with its servers.
+                if (_machineChanged)
+                {
+                    _machineChanged = false;
+                    await TrySendAsync(connection, MachineProtocol.ReportMachine, machine.Report, ct);
+                }
+
                 await TrySendAsync(connection, MachineProtocol.ReportServers, supervisor.Snapshots(), ct);
             }
         }
