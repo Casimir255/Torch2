@@ -54,18 +54,5 @@ namespace IgniteSE1.Tests
             Assert.Equal("Profiles", cfg.Directories.ProfileDir);
             Assert.Equal("Worlds", cfg.Directories.WorldsDir);
         }
-
-        /// <summary>
-        /// Verifies that the default WebServerAddress uses HTTPS.
-        /// </summary>
-        [Fact]
-        public void WebServerAddress_DefaultIsHttps()
-        {
-            var cfg = new IgniteSE1Cfg();
-
-            _output.WriteLine($"WebServerAddress: {cfg.WebServerAddress}");
-
-            Assert.StartsWith("https://", cfg.WebServerAddress);
-        }
     }
 }

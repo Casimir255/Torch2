@@ -198,12 +198,12 @@ namespace IgniteWebUI.Services.InstanceServices
             return true;
         }
 
-        public bool UpdateDedicatedConfig(string? instanceid, ConfigDedicatedSE1 config)
+        public bool UpdateDedicatedConfig(string? instanceid, string profileName, ConfigDedicatedSE1 config)
         {
             if (string.IsNullOrWhiteSpace(instanceid) || config == null || !ActiveInstances.TryGetValue(instanceid, out var instance))
                 return false;
 
-            instance.DedicatedConfig = config;
+            instance.DedicatedConfigs[profileName] = config;
             NotifyStateChanged(instance.InstanceID);
             return true;
         }

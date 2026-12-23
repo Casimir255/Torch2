@@ -1,4 +1,4 @@
-using Microsoft.VisualBasic;
+using System.Collections.Concurrent;
 using IgniteAPI.DTOs.Instances;
 using IgniteAPI.Models.Configs;
 using IgniteAPI.Models.Schema;
@@ -21,7 +21,7 @@ namespace IgniteWebUI.Models
         public List<WorldInfo> CustomWorlds { get; set; } = new();
 
 
-        // The concrete dedicated config DTO (new): used to receive/send full config objects
-        public ConfigDedicatedSE1 DedicatedConfig { get; set; }
+        // The dedicated config of each profile, as last sent by the instance
+        public ConcurrentDictionary<string, ConfigDedicatedSE1> DedicatedConfigs { get; } = new(StringComparer.OrdinalIgnoreCase);
     }
 }

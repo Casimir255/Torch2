@@ -99,6 +99,12 @@ pipeline {
                         bat 'dotnet test Tests\\IgniteAPI.Tests\\IgniteAPI.Tests.csproj --configuration Release --verbosity minimal'
                     }
                 }
+                stage('Test Ignite Manager') {
+                    steps {
+                        echo 'Running IgniteManager tests...'
+                        bat 'dotnet test Tests\\IgniteManager.Tests\\IgniteManager.Tests.csproj --configuration Release --verbosity minimal'
+                    }
+                }
                 stage('Test Ignite WebUI') {
                     steps {
                         echo 'Running IgniteWebUI tests...'

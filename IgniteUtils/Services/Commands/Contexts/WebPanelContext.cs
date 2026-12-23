@@ -1,7 +1,11 @@
 using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
+using System.Reflection;
+using System.Runtime.ExceptionServices;
+using System.Text;
 using System.Text.Json;
+using System.Threading.Tasks;
 using IgniteAPI.Constants;
 using IgniteAPI.DTOs.WebSockets;
 using IgniteAPI.Models.Commands;
@@ -21,10 +25,26 @@ namespace InstanceUtils.Services.Commands.Contexts
             this.socketmsg = msg;
         }
 
-        public void Respond(string response) { }
-        public void RespondLine(string response) { }
+        private readonly StringBuilder _response = new StringBuilder();
 
-        public void RunCommand(IServiceProvider serviceProvider)
+        /// <summary>Everything the command said, for the user.</summary>
+        public string Response => _response.ToString().Trim();
+
+        public bool Failed { get; private set; }
+
+        public void Respond(string response) => _response.Append(response);
+        public void RespondLine(string response) => _response.AppendLine(response);
+
+        public void Fail(string reason)
+        {
+            Failed = true;
+            RespondLine(reason);
+        }
+
+        public void RunCommand(IServiceProvider serviceProvider) => RunCommandAsync(serviceProvider).GetAwaiter().GetResult();
+
+        /// <summary>Runs the command and waits until it has finished.</summary>
+        public async Task RunCommandAsync(IServiceProvider serviceProvider)
         {
             var allMethodInputArgs = new List<object?>();
 
@@ -98,7 +118,15 @@ namespace InstanceUtils.Services.Commands.Contexts
                     allMethodInputArgs.Add(null);
                 }
 
-                Command.Method.Invoke(declaringInstance, allMethodInputArgs.ToArray());
+                try
+                {
+                    if (Command.Method.Invoke(declaringInstance, allMethodInputArgs.ToArray()) is Task task)
+                        await task;
+                }
+                catch (TargetInvocationException ex) when (ex.InnerException != null)
+                {
+                    ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+                }
             }
         }
 

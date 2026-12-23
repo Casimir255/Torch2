@@ -28,6 +28,31 @@ It provides a centralized control panel that lets server administrators manage m
 
 
 
+## 🔌 Running It
+
+There are three programs:
+
+| Program | Where it runs | What it does |
+|---|---|---|
+| `IgniteWebUI` | One place | The website |
+| `IgniteManager` | Every machine with game servers, Windows or Linux | Installs, starts and watches any number of servers |
+| `IgniteSE1` | Started by the manager, Windows only | One Space Engineers server |
+
+1. Start the website. On the first run its log shows a setup code, which you need to create the first account.
+2. Copy the `IgniteSE1` build output to `Hosts/SE1` in the manager's folder, or change `sE1HostPath` in the manager's settings file.
+3. On the **Machines** page, choose to add a machine, then run the command it shows on that machine: `IgniteManager enroll <website> <code>`. The code works once. The machine gets its own key, and the website refuses managers without one.
+4. Start `IgniteManager`, then create servers from the website. The manager connects out to the website, so only the game ports have to be open.
+
+To keep the manager running in the background:
+
+- **Windows** (as administrator): `sc.exe create IgniteManager binPath= "C:\Ignite\IgniteManager.exe" start= auto`
+- **Linux**: a systemd unit with `Type=notify` and `ExecStart=/opt/ignite/IgniteManager`. If you set `stopServersOnExit: false`, add `KillMode=process`, or systemd ends the servers together with the manager.
+
+### Adding a game
+
+Implement `IGameModule` from `IgniteAPI/Games` in the manager. It says which settings a server has, how to install it and how to start it, and the website builds its forms from that. Anything only one game has, such as worlds or profiles, is an `IGameFeature`. A game server that uses `LinkClient` from `IgniteAPI/Links` can also report its state and log and take commands. Programs that need none of this can be listed under `apps` in the manager's settings file instead.
+
+
 ## 🧠 Why Torch Web?
 
 Managing Space Engineers servers traditionally requires manual setup, local access, and scattered tooling. Torch Web consolidates everything into a single, intuitive dashboard so you can:

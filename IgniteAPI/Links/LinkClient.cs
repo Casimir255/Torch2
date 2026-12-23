@@ -17,7 +17,7 @@ namespace IgniteAPI.Links
 
         private readonly string _pipeName;
         private readonly string _token;
-        private readonly ConcurrentQueue<(string Name, object? Payload)> _queue = new();
+        private readonly ConcurrentQueue<(string Name, JsonElement Payload)> _queue = new();
         private readonly SemaphoreSlim _queued = new(0);
         private volatile LinkState? _state;
 
@@ -43,7 +43,8 @@ namespace IgniteAPI.Links
         /// <summary>Queues an event. The oldest events are dropped when the manager is away for long.</summary>
         public void Send(string name, object? payload)
         {
-            _queue.Enqueue((name, payload));
+            // Turned into JSON right away, because the caller may change the object afterwards.
+            _queue.Enqueue((name, JsonSerializer.SerializeToElement(payload, MachineProtocol.JsonOptions)));
             if (_queue.Count > MaxQueued)
                 _queue.TryDequeue(out _);
             else

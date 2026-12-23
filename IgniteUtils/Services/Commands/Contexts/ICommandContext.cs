@@ -21,5 +21,8 @@ namespace IgniteAPI.Models.Commands
 
         void RespondLine(string response);
 
+        /// <summary>Says why the command didn't work.</summary>
+        void Fail(string reason);
+
     }
 }

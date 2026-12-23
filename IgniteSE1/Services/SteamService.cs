@@ -1,5 +1,6 @@
 ﻿using InstanceUtils.Logging;
 using InstanceUtils.Services;
+using InstanceUtils.Services.WebPanel;
 using NLog;
 using Spectre.Console;
 using System;
@@ -33,14 +34,21 @@ namespace IgniteSE1.Services
             _httpClientFactory = httpClientFactory;
             _configs = configs;
 
-            SteamCMDDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, configs.Config.Directories.SteamCMDFolder);
-            GameInstallDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, configs.Config.Directories.Game);
+            SteamCMDDir = configs.SteamCMDPath;
+            GameInstallDir = configs.GamePath;
         }
 
 
 
         public override async Task<bool> Init()
         {
+            // The manager installs the game itself, because several servers can share one copy.
+            if (ManagedEnvironment.IsManaged)
+            {
+                IsInitialized = true;
+                return true;
+            }
+
             Directory.CreateDirectory(SteamCMDDir);
 
 

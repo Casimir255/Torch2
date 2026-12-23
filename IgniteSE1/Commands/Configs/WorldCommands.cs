@@ -12,7 +12,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using IgniteAPI.Attributes;
-using IgniteAPI.Constants;
+using IgniteAPI.Machines;
 using IgniteAPI.Models.Commands;
 using IgniteAPI.Models.Configs;
 using IgniteAPI.Models.Schema;
@@ -29,15 +29,15 @@ namespace IgniteSE1.Commands.Configs
         
         private ICommandContext ctx;
         private ProfileManager _InstanceManager;
-        private PanelHTTPClient _PanelClient;
+        private ManagerLink _link;
         private ServerStateService _ServerStateService;
 
 
-        public WorldCommands(ICommandContext ctxICommandContext, ProfileManager iManager, PanelHTTPClient webPanelClient, ServerStateService serverstate)
+        public WorldCommands(ICommandContext ctxICommandContext, ProfileManager iManager, ManagerLink link, ServerStateService serverstate)
         {
             this.ctx = ctxICommandContext;
             _InstanceManager = iManager;
-            _PanelClient = webPanelClient;
+            _link = link;
             _ServerStateService = serverstate;
         }
 
@@ -50,7 +50,7 @@ namespace IgniteSE1.Commands.Configs
 
             if (ctx is WebPanelContext)
             {
-                await _PanelClient.PostAsync(WebAPIConstants.AllWorlds, instances);
+                _link.Send(ServerEvents.Worlds, instances);
                 return;
             }
 
@@ -66,7 +66,7 @@ namespace IgniteSE1.Commands.Configs
         {
             if(_ServerStateService.CurrentServerStatus < IgniteAPI.Models.ServerStatusEnum.Idle)
             {
-                ctx.RespondLine("Server isnt loaded");
+                ctx.Fail("The server is still loading. Try again in a moment.");
                 return;
             }
 
@@ -95,7 +95,7 @@ namespace IgniteSE1.Commands.Configs
                 }
 
 
-                await _PanelClient.PostAsync(WebAPIConstants.CustomWorlds, worldInfos);
+                _link.Send(ServerEvents.WorldTemplates, worldInfos);
                 return;
             }
 
@@ -117,7 +117,7 @@ namespace IgniteSE1.Commands.Configs
         {
             if (string.IsNullOrEmpty(worldname))
             {
-                ctx.RespondLine("A worldname is required");
+                ctx.Fail("A worldname is required");
                 return;
             }
 
@@ -135,14 +135,14 @@ namespace IgniteSE1.Commands.Configs
 
             if (TargetWorld == null)
             {
-                ctx.RespondLine($"Unable to find a specified template of {template}");
+                ctx.Fail($"Unable to find a specified template of {template}");
                 
                 return;
             }
 
             if (!_InstanceManager.TryCreateWorld(worldname, TargetWorld.SessionPath, out string reason))
             {
-                ctx.RespondLine($"Failed to create a new world: {reason}");
+                ctx.Fail($"Failed to create a new world: {reason}");
                 return;
             }
             else
@@ -157,13 +157,13 @@ namespace IgniteSE1.Commands.Configs
         {
             if (string.IsNullOrWhiteSpace(worldname))
             {
-                ctx.RespondLine("A world name is required.");
+                ctx.Fail("A world name is required.");
                 return;
             }
 
             if (!_InstanceManager.TryDeleteWorld(worldname, out string reason))
             {
-                ctx.RespondLine(reason);
+                ctx.Fail(reason);
                 return;
             }
 
@@ -180,7 +180,7 @@ namespace IgniteSE1.Commands.Configs
 
             if (world == null || string.IsNullOrEmpty(world.SessionDirectoryPath))
             {
-                ctx.RespondLine($"World '{worldname}' not found or has no directory path.");
+                ctx.Fail($"World '{worldname}' not found or has no directory path.");
                 return;
             }
 
@@ -198,14 +198,14 @@ namespace IgniteSE1.Commands.Configs
             }
             catch (Exception ex)
             {
-                ctx.RespondLine($"Failed to save mod list link: {ex.Message}");
+                ctx.Fail($"Failed to save mod list link: {ex.Message}");
                 return;
             }
 
             if (ctx is WebPanelContext)
             {
                 _InstanceManager.LoadAllWorlds();
-                await _PanelClient.PostAsync(WebAPIConstants.AllWorlds, _InstanceManager.GetAllWorlds());
+                _link.Send(ServerEvents.Worlds, _InstanceManager.GetAllWorlds());
                 return;
             }
 

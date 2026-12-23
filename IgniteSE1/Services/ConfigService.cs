@@ -1,6 +1,7 @@
 ﻿using IgniteSE1.Configs;
 using InstanceUtils.Models.Server;
 using InstanceUtils.Services;
+using InstanceUtils.Services.WebPanel;
 using InstanceUtils.Utils.Identification;
 using System;
 using System.Collections.Generic;
@@ -22,14 +23,20 @@ namespace IgniteSE1.Services
         
         public InstanceIdentification Identification { get; private set; }
 
-        public string InstanceName => Config.IgniteCMDName;
+        public string InstanceName => ManagedEnvironment.ServerName ?? Config.IgniteCMDName;
 
-        public Uri TargetWebPanel => new Uri(Config.WebServerAddress);
+        // Full paths, because the game changes the working directory when it starts.
+        public string SteamCMDPath => ManagedEnvironment.IsManaged ? string.Empty : FullPath(Config.Directories.SteamCMDFolder);
 
-        public string SteamCMDPath => Config.Directories.SteamCMDFolder;
+        public string GamePath => ManagedEnvironment.GameDirectory ?? FullPath(Config.Directories.Game);
 
-        public string GamePath => Config.Directories.Game;
+        public string ModsPath => FullPath(Config.Directories.ModStorage);
 
+        public string ProfilesPath => FullPath(Config.Directories.ProfileDir);
+
+        public string WorldsPath => FullPath(Config.Directories.WorldsDir);
+
+        private static string FullPath(string path) => Path.GetFullPath(Path.Combine(ManagedEnvironment.DataDirectory, path));
 
 
         public ConfigService() { }
@@ -38,19 +45,25 @@ namespace IgniteSE1.Services
         public void LoadConfig()
         {
             //Load the identification file
-            Identification = new InstanceIdentification(AppContext.BaseDirectory);
+            Directory.CreateDirectory(ManagedEnvironment.DataDirectory);
+            Identification = ManagedEnvironment.ServerId is Guid id
+                ? new InstanceIdentification(id)
+                : new InstanceIdentification(AppContext.BaseDirectory);
             Identification.Initialize();
 
-            string fileName = Path.Combine(AppContext.BaseDirectory, _cfgName);
+            string fileName = Path.Combine(ManagedEnvironment.DataDirectory, _cfgName);
             Config = IgniteSE1Cfg.LoadYaml(fileName);
 
 
             //Ensure directories exist
-            Directory.CreateDirectory(Config.Directories.ModStorage);
-            Directory.CreateDirectory(Config.Directories.ProfileDir);
-            Directory.CreateDirectory(Config.Directories.WorldsDir);
-            Directory.CreateDirectory(Config.Directories.Game);
-            Directory.CreateDirectory(Config.Directories.SteamCMDFolder);
+            Directory.CreateDirectory(ModsPath);
+            Directory.CreateDirectory(ProfilesPath);
+            Directory.CreateDirectory(WorldsPath);
+            if (!ManagedEnvironment.IsManaged)
+            {
+                Directory.CreateDirectory(GamePath);
+                Directory.CreateDirectory(SteamCMDPath);
+            }
         }
 
         public override async Task<bool> Init()

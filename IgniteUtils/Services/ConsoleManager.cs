@@ -4,6 +4,7 @@ using InstanceUtils.Logging;
 using InstanceUtils.Models.Server;
 using InstanceUtils.Services;
 using InstanceUtils.Services.Networking;
+using InstanceUtils.Services.WebPanel;
 using InstanceUtils.Utils.CommandUtils;
 using Microsoft.Extensions.DependencyInjection;
 using NLog;
@@ -12,6 +13,7 @@ using Spectre.Console;
 using System;
 using System.Collections.Generic;
 using System.CommandLine;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
@@ -43,7 +45,9 @@ namespace InstanceUtils.Services
         {
             _ConfigService = configs;
             ConsoleName = Name;
-            mutexName = AppDomain.CurrentDomain.FriendlyName.Replace("\\", "_");
+
+            // Each instance has its own, so several can run on one machine.
+            mutexName = $"{AppDomain.CurrentDomain.FriendlyName.Replace("\\", "_")}-{configs.Identification.InstanceID:N}";
 
             // Initialize history
             _History = new List<string>();
@@ -146,7 +150,20 @@ namespace InstanceUtils.Services
 
         public void UpdateConsoleTitle(string newTitle)
         {
-            Console.Title = newTitle;
+            TryConsole(() => Console.Title = newTitle);
+        }
+
+
+        /// <summary>Runs something that needs a console window. There is none when the manager runs as a service.</summary>
+        public static void TryConsole(Action action)
+        {
+            try
+            {
+                action();
+            }
+            catch (IOException)
+            {
+            }
         }
 
 
@@ -162,14 +179,15 @@ namespace InstanceUtils.Services
                 })
                 .LoadConfigurationFromFile("nlog.config");
 
+            LogManager.Configuration.Variables["logDirectory"] = Path.Combine(ManagedEnvironment.DataDirectory, "Logs");
             LogManager.ReconfigExistingLoggers();
             Logger = LogManager.GetCurrentClassLogger();
 
             
 
             //Enable Colored Console Formattings
-            Console.InputEncoding = new System.Text.UTF8Encoding(false);
-            Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+            TryConsole(() => Console.InputEncoding = new System.Text.UTF8Encoding(false));
+            TryConsole(() => Console.OutputEncoding = new System.Text.UTF8Encoding(false));
 
             var version = Assembly.GetExecutingAssembly().GetName().Version;
 
@@ -189,13 +207,6 @@ namespace InstanceUtils.Services
 
         public override Task<bool> Init()
         {
-            //HttpConsoleLogClient client = this.ServiceProvider.GetService<HttpConsoleLogClient>();
-            //var rule = new LoggingRule("*", LogLevel.Debug, client);
-            //LogManager.Configuration.AddTarget("HttpConsoleLog", client);
-          
-            //LogManager.Configuration.LoggingRules.Add(rule);
-            //LogManager.ReconfigExistingLoggers();
-
             return Task.FromResult(true);
         }
 

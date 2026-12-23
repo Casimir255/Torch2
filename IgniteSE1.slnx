@@ -3,7 +3,13 @@
     <File Path="Jenkinsfile" />
   </Folder>
   <Folder Name="/Tests/">
+    <Project Path="tests/FakeGameHost/FakeGameHost.csproj">
+      <Build Solution="Debug|*" Project="false" />
+    </Project>
     <Project Path="tests/IgniteAPI.Tests/IgniteAPI.Tests.csproj">
+      <Build Solution="Debug|*" Project="false" />
+    </Project>
+    <Project Path="tests/IgniteManager.Tests/IgniteManager.Tests.csproj">
       <Build Solution="Debug|*" Project="false" />
     </Project>
     <Project Path="tests/IgniteSE1.Tests/IgniteSE1.Tests.csproj">
@@ -14,6 +20,7 @@
     </Project>
   </Folder>
   <Project Path="IgniteAPI/IgniteAPI.csproj" Id="69a879f4-f46f-4b13-ae1d-410a2ee199ce" />
+  <Project Path="IgniteManager/IgniteManager.csproj" />
   <Project Path="IgniteSE1/IgniteSE1.csproj" Id="18569b32-136d-4a7e-a3f3-63d84f90ad11">
     <Platform Project="x64" />
   </Project>

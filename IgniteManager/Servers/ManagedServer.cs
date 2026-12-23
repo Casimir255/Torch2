@@ -352,11 +352,13 @@ public sealed class ManagedServer(
     private void OnExited(Process process)
     {
         bool expected;
+        string? failure;
         TaskCompletionSource exited;
         lock (_sync)
         {
             // The host reports that it is stopping when it was told to from its own console.
-            expected = _stopRequested || _state == ServerState.Stopping || _mode == LaunchMode.Setup;
+            failure = _state == ServerState.Failed ? _message : null;
+            expected = _stopRequested || _state == ServerState.Stopping || (_mode == LaunchMode.Setup && failure == null);
             _link?.Dispose();
             _link = null;
             _input = null;
@@ -376,7 +378,7 @@ public sealed class ManagedServer(
         {
             var code = ExitCode(process);
             logger.LogWarning("{Server} ended unexpectedly{Code}", definition.Name, code);
-            RecoverFromCrash($"The server ended unexpectedly{code}.");
+            RecoverFromCrash(failure ?? $"The server ended unexpectedly{code}.");
         }
 
         process.Dispose();
@@ -385,7 +387,7 @@ public sealed class ManagedServer(
 
     private void RecoverFromCrash(string reason)
     {
-        if (!definition.RestartOnCrash)
+        if (!definition.RestartOnCrash || _mode == LaunchMode.Setup)
         {
             SetState(ServerState.Crashed, reason);
             return;

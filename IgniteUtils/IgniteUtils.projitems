@@ -23,14 +23,10 @@
     <Compile Include="$(MSBuildThisFileDirectory)Services\Commands\Contexts\ICommandContext.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\Commands\Contexts\WebPanelContext.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\Networking\CliMessage.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)Services\Networking\DelegatingHandlers\InstanceHeaderHandler.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)Services\Networking\HttpConsoleLogClient.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\Networking\NamedPipeCommandClient.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\ServiceExtensions.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)Services\WebPanel\IPanelCoreService.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)Services\WebPanel\PanelBackgroundService.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)Services\WebPanel\PanelHTTPClient.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)Services\WebPanel\PanelSocketClient.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Services\WebPanel\ManagedEnvironment.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Services\WebPanel\ManagerLink.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\Commands\Contexts\CLIContext.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Utils\CommandUtils\SnakeGame.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Utils\CommandUtils\TestCommand\TestCommand.cs" />
@@ -47,7 +43,6 @@
   </ItemGroup>
   <ItemGroup>
     <Folder Include="$(MSBuildThisFileDirectory)Models\ProfileModels\" />
-    <Folder Include="$(MSBuildThisFileDirectory)Services\Networking\DelegatingHandlers\" />
     <Folder Include="$(MSBuildThisFileDirectory)Services\World\" />
   </ItemGroup>
 </Project>

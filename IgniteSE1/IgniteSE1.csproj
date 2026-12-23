@@ -291,7 +291,7 @@
     <Compile Include="Services\GameService.cs" />
     <Compile Include="Services\Networking\NamedPipeCommandServer.cs" />
     <Compile Include="Services\ProfileManager.cs" />
-    <Compile Include="Services\PanelCoreService.cs" />
+    <Compile Include="Services\ManagerLinkService.cs" />
     <Compile Include="Services\ServiceManager.cs" />
     <Compile Include="Services\SteamService.cs" />
     <Compile Include="Services\ConfigService.cs" />

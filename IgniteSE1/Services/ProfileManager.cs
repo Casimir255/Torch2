@@ -50,7 +50,7 @@ namespace IgniteSE1.Services
 
 
             _configs = configs;
-            _ProfileDirectory = _configs.Config.Directories.ProfileDir;
+            _ProfileDirectory = _configs.ProfilesPath;
 
             Directory.CreateDirectory(_ProfileDirectory);
             LoadAllProfiles();
@@ -150,7 +150,7 @@ namespace IgniteSE1.Services
 
                 cfg.filePath = Path.Combine(fullPath, _instanceCfgFilename); // Set the file path for the instance configuration
                 cfg.InstanceName = NeName;
-                cfg.InstancePath = Path.Combine(_ProfileDirectory, InstanceName); // Set the instance path in the config
+                cfg.InstancePath = fullPath; // Not the requested name, which may belong to another profile already
                 cfg.Save(); // Save the configuration to the file
 
                 _instances.Add(cfg); // Add the new instance configuration to the list
@@ -278,6 +278,13 @@ namespace IgniteSE1.Services
                 // Let caller mutate the profile object
                 apply(profile);
 
+                if (!IsFolderName(profile.InstanceName))
+                {
+                    reason = $"'{profile.InstanceName}' can't be used as a name.";
+                    profile.InstanceName = originalName;
+                    return false;
+                }
+
                 // Handle renaming of profile folder if InstanceName changed
                 if (!string.Equals(originalName, profile.InstanceName, StringComparison.OrdinalIgnoreCase))
                 {
@@ -308,6 +315,13 @@ namespace IgniteSE1.Services
 
                 // Persist the updated profile
                 profile.Save();
+
+                // Otherwise the next start looks for the old name.
+                if (profile == _selectedInstance && _configs.Config.TargetInstance != profile.InstanceName)
+                {
+                    _configs.Config.TargetInstance = profile.InstanceName;
+                    _configs.Config.Save();
+                }
 
                 // Notify subscribers
                 ProfilesChanged?.Invoke(_instances);
@@ -345,6 +359,12 @@ namespace IgniteSE1.Services
             if (!TryGetProfileByName(instanceName, out var profile))
             {
                 reason = $"Profile '{instanceName}' not found.";
+                return false;
+            }
+
+            if (profile == _selectedInstance)
+            {
+                reason = $"'{instanceName}' is the active profile. Load another one before you delete it.";
                 return false;
             }
 
@@ -386,7 +406,7 @@ namespace IgniteSE1.Services
         public void LoadAllWorlds()
         {
             _worlds.Clear();
-            foreach (var worldPath in Directory.GetDirectories(_configs.Config.Directories.WorldsDir))
+            foreach (var worldPath in Directory.GetDirectories(_configs.WorldsPath))
             {
                 var di = new DirectoryInfo(worldPath);
 
@@ -419,7 +439,13 @@ namespace IgniteSE1.Services
 
             try
             {
-                string dir = Path.Combine(_configs.Config.Directories.WorldsDir, worldname.Trim());
+                if (!IsFolderName(worldname.Trim()))
+                {
+                    reason = $"'{worldname}' can't be used as a name.";
+                    return false;
+                }
+
+                string dir = Path.Combine(_configs.WorldsPath, worldname.Trim());
                 if (Directory.Exists(dir))
                 {
                     reason = $"World {worldname} already Exists. Please try a different name";
@@ -460,18 +486,20 @@ namespace IgniteSE1.Services
                 {
                     Name = di.Name,
                     CreatedUtc = di.CreationTime,
-                    LastUpdatedUtc = di.LastWriteTimeUtc
+                    LastUpdatedUtc = di.LastWriteTimeUtc,
+                    SessionDirectoryPath = dir
                 };
                 _worlds.Add(worldInfo);
 
 
-                WorldsChanged.Invoke(_worlds); // Invoke the WorldsChanged event to notify subscribers of the change
+                WorldsChanged?.Invoke(_worlds); // Invoke the WorldsChanged event to notify subscribers of the change
 
                 return true;
             }
             catch (Exception ex)
             {
                 _logger.Fatal(ex);
+                reason = ex.Message;
                 return false;
             }
         }
@@ -497,7 +525,7 @@ namespace IgniteSE1.Services
                 }
 
                 // Build the world directory path
-                string dir = Path.Combine(_configs.Config.Directories.WorldsDir, worldname);
+                string dir = Path.Combine(_configs.WorldsPath, worldname);
 
                 if (!Directory.Exists(dir))
                 {
@@ -530,6 +558,10 @@ namespace IgniteSE1.Services
 
 
 
+
+        /// <summary>False for names such as "..\\other", which would end up outside the folder they belong in.</summary>
+        private static bool IsFolderName(string name) =>
+            !string.IsNullOrWhiteSpace(name) && name.Trim('.', ' ').Length > 0 && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
 
         public static (string, string) GetUniqueFolder(string basePath, string folderName)
         {
@@ -574,7 +606,7 @@ namespace IgniteSE1.Services
             }
 
             gameconfig.WorldName = targetInstance.TargetWorld;
-            gameconfig.LoadWorld = Path.Combine(Path.GetFullPath(_configs.Config.Directories.WorldsDir), targetInstance.TargetWorld);
+            gameconfig.LoadWorld = Path.Combine(_configs.WorldsPath, targetInstance.TargetWorld);
 
 
             return gameconfig;

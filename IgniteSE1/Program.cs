@@ -6,7 +6,6 @@ using InstanceUtils.Commands.TestCommand;
 using InstanceUtils.Models.Server;
 using InstanceUtils.Services;
 using InstanceUtils.Services.Networking;
-using InstanceUtils.Services.WebPanel;
 using InstanceUtils.Utils.CommandUtils;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -32,7 +31,7 @@ namespace IgniteSE1
 
         static async Task Main(string[] args)
         {
-            Console.Clear();
+            ConsoleManager.TryConsole(Console.Clear);
 
             //Setup directories and logging
             ConfigService ConfigService = new ConfigService();
@@ -52,7 +51,7 @@ namespace IgniteSE1
                 services.AddHostedService<ServiceManager>();
 
                 // Setup Dependency Injection
-                services.AddCoreServices(ConfigService.TargetWebPanel);
+                services.AddCoreServices();
 
                 services.AddSingletonWithBase<ConfigService, IConfigService>(ConfigService);
                 services.AddSingletonWithBase<ConsoleManager>(IgniteConsole);
@@ -62,7 +61,7 @@ namespace IgniteSE1
                 services.AddSingletonWithBase<GameChatService>();
                 services.AddSingletonWithBase<ProfileManager>();
 
-                services.AddSingleton<IPanelCoreService, PanelCoreService>();
+                services.AddHostedService<ManagerLinkService>();
 
                 services.AddHttpClient();
 

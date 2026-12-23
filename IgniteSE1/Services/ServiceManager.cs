@@ -1,5 +1,6 @@
 using InstanceUtils.Logging;
 using InstanceUtils.Services;
+using InstanceUtils.Services.WebPanel;
 using Microsoft.Extensions.Hosting;
 using NLog;
 using Spectre.Console;
@@ -71,6 +72,14 @@ namespace IgniteSE1.Services
                 {
                     bool success = await RunServicePhaseAsync(Services, e, ServerStatusEnum.Stopped, ctx);
 
+                    // The manager starts it again when that is wanted.
+                    if (success && ManagedEnvironment.IsManaged)
+                    {
+                        await Task.Delay(1000);
+                        LogManager.Shutdown();
+                        Environment.Exit(0);
+                    }
+
                     if (success)
                     {
                         string exePath = Assembly.GetEntryAssembly()!.Location;
@@ -111,7 +120,11 @@ namespace IgniteSE1.Services
             });
 
             if (allSucceeded)
+            {
                 _serverState.RequestServerStateChange(ServerStateCommand.Idle);
+                if (ManagedEnvironment.StartGame)
+                    _serverState.RequestServerStateChange(ServerStateCommand.Start);
+            }
             else
                 _serverState.ChangeServerStatus(ServerStatusEnum.Error);
 
@@ -258,6 +271,13 @@ namespace IgniteSE1.Services
 
             }catch(Exception ex)
             {
+                _logger.Fatal(ex);
+                if (ManagedEnvironment.IsManaged)
+                {
+                    _serverState.ChangeServerStatus(ServerStatusEnum.Error);
+                    return;
+                }
+
                 Console.WriteLine(ex);
                 Console.ReadLine();
             }

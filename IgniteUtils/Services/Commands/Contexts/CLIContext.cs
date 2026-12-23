@@ -47,6 +47,8 @@ namespace InstanceUtils.Services.Commands
             ParseResult.InvocationConfiguration.Output.WriteLine(response);
         }
 
+        public void Fail(string reason) => RespondLine(reason);
+
         public void RunCommand(IServiceProvider serviceProvider)
         {
             List<object?> allMethodInputArgs = new List<object?>();

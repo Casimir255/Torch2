@@ -210,7 +210,8 @@ namespace InstanceUtils.Services
                 .ToList()
                 .ForEach(handler =>
                 {
-                    Task.Run(() => handler(this, CurrentStateRequest));
+                    // Not the property, which may have moved on by the time the handler runs.
+                    Task.Run(() => handler(this, newState));
                 });
 
             ChangeServerStatus(RequestedStatus);
@@ -288,7 +289,7 @@ namespace InstanceUtils.Services
                 .ToList()
                 .ForEach(handler =>
                 {
-                    Task.Run(() => handler(this, CurrentServerStatus));
+                    Task.Run(() => handler(this, newStatus));
                 });
 
             LastStatusChangeTime = DateTime.UtcNow;

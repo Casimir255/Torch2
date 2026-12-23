@@ -10,8 +10,6 @@ namespace InstanceUtils.Models.Server
     {
         public InstanceIdentification Identification { get; }
 
-        public Uri TargetWebPanel { get; }
-
         public string InstanceName { get; }
 
         public string SteamCMDPath { get; }

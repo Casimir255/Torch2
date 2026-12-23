@@ -34,8 +34,8 @@ namespace IgniteWebUI.Services.InstanceServices
                 case ServerEvents.WorldTemplates when Read<List<WorldInfo>>(serverEvent) is { } templates:
                     instances.UpdateWorlds(instanceId, templates, isCustomWorlds: true);
                     break;
-                case ServerEvents.DedicatedConfig when Read<ConfigDedicatedSE1>(serverEvent) is { } config:
-                    instances.UpdateDedicatedConfig(instanceId, config);
+                case ServerEvents.DedicatedConfig when Read<DedicatedConfigReport>(serverEvent) is { Config: { } config } report:
+                    instances.UpdateDedicatedConfig(instanceId, report.ProfileName, config);
                     break;
                 case ServerEvents.Chat when Read<ChatMessage>(serverEvent) is { } message:
                     chat.Append(instanceId, message, instances.GetInstanceName(instanceId));

@@ -16,6 +16,9 @@ namespace InstanceUtils.Utils.Identification
 
         public InstanceIdentification(string BaseDir) { _BaseDir = BaseDir; }
 
+        /// <summary>Uses an ID that was decided elsewhere, such as by the manager.</summary>
+        public InstanceIdentification(Guid instanceId) { _InstanceID = instanceId; }
+
         public Guid InstanceID
         {
             get
@@ -29,7 +32,7 @@ namespace InstanceUtils.Utils.Identification
 
         public void Initialize()
         {
-            _InstanceID = GetInstanceID();
+            _InstanceID ??= GetInstanceID();
         }
 
         public Guid GetInstanceID()

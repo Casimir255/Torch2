@@ -3,6 +3,7 @@ using HarmonyLib;
 using IgniteSE1.Configs;
 using InstanceUtils.Models;
 using InstanceUtils.Services;
+using InstanceUtils.Services.WebPanel;
 using NLog;
 using Sandbox;
 using Sandbox.Engine.Multiplayer;
@@ -252,10 +253,10 @@ namespace IgniteSE1.Services
 
 
             //This was hot shit in SE1. Why???
-            string _contentPath = Path.Combine(_configs.Config.Directories.Game, "Content");
+            string _contentPath = Path.Combine(_configs.GamePath, "Content");
             string _instancePath = cfg.InstancePath;
-            string _modsPath = Path.Combine(_configs.Config.Directories.ModStorage);
-            string _WorldsPath = _configs.Config.Directories.WorldsDir;
+            string _modsPath = _configs.ModsPath;
+            string _WorldsPath = _configs.WorldsPath;
 
 
             string Game_ContentPath = UnTerminatePath(new DirectoryInfo(_contentPath).FullName);
@@ -311,6 +312,8 @@ namespace IgniteSE1.Services
             _serverStoppedTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
             IMyConfigDedicated dedicated = _instanceManager.GetServerConfigs();
+            if (ManagedEnvironment.Port is int port)
+                dedicated.ServerPort = port;
             MySandboxGame.ConfigDedicated = dedicated;
             MySandboxGame.ConfigDedicated.ConsoleCompatibility = true;
 

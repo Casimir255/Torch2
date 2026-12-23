@@ -383,9 +383,10 @@
     private MudForm? _form;
     private ProfileCfg? _selectedProfile;
     private string? _originalProfileName;
-    private string? _previousprofilename;
 
-    private ConfigDedicatedSE1? _dedicatedConfig => _instance?.DedicatedConfig;
+    // Always the config of the selected profile, so saving can't write one profile's settings over another's.
+    private ConfigDedicatedSE1? _dedicatedConfig =>
+        _originalProfileName is { } name && _instance?.DedicatedConfigs.TryGetValue(name, out var config) == true ? config : null;
     private TorchInstance? _instance;
 
     // Helper properties to edit List<T> fields as multiline textarea (newline-separated)
@@ -466,35 +467,42 @@
         _instance = InstanceManager.GetInstanceByID(InstanceId);
         InstanceManager.OnChange += OnInstanceUpdated;
 
-        _selectedProfile = _instance?.Profiles.FirstOrDefault();
-        _previousprofilename = _selectedProfile?.InstanceName;
+        if (await CommandService.SendCommand(_instance, "Config/Profiles/List"))
+            await SelectActiveProfileAsync();
+    }
 
-        await CommandService.SendCommand(_instance, "Config/Profiles/List");
-        // request dedicated schema from the instance
-        await CommandService.SendCommand(_instance, "Config/Profiles/dedicatedcfg");
+    private async Task SelectActiveProfileAsync()
+    {
+        var active = _instance?.Profiles.FirstOrDefault(p => string.Equals(p.InstanceName, _instance.ProfileName, StringComparison.OrdinalIgnoreCase))
+            ?? _instance?.Profiles.FirstOrDefault();
+        if (_selectedProfile == null && active != null)
+            await SelectProfile(active);
     }
 
     private void OnInstanceUpdated(string updatedId)
     {
-        if (updatedId != _instance.InstanceID)
+        if (updatedId != _instance?.InstanceID)
             return;
 
-        InvokeAsync(() =>
+        InvokeAsync(async () =>
         {
             _instance = InstanceManager.GetInstanceByID(InstanceId);
             StateHasChanged();
+
+            // The list can arrive a moment after the page asked for it.
+            await SelectActiveProfileAsync();
         });
     }
 
     private async Task SelectProfile(ProfileCfg profile)
     {
+        var changed = _originalProfileName != profile.InstanceName;
         _selectedProfile = profile;
         _originalProfileName = profile.InstanceName;
 
         // Request the dedicated config for the selected profile from the instance
-        if (_instance != null && !string.IsNullOrWhiteSpace(profile?.InstanceName) && _selectedProfile?.InstanceName != _previousprofilename)
+        if (_instance != null && changed && !string.IsNullOrWhiteSpace(profile.InstanceName))
         {
-            _previousprofilename = _selectedProfile?.InstanceName;
             await CommandService.SendCommand(_instance, "Config/Profiles/dedicatedcfg", new { profile = profile.InstanceName });
         }
 
@@ -556,7 +564,8 @@
 
         if (!result.Canceled && result.Data is string confirmedName)
         {
-            await CommandService.SendCommand(_instance, "Config/Profiles/Delete", new { name = confirmedName });
+            if (!await CommandService.SendCommand(_instance, "Config/Profiles/Delete", new { name = confirmedName }))
+                return;
             if (_selectedProfile != null && string.Equals(_selectedProfile.InstanceName, confirmedName, StringComparison.OrdinalIgnoreCase))
             {
                 _selectedProfile = null;
@@ -591,7 +600,15 @@
             logsmaxage = _selectedProfile.LogsMaxAge
         };
 
-        await CommandService.SendCommand(_instance, "Config/Profiles/Update", payload);
+        if (!await CommandService.SendCommand(_instance, "Config/Profiles/Update", payload))
+            return;
+
+        // It may have a new name now, and its config is stored under that name.
+        if (_originalProfileName != _selectedProfile.InstanceName)
+        {
+            _originalProfileName = _selectedProfile.InstanceName;
+            await CommandService.SendCommand(_instance, "Config/Profiles/dedicatedcfg", new { profile = _originalProfileName });
+        }
 
         // refresh list
         await CommandService.SendCommand(_instance, "Config/Profiles/List");
@@ -603,7 +620,7 @@
         if (_instance is null || _selectedProfile is null)
             return;
 
-        await CommandService.SendCommand(_instance, "Config/Profiles/Load", new { name = _selectedProfile.InstanceName });
+        await CommandService.SendCommand(_instance, "Config/Profiles/Load", new { name = _originalProfileName });
 
         // refresh list / server state after request
         await CommandService.SendCommand(_instance, "Config/Profiles/List");
@@ -619,12 +636,9 @@
         var modelJson = JsonSerializer.Serialize(_dedicatedConfig, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
 
         // Send to the client command. The client command signature expects a string 'model' parameter.
-        await CommandService.SendCommand(_instance, "Config/Profiles/dedicatedcfg", new { model = modelJson, profile = _selectedProfile.InstanceName });
+        await CommandService.SendCommand(_instance, "Config/Profiles/dedicatedcfg", new { model = modelJson, profile = _originalProfileName });
 
-        // Optionally request the client to resend current schema after applying (refresh),
-        // client implementation already posts back DedicatedSchema via WebAPI when applying.
-        // But request a fresh schema to ensure UI sync:
-        await CommandService.SendCommand(_instance, "Config/Profiles/dedicatedcfg");
+        // The instance sends the saved config back, which refreshes this page.
     }
 
     public void Dispose()

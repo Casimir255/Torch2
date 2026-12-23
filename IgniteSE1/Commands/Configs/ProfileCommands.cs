@@ -9,7 +9,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using IgniteAPI.Attributes;
-using IgniteAPI.Constants;
+using IgniteAPI.Machines;
 using IgniteAPI.Models.Commands;
 using IgniteAPI.Models.Configs;
 using System.Reflection;
@@ -24,13 +24,13 @@ namespace IgniteSE1.Commands
     {
         private ICommandContext ctx;
         private ProfileManager _InstanceManager;
-        private PanelHTTPClient _PanelClient;
+        private ManagerLink _link;
 
-        public ProfileCommands(ICommandContext ctxICommandContext, ProfileManager iManager, PanelHTTPClient webPanelClient)
+        public ProfileCommands(ICommandContext ctxICommandContext, ProfileManager iManager, ManagerLink link)
         {
             this.ctx = ctxICommandContext;
             _InstanceManager = iManager;
-            _PanelClient = webPanelClient;
+            _link = link;
         }
 
 
@@ -41,7 +41,7 @@ namespace IgniteSE1.Commands
 
             if(ctx is WebPanelContext)
             {
-                await _PanelClient.PostAsync(WebAPIConstants.AllProfiles, _InstanceManager.GetAllInstances());
+                _link.Send(ServerEvents.Profiles, _InstanceManager.GetAllInstances());
                 return;
             }
 
@@ -57,23 +57,18 @@ namespace IgniteSE1.Commands
         {
             if (string.IsNullOrWhiteSpace(name))
             {
-                ctx.RespondLine("A profile name is required.");
+                ctx.Fail("A profile name is required.");
                 return;
             }
 
             var (ok, msg) = _InstanceManager.TryCreateNewProfile(name, out var cfg);
             if (!ok)
             {
-                ctx.RespondLine($"Failed to create profile: {msg}");
+                ctx.Fail($"Failed to create profile: {msg}");
                 return;
             }
 
             ctx.RespondLine($"Successfully created profile '{cfg.InstanceName}'.");
-
-            if (ctx is WebPanelContext)
-            {
-                await _PanelClient.PostAsync(WebAPIConstants.AllProfiles, _InstanceManager.GetAllInstances());
-            }
         }
 
         [Command("delete", "Deletes the specified profile")]
@@ -81,22 +76,17 @@ namespace IgniteSE1.Commands
         {
             if (string.IsNullOrWhiteSpace(name))
             {
-                ctx.RespondLine("A profile name is required.");
+                ctx.Fail("A profile name is required.");
                 return;
             }
 
             if (!_InstanceManager.TryDeleteProfile(name, out var reason))
             {
-                ctx.RespondLine(reason);
+                ctx.Fail(reason);
                 return;
             }
 
             ctx.RespondLine($"Successfully deleted profile '{name}'.");
-
-            if (ctx is WebPanelContext)
-            {
-                await _PanelClient.PostAsync(WebAPIConstants.AllProfiles, _InstanceManager.GetAllInstances());
-            }
         }
 
         [Command("update", "Updates a profile. Provide only the fields you want to change.")]
@@ -117,7 +107,7 @@ namespace IgniteSE1.Commands
         {
             if (string.IsNullOrWhiteSpace(name))
             {
-                ctx.RespondLine("Existing profile name is required.");
+                ctx.Fail("Existing profile name is required.");
                 return;
             }
 
@@ -161,16 +151,11 @@ namespace IgniteSE1.Commands
 
             if (!result)
             {
-                ctx.RespondLine($"Failed to update profile: {reason}");
+                ctx.Fail($"Failed to update profile: {reason}");
                 return;
             }
 
             ctx.RespondLine($"Successfully updated profile '{newName ?? name}'.");
-
-            if (ctx is WebPanelContext)
-            {
-                await _PanelClient.PostAsync(WebAPIConstants.AllProfiles, _InstanceManager.GetAllInstances());
-            }
         }
 
         [Command("load", "Sets the specified profile as the configured/active profile")]
@@ -178,22 +163,17 @@ namespace IgniteSE1.Commands
         {
             if (string.IsNullOrWhiteSpace(name))
             {
-                ctx.RespondLine("A profile name is required.");
+                ctx.Fail("A profile name is required.");
                 return;
             }
 
             if (!_InstanceManager.TryLoadProfile(name, out var reason))
             {
-                ctx.RespondLine($"Failed to load profile: {reason}");
+                ctx.Fail($"Failed to load profile: {reason}");
                 return;
             }
 
             ctx.RespondLine($"Successfully loaded profile '{name}'.");
-
-            if (ctx is WebPanelContext)
-            {
-                await _PanelClient.PostAsync(WebAPIConstants.AllProfiles, _InstanceManager.GetAllInstances());
-            }
         }
 
 
@@ -211,7 +191,7 @@ namespace IgniteSE1.Commands
             {
                 if (!string.IsNullOrWhiteSpace(set) || !string.IsNullOrWhiteSpace(model) || !string.IsNullOrWhiteSpace(value))
                 {
-                    ctx.RespondLine("When using --list no other options should be provided.");
+                    ctx.Fail("When using --list no other options should be provided.");
                     return;
                 }
 
@@ -231,41 +211,41 @@ namespace IgniteSE1.Commands
             // Prevent ambiguous input between single-set and model
             if (!string.IsNullOrWhiteSpace(set) && !string.IsNullOrWhiteSpace(model))
             {
-                ctx.RespondLine("Provide either --set/--value to change a single property or --model to provide the full model, not both.");
+                ctx.Fail("Provide either --set/--value to change a single property or --model to provide the full model, not both.");
                 return;
             }
 
 
           
             // Load the runtime IMyConfigDedicated for either the provided profile or the current profile
-            var runtimeCfg = default(object);
-            if (!string.IsNullOrWhiteSpace(profile))
+            var profileCfg = _InstanceManager.GetCurrentProfile();
+            if (!string.IsNullOrWhiteSpace(profile) && !_InstanceManager.TryGetProfileByName(profile, out profileCfg))
             {
-                if (!_InstanceManager.TryGetProfileByName(profile, out var profileCfg))
-                {
-                    ctx.RespondLine($"Profile '{profile}' not found.");
-                    return;
-                }
+                ctx.Fail($"Profile '{profile}' not found.");
+                return;
+            }
 
-                runtimeCfg = _InstanceManager.GetServerConfigs(profileCfg);
-            }
-            else
+            if (profileCfg == null)
             {
-                runtimeCfg = _InstanceManager.GetServerConfigs();
+                ctx.Fail("The server is still loading. Try again in a moment.");
+                return;
             }
+
+            object runtimeCfg = _InstanceManager.GetServerConfigs(profileCfg);
 
             // If a full model JSON was provided, parse it
             ConfigDedicatedSE1 modelObj = ConfigModelTransfer.GetDedicatedConfig((dynamic)runtimeCfg);
             if (!string.IsNullOrWhiteSpace(model))
             {
                 //File path support: if model starts with @ treat the rest as file path and try to read JSON from it
+                //Not for the website, whose users shouldn't reach the machine's files
                 string json = model!;
-                if (json.StartsWith("@"))
+                if (json.StartsWith("@") && !(ctx is WebPanelContext))
                 {
                     var path = json.Substring(1).Trim();
                     if (!File.Exists(path))
                     {
-                        ctx.RespondLine($"Model file not found: {path}");
+                        ctx.Fail($"Model file not found: {path}");
                         return;
                     }
 
@@ -275,7 +255,7 @@ namespace IgniteSE1.Commands
                     }
                     catch (Exception ex)
                     {
-                        ctx.RespondLine($"Failed to read model file: {ex.Message}");
+                        ctx.Fail($"Failed to read model file: {ex.Message}");
                         return;
                     }
                 }
@@ -286,7 +266,7 @@ namespace IgniteSE1.Commands
                     modelObj = JsonSerializer.Deserialize<ConfigDedicatedSE1>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                     if (modelObj == null)
                     {
-                        ctx.RespondLine("Failed to deserialize model JSON to ConfigDedicatedSE1.");
+                        ctx.Fail("Failed to deserialize model JSON to ConfigDedicatedSE1.");
                         return;
                     }
 
@@ -294,7 +274,7 @@ namespace IgniteSE1.Commands
                 }
                 catch (Exception ex)
                 {
-                    ctx.RespondLine($"Failed to parse model JSON: {ex.Message}");
+                    ctx.Fail($"Failed to parse model JSON: {ex.Message}");
                     return;
                 }
             }
@@ -304,7 +284,7 @@ namespace IgniteSE1.Commands
             {
                 if (value is null)
                 {
-                    ctx.RespondLine("When using --set you must also provide --value.");
+                    ctx.Fail("When using --set you must also provide --value.");
                     return;
                 }
 
@@ -313,7 +293,7 @@ namespace IgniteSE1.Commands
 
                 if (prop == null)
                 {
-                    ctx.RespondLine($"Unknown setting '{set}'.");
+                    ctx.Fail($"Unknown setting '{set}'.");
                     return;
                 }
 
@@ -354,22 +334,25 @@ namespace IgniteSE1.Commands
                 }
                 catch (Exception)
                 {
-                    ctx.RespondLine($"Failed to convert '{value}' to {prop.PropertyType.Name}.");
+                    ctx.Fail($"Failed to convert '{value}' to {prop.PropertyType.Name}.");
                     return;
                 }
             }
 
             // Apply the model back into the runtime dedicated config we previously retrieved
-            var cfgDedicated = (dynamic)runtimeCfg ?? _InstanceManager.GetServerConfigs();
-            ConfigModelTransfer.SetDedicatedConfig(cfgDedicated, modelObj);
-            cfgDedicated.Save();
+            if (!string.IsNullOrWhiteSpace(model) || !string.IsNullOrWhiteSpace(set))
+            {
+                var cfgDedicated = (dynamic)runtimeCfg;
+                ConfigModelTransfer.SetDedicatedConfig(cfgDedicated, modelObj);
+                cfgDedicated.Save();
 
-            ctx.RespondLine("Successfully applied and saved dedicated config changes.");
+                ctx.RespondLine("Successfully applied and saved dedicated config changes.");
+            }
 
-            // Post updated config back to web panel if this was a web panel context
+            // Send the config back to the website, with its profile, so it can't be mistaken for another one's
             if (ctx is WebPanelContext)
             {
-                await _PanelClient.PostAsync(WebAPIConstants.DedicatedSchema, modelObj);
+                _link.Send(ServerEvents.DedicatedConfig, new DedicatedConfigReport { ProfileName = profileCfg.InstanceName, Config = modelObj });
             }
         }
     }
