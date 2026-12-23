@@ -32,8 +32,8 @@ else
                               HelperText="@(_settings.IsNameFixed ? "Set by IGNITE_MANAGER_NAME on the machine, so it can't be changed here" : $"Leave it empty to use the computer's name, {_settings.ComputerName}")" />
 
                 <MudSelect T="int" @bind-Value="_settings.StopTimeoutSeconds" Label="Time to shut down" Variant="Variant.Outlined"
-                           HelperText="A server that takes longer to save and stop is force-closed. Big worlds need more time.">
-                    @foreach (var seconds in StopTimes.Append(_saved!.StopTimeoutSeconds).Distinct().Order())
+                           HelperText="@(_settings.StopTimeoutSeconds == 0 ? "The manager waits as long as it takes. If a server gets stuck while stopping, use its Force stop button." : "A server that takes longer to save and stop is force-closed. Big worlds need more time.")">
+                    @foreach (var seconds in StopTimes.Append(_saved!.StopTimeoutSeconds).Distinct().OrderBy(s => s == 0 ? int.MaxValue : s))
                     {
                         <MudSelectItem T="int" Value="seconds">@Time(seconds)</MudSelectItem>
                     }
@@ -69,7 +69,7 @@ else
 }
 
 @code {
-    private static readonly int[] StopTimes = [60, 120, 180, 300, 600, 900, 1800];
+    private static readonly int[] StopTimes = [60, 120, 180, 300, 600, 900, 1800, 0];
 
     [Parameter] public string MachineId { get; set; } = default!;
 
@@ -129,5 +129,5 @@ else
     }
 
     private static string Time(int seconds) =>
-        seconds == 60 ? "1 minute" : seconds % 60 == 0 ? $"{seconds / 60} minutes" : $"{seconds} seconds";
+        seconds == 0 ? "No limit" : seconds == 60 ? "1 minute" : seconds % 60 == 0 ? $"{seconds / 60} minutes" : $"{seconds} seconds";
 }

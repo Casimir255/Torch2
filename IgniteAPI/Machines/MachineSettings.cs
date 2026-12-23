@@ -17,7 +17,7 @@ namespace IgniteAPI.Machines
 
         public bool KeepServersRunning { get; set; }
 
-        /// <summary>How long a server may take to save and stop before it is ended.</summary>
+        /// <summary>How long a server may take to save and stop before it is ended. Zero waits as long as it takes.</summary>
         public int StopTimeoutSeconds { get; set; } = 120;
 
         /// <summary>Warn when less than this is free on the drive with the servers. Zero never warns.</summary>
