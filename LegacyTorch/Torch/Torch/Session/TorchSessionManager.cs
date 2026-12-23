@@ -1,4 +1,5 @@
-﻿using System;
+﻿// Changed for Torch2: doesn't restart when a world couldn't be loaded.
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using NLog;
@@ -167,8 +168,7 @@ namespace Torch.Session
             {
                 if (_currentSession == null)
                 {
-                    _log.Warn("Session unloading event occurred when we don't have a session, restarting.");
-                    Torch.Restart(false);
+                    _log.Warn("Session unloading event occurred when we don't have a session.");
                     return;
                 }
                 _log.Info($"Unloaded torch session for {_currentSession.KeenSession.Name}");

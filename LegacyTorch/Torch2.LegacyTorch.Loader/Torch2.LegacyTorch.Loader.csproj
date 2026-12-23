@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Torch2.LegacyTorch</RootNamespace>
+    <LangVersion>12.0</LangVersion>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\IgniteAPI\IgniteAPI.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="..\Torch\Torch.Server\Torch.Server.csproj" />
+    <!-- The server has these itself. -->
+    <PackageReference Include="NLog" Version="4.7.15" ExcludeAssets="runtime" />
+    <Reference Include="0Harmony" HintPath="..\..\packages\Lib.Harmony.2.4.3\lib\net48\0Harmony.dll" Private="false" />
+    <Reference Include="Sandbox.Game;VRage.Library" HintPath="$(GameFolder)%(Identity).dll" Private="false" />
+  </ItemGroup>
+
+  <Target Name="CopyToInstallFolder" AfterTargets="Build">
+    <ItemGroup>
+      <!-- The rest comes from the server and the game. -->
+      <Installed Include="$(TargetPath);$(OutDir)Torch.API.dll;$(OutDir)Torch.dll;$(OutDir)Torch.Server.dll" />
+      <Installed Include="$(OutDir)Torch*.pdb" />
+      <!-- Torch asks Steam for the names of mods with these. -->
+      <Installed Include="$(OutDir)SteamKit2.dll;$(OutDir)protobuf-net.dll;$(OutDir)Microsoft.Win32.Registry.dll;$(OutDir)System.Security.AccessControl.dll;$(OutDir)System.Security.Principal.Windows.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(Installed)" DestinationFolder="$(InstallFolder)Loaders\torch" />
+  </Target>
+
+</Project>

@@ -5,6 +5,8 @@ folder refers to it. Torch2 builds and runs without it.
 
 - `Torch/` is Torch's own source, from https://github.com/TorchAPI/Torch at commit
   `92afa6ca578dcab7a2d45078e8d041352139b868` (version 1.3.1.407). Its license is in `Torch/LICENSE`.
+- `Torch2.LegacyTorch.Format/` lets the manager and the website read a Torch plugin's zip.
+- `Torch2.LegacyTorch.Loader/` starts Torch inside of a server that has such plugins. Other servers never load it.
 
 ## What was changed in Torch
 
@@ -15,11 +17,23 @@ in Torch2 has no window, isn't started by Torch and isn't updated by it:
   Windows service, the console window's writers, `NativeMethods`, `ListBoxExtensions`, `SessionSettingsViewModel1`,
   the plugin list's view models, `Resources`, `Settings` and the icon
 - Torch.Server: `AnalyticsManager`, which reported servers to torchapi.com
-- Torch: `TorchLauncher`
+- Torch.Server: `UpdateManager` and `GameUpdateManager`. The manager updates the game.
+- Torch.Server: `WorldLoadExceptionPatch`. The server reports a world that can't be loaded itself.
+- Torch: `TorchLauncher`, `DotEnv`, and `KeenLogPatch`, because the server already has the game's log
+- Torch: `VRageGame` only keeps what plugins use. The server creates the game.
 - All `packages.config` and `app.config` files
 
 ## Building
 
-    dotnet build LegacyTorch/Torch/Torch.Server/Torch.Server.csproj -c Release
+    dotnet build LegacyTorch/LegacyTorch.slnx -c Release
 
-It needs the game's files in `IgniteSE1/DedicatedServer64`, the same as IgniteSE1.
+It needs the game's files in `IgniteSE1/DedicatedServer64` and the restored `packages` folder, the same as IgniteSE1.
+
+## Installing
+
+The build puts two folders in `LegacyTorch/bin`:
+
+- Copy `Loaders` next to `IgniteSE1.exe`.
+- Copy `PluginFormats` next to the manager's program and next to the website's program.
+
+To remove the support for Torch plugins, delete these folders again.

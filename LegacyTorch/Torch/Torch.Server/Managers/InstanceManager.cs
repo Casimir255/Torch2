@@ -1,3 +1,4 @@
+// Changed for Torch2: uses the settings and worlds of the server.
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -33,8 +34,6 @@ namespace Torch.Server.Managers
 {
     public class InstanceManager : Manager
     {
-        private const string CONFIG_NAME = "SpaceEngineers-Dedicated.cfg";
-
         public event Action<ConfigDedicatedViewModel> InstanceLoaded;
         public ConfigDedicatedViewModel DedicatedConfig { get; set; }
         private static readonly Logger Log = LogManager.GetLogger(nameof(InstanceManager));
@@ -48,17 +47,10 @@ namespace Torch.Server.Managers
         {
             Log.Info($"Loading instance {path}");
 
-            if (validate)
-                ValidateInstance(path);
-
-            MyFileSystem.Reset();
-            MyFileSystem.Init("Content", path);
-            //Initializes saves path. Why this isn't in Init() we may never know.
-            MyFileSystem.InitUserSpecific(null);
-            
+            // The server has set up the folders and read the settings.
             DedicatedConfig = new ConfigDedicatedViewModel((MyConfigDedicated<MyObjectBuilder_SessionSettings>) MySandboxGame.ConfigDedicated);
 
-            var worldFolders = Directory.EnumerateDirectories(Path.Combine(Torch.Config.InstancePath, "Saves"));
+            var worldFolders = Directory.EnumerateDirectories(MyFileSystem.SavesPath);
 
             foreach (var f in worldFolders)
             {
@@ -74,7 +66,7 @@ namespace Torch.Server.Managers
                 }
             }
 
-            if (DedicatedConfig.Worlds.Count == 0)
+            if (DedicatedConfig.Worlds.Count == 0 && DedicatedConfig.LoadWorld == null)
             {
                 Log.Warn($"No worlds found in the current instance {path}.");
                 return;
@@ -207,7 +199,8 @@ namespace Torch.Server.Managers
                 return false;
             }
             
-            DedicatedConfig.Save(Path.Combine(Torch.Config.InstancePath, CONFIG_NAME));
+            // To the file that the server read it from.
+            DedicatedConfig.Save();
             Log.Info("Saved dedicated config.");
 
             try
@@ -242,20 +235,6 @@ namespace Torch.Server.Managers
             return true;
         }
 
-        /// <summary>
-        /// Ensures that the given path is a valid server instance.
-        /// </summary>
-        private void ValidateInstance(string path)
-        {
-            Directory.CreateDirectory(Path.Combine(path, "Saves"));
-            Directory.CreateDirectory(Path.Combine(path, "Mods"));
-            var configPath = Path.Combine(path, CONFIG_NAME);
-            if (File.Exists(configPath))
-                return;
-
-            var config = new MyConfigDedicated<MyObjectBuilder_SessionSettings>(configPath);
-            config.Save(configPath);
-        }
     }
 
     public class WorldViewModel : ViewModel

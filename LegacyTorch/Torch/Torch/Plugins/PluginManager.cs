@@ -1,4 +1,5 @@
-﻿using System;
+﻿// Changed for Torch2: loads plugins from the server's folder, remembers why one failed, and downloads nothing.
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -38,7 +39,10 @@ namespace Torch.Managers
 
         private const string MANIFEST_NAME = "manifest.xml";
 
-        public readonly string PluginDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Plugins");
+        public readonly string PluginDir = Torch2Host.PluginFolder;
+
+        /// <summary>Why plugins didn't load, by their id.</summary>
+        public readonly Dictionary<Guid, string> Problems = new Dictionary<Guid, string>();
         private readonly MtObservableSortedDictionary<Guid, ITorchPlugin> _plugins = new MtObservableSortedDictionary<Guid, ITorchPlugin>();
         private readonly List<PluginItem> _pluginItems = new List<PluginItem>();
         private readonly List<Guid> _reloadList = new List<Guid>();
@@ -56,8 +60,6 @@ namespace Torch.Managers
 
         public PluginManager(ITorchBase torchInstance) : base(torchInstance)
         {
-            Task.Run(async () => await TestApiConnection()).Wait();
-
             Directory.CreateDirectory(PluginDir);
         }
 
@@ -162,40 +164,11 @@ namespace Torch.Managers
                     foreach (var missingPlugin in missingPlugins)
                         _log.Warn($"{item.Manifest.Name} is missing dependency {missingPlugin}. Skipping plugin.");
 
+                    Problems[item.Manifest.Guid] = $"It needs the plugin {string.Join(", ", missingPlugins)}, which isn't there or is too old.";
                     continue;
                 }
 
                 pluginsToLoad.Add(pluginItem);
-            }
-
-            _log.Info($"Is plugin API reachable: {IsApiReachable}");
-
-            if (IsApiReachable)
-            {
-                if (Torch.Config.ShouldUpdatePlugins)
-                {
-                    if (DownloadPluginUpdates(pluginsToLoad))
-                    {
-                        // Resort the plugins just in case updates changed load hints.
-                        pluginItems = GetLocalPlugins(PluginDir);
-                        pluginsToLoad.Clear();
-
-                        foreach (var item in pluginItems)
-                        {
-                            var pluginItem = item;
-
-                            if (!TryValidatePluginDependencies(pluginItems, ref pluginItem, out var missingPlugins))
-                            {
-                                foreach (var missingPlugin in missingPlugins)
-                                    _log.Warn($"{item.Manifest.Name} is missing dependency {missingPlugin}. Skipping plugin.");
-
-                                continue;
-                            }
-
-                            pluginsToLoad.Add(pluginItem);
-                        }
-                    }
-                }
             }
 
             // Sort based on dependencies.
@@ -227,12 +200,29 @@ namespace Torch.Managers
                 foreach (var plugin in pluginsToLoad)
                 {
                     _pluginItems.Add(plugin);
-                    LoadPlugin(plugin);
+                    try
+                    {
+                        LoadPlugin(plugin);
+                    }
+                    catch (Exception ex)
+                    {
+                        Fail(plugin.Manifest, ex);
+                    }
                 }
 
-                foreach (var plugin in _plugins.Values)
+                // One that fails doesn't keep the others from starting.
+                foreach (var plugin in _plugins.ToList())
                 {
-                    plugin.Init(Torch);
+                    Torch2Host.ShowProgress($"Starting {plugin.Value.Name}");
+                    try
+                    {
+                        plugin.Value.Init(Torch);
+                    }
+                    catch (Exception ex)
+                    {
+                        _plugins.Remove(plugin.Key);
+                        Fail(((TorchPluginBase)plugin.Value).Manifest, ex);
+                    }
                 }
             }
 
@@ -242,14 +232,23 @@ namespace Torch.Managers
             PluginsLoaded?.Invoke(_plugins.Values.AsReadOnly());
         }
 
+        private void Fail(PluginManifest manifest, Exception ex)
+        {
+            _log.Error(ex, $"Plugin {manifest.Name} had an error while it started!");
+            while (ex is TargetInvocationException && ex.InnerException != null)
+                ex = ex.InnerException;
+            Problems[manifest.Guid] = (ex as ReflectionTypeLoadException)?.LoaderExceptions.FirstOrDefault()?.Message ?? ex.Message;
+        }
+
         //debug flag is set when the user asks us to run with a specific plugin for plugin development debug
         //please do not change references to this arg unless you are very sure you know what you're doing
         private List<PluginItem> GetLocalPlugins(string pluginDir, bool debug = false)
         {
             var firstLoad = Torch.Config.Plugins.Count == 0;
 
+            // Folders aren't in the server's list of plugins, so they only load for debugging.
             var pluginItems = Directory.EnumerateFiles(pluginDir, "*.zip")
-                .Union(Directory.EnumerateDirectories(pluginDir));
+                .Union(debug ? Directory.EnumerateDirectories(pluginDir) : Enumerable.Empty<string>());
 
             if (debug)
                 pluginItems = pluginItems.Union(new List<string> { pluginDir });
@@ -314,63 +313,6 @@ namespace Torch.Managers
             return results;
         }
 
-        private bool DownloadPluginUpdates(List<PluginItem> plugins)
-        {
-            _log.Info("Checking for plugin updates...");
-
-            int count = 0;
-
-            Task.WaitAll(plugins.Select(async item =>
-            {
-                try
-                {
-                    if (!item.IsZip)
-                    {
-                        _log.Warn($"Unzipped plugins cannot be auto-updated. Skipping plugin '{item.Manifest.Name}'");
-                        return;
-                    }
-
-                    item.Manifest.Version.TryExtractVersion(out Version currentVersion);
-
-                    var latest = await Instance.QueryOne(item.Manifest.Guid);
-
-                    if (latest?.LatestVersion == null)
-                    {
-                        _log.Warn($"Plugin '{item.Manifest.Name}' does not have any releases on torchapi.com. Cannot update.");
-                        return;
-                    }
-
-                    latest.LatestVersion.TryExtractVersion(out Version newVersion);
-
-                    if (currentVersion == null || newVersion == null)
-                    {
-                        _log.Error($"Error parsing version from manifest or website for plugin '{item.Manifest.Name}.'");
-                        return;
-                    }
-
-                    if (newVersion <= currentVersion)
-                    {
-                        _log.Debug($"{item.Manifest.Name} {item.Manifest.Version} is up to date.");
-                        return;
-                    }
-
-                    _log.Info($"Updating plugin '{item.Manifest.Name}' from {currentVersion} to {newVersion}.");
-
-                    await Instance.DownloadPlugin(latest, item.Path);
-                    Interlocked.Increment(ref count);
-                }
-                catch (Exception e)
-                {
-                    _log.Warn($"An error occurred updating the plugin '{item.Manifest.Name}'.");
-                    _log.Warn(e);
-                }
-            }).ToArray());
-
-            _log.Info($"Updated {count} plugins.");
-
-            return count > 0;
-        }
-
         private void LoadPlugin(PluginItem item)
         {
             var assemblies = new List<Assembly>();
@@ -391,6 +333,9 @@ namespace Torch.Managers
                         using (var stream = entry.Open())
                         {
                             var data = stream.ReadToEnd((int)entry.Length);
+                            if (Torch2Host.IsProvided(data))
+                                continue;
+
                             byte[] symbol = null;
                             var symbolEntryName = entry.FullName.Substring(0, entry.FullName.Length - "dll".Length) + "pdb";
                             var symbolEntry = zipFile.GetEntry(symbolEntryName);
@@ -430,6 +375,9 @@ namespace Torch.Managers
                     using (var stream = File.OpenRead(file))
                     {
                         var data = stream.ReadToEnd();
+                        if (Torch2Host.IsProvided(data))
+                            continue;
+
                         byte[] symbol = null;
 
                         var symbolPath = Path.Combine(Path.GetDirectoryName(file) ?? ".",
@@ -561,12 +509,14 @@ namespace Torch.Managers
             if (mult)
             {
                 _log.Error($"The plugin '{manifest.Name}' has multiple implementations of {nameof(ITorchPlugin)}, not loading.");
+                Problems[manifest.Guid] = "It contains more than one plugin.";
                 return;
             }
 
             if (pluginType == null)
             {
                 _log.Error($"The plugin '{manifest.Name}' does not have an implementation of {nameof(ITorchPlugin)}, not loading.");
+                Problems[manifest.Guid] = "It contains no plugin.";
                 return;
             }
 
@@ -594,7 +544,7 @@ namespace Torch.Managers
             }
             catch (Exception ex)
             {
-                _log.Error(ex, $"Plugin {manifest.Name} threw an exception during instantiation! Not loading!");
+                Fail(manifest, ex);
                 return;
             }
 

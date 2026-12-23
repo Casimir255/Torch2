@@ -1,4 +1,5 @@
-﻿using System;
+﻿// Changed for Torch2: shows the chat to the server's other plugins first.
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
@@ -45,6 +46,13 @@ namespace Torch.Managers.ChatManager
 
             var consumed = false;
             OnChatRecvAccess?.Invoke(ref msg);
+
+            // The sender can't be faked, but the author can. The server itself sends as 0 or with its own id.
+            var sender = MyEventContext.Current.Sender.Value;
+            if (sender != 0 && sender != MyMultiplayer.Static?.ServerId && !ChatManager.MutedUsers.Contains(sender)
+                && Torch2Host.ChatReceived(sender, msg.Text ?? "", ((ChatChannel)msg.Channel).ToString()))
+                return false;
+
             ChatManager.RaiseMessageRecieved(msg, ref consumed);
             return !consumed;
         }

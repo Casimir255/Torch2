@@ -1,4 +1,4 @@
-﻿// Changed for Torch2: sends no analytics.
+﻿// Changed for Torch2: sends no analytics, downloads no updates, and leaves starting, stopping and restarting to the server.
 #region
 
 using System;
@@ -68,11 +68,6 @@ namespace Torch.Server
             AddManager(DedicatedInstance);
             AddManager(new EntityControlManager(this));
             AddManager(new RemoteAPIManager(this));
-            AddManager(new UpdateManager(this));
-            AddManager(new GameUpdateManager(this));
-
-            Managers.GetManager<UpdateManager>().CheckAndUpdateTorch();
-            
             var sessionManager = Managers.GetManager<ITorchSessionManager>();
             sessionManager.AddFactory(x => new MultiplayerManagerDedicated(this));
             
@@ -149,38 +144,21 @@ namespace Torch.Server
         /// <inheritdoc />
         public override void Init()
         {
-            var updateManager = Managers.GetManager<UpdateManager>();
-            
             Log.Info("Initializing server");
             MySandboxGame.IsDedicated = true;
             base.Init();
             Managers.GetManager<ITorchSessionManager>().SessionStateChanged += OnSessionStateChanged;
+        }
+
+        /// <summary>
+        /// The second half of <see cref="Init()"/>. The server calls it when the game's settings are ready.
+        /// </summary>
+        public void LoadInstance()
+        {
             GetManager<InstanceManager>().LoadInstance(Config.InstancePath);
             CanRun = true;
             Initialized?.Invoke(this);
             Log.Info($"Initialized server '{Config.InstanceName}' at '{Config.InstancePath}'");
-            CleanupEmptySEDedicatedLogs(Config.InstancePath);
-        }
-
-        private static void CleanupEmptySEDedicatedLogs(string directory)
-        {
-            if (string.IsNullOrEmpty(directory) || !System.IO.Directory.Exists(directory))
-                return;
-
-            var cutoff = Process.GetCurrentProcess().StartTime;
-            foreach (var path in System.IO.Directory.EnumerateFiles(directory, "SpaceEngineersDedicated_*.log"))
-            {
-                try
-                {
-                    var info = new System.IO.FileInfo(path);
-                    if (info.Length == 0 && info.LastWriteTime < cutoff)
-                        System.IO.File.Delete(path);
-                }
-                catch (Exception ex)
-                {
-                    Log.Warn(ex, $"Failed to clean up SpaceEngineersDedicated log file: {path}");
-                }
-            }
         }
 
         /// <inheritdoc />
@@ -214,11 +192,6 @@ namespace Torch.Server
                 Log.Error("Server is already stopped");
             Log.Info("Stopping server.");
             base.Stop();
-            Log.Info("Server stopped.");
-
-            State = ServerState.Stopped;
-            IsRunning = false;
-            CanRun = true;
         }
 
         /// <summary>
@@ -239,23 +212,7 @@ namespace Torch.Server
 
             void DoRestart(Task<GameSaveResult> task, object torch0)
             {
-                var torch = (TorchServer)torch0;
-                var config = (TorchConfig)torch.Config;
-                
-                if (IsRunning)
-                {
-                    config.TempAutostart = true;
-                    torch.Stop();
-                }
-                
-                LogManager.Flush();
-
-                string exe = Assembly.GetExecutingAssembly().Location;
-                Debug.Assert(exe != null);
-                config.WaitForPID = Process.GetCurrentProcess().Id.ToString();
-                Process.Start(exe, config.ToString());
-
-                Process.GetCurrentProcess().Kill();
+                Torch2Host.Restart();
             }
         }
 
@@ -266,6 +223,14 @@ namespace Torch.Server
                 _watchdog?.Dispose();
                 _watchdog = null;
                 ModCommunication.Unregister();
+            }
+
+            if (newState == TorchSessionState.Unloaded)
+            {
+                State = ServerState.Stopped;
+                IsRunning = false;
+                CanRun = true;
+                SetGameStopped();
             }
 
             if (newState == TorchSessionState.Loaded)

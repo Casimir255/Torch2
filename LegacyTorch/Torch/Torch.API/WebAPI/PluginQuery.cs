@@ -1,4 +1,5 @@
-﻿using System;
+﻿// Changed for Torch2: downloads no plugins.
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -125,58 +126,20 @@ namespace Torch.API.WebAPI
             return response;
         }
 
-        public async Task<bool> DownloadPlugin(Guid guid, string path = null)
+        public Task<bool> DownloadPlugin(Guid guid, string path = null)
         {
-            return await DownloadPlugin(guid.ToString(), path);
+            return DownloadPlugin(guid.ToString(), path);
         }
 
-        public async Task<bool> DownloadPlugin(string guid, string path = null)
+        public Task<bool> DownloadPlugin(string guid, string path = null)
         {
-            var item = await QueryOne(guid);
-            if (item == null) return false;
-            return await DownloadPlugin(item, path);
+            Log.Error($"The plugin {guid} wasn't downloaded, because a server doesn't change its own plugins. Add it on the website: https://torchapi.com/plugins/view/?guid={guid}");
+            return Task.FromResult(false);
         }
 
-        public async Task<bool> DownloadPlugin(PluginFullItem item, string path = null)
+        public Task<bool> DownloadPlugin(PluginFullItem item, string path = null)
         {
-            try
-            {
-                path = path ?? $"Plugins\\{item.Name}.zip";
-                string relpath = Path.GetDirectoryName(path);
-
-                Directory.CreateDirectory(relpath);
-
-                var h = await _client.GetAsync(string.Format(PLUGIN_QUERY, item.ID));
-                string res = await h.Content.ReadAsStringAsync();
-                var response = JsonConvert.DeserializeObject<PluginFullItem>(res);
-                if (response.Versions.Length == 0)
-                {
-                    Log.Error($"Selected plugin {item.Name} does not have any versions to download!");
-                    return false;
-                }
-                var version = response.Versions.FirstOrDefault(v => v.Version == response.LatestVersion);
-                if (version == null)
-                {
-                    Log.Error($"Could not find latest version for selected plugin {item.Name}");
-                    return false;
-                }
-                var s = await _client.GetStreamAsync(version.URL);
-
-                if(File.Exists(path))
-                    File.Delete(path);
-
-                using (var f = File.Create(path))
-                {
-                    await s.CopyToAsync(f);
-                    await f.FlushAsync();
-                }
-            }
-            catch (Exception ex)
-            {
-                Log.Error(ex, "Failed to download plugin!");
-            }
-
-            return true;
+            return DownloadPlugin(item.ID, path);
         }
     }
 

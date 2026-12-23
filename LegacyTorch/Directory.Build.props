@@ -5,6 +5,7 @@
     <PlatformTarget>x64</PlatformTarget>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <InstallFolder>$(MSBuildThisFileDirectory)bin\</InstallFolder>
     <GameFolder>$(MSBuildThisFileDirectory)..\IgniteSE1\DedicatedServer64\</GameFolder>
   </PropertyGroup>
 

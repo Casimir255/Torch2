@@ -1,3 +1,4 @@
+// Changed for Torch2: the server starts, stops and runs the game. It has no .env file, and Torch leaves its log alone.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -65,19 +66,14 @@ namespace Torch
     {
         static TorchBase()
         {
-            DotEnv.Load();
-
-            MyVRageWindows.Init("SpaceEngineersDedicated", MySandboxGame.Log, null, false);
             ReflectedManager.Process(typeof(TorchBase).Assembly);
             ReflectedManager.Process(typeof(ITorchBase).Assembly);
             PatchManager.AddPatchShim(typeof(GameStatePatchShim));
             PatchManager.AddPatchShim(typeof(GameAnalyticsPatch));
-            PatchManager.AddPatchShim(typeof(KeenLogPatch));
             PatchManager.AddPatchShim(typeof(MessageSizeLimitPatch));
             PatchManager.CommitInternal();
             RegisterCoreAssembly(typeof(ITorchBase).Assembly);
             RegisterCoreAssembly(typeof(TorchBase).Assembly);
-            RegisterCoreAssembly(Assembly.GetEntryAssembly());
             //exceptions in English, please
             Thread.CurrentThread.CurrentUICulture = new CultureInfo("en-US");
         }
@@ -148,7 +144,7 @@ namespace Torch
             Instance = this;
             Config = config;
 
-            var versionString = Assembly.GetEntryAssembly()
+            var versionString = typeof(TorchBase).Assembly
                                       .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
                                       .InformationalVersion;
             
@@ -312,21 +308,9 @@ namespace Torch
         public virtual void Init()
         {
             Debug.Assert(!_init, "Torch instance is already initialized.");
-            SpaceEngineersGame.SetupBasicGameInfo();
-            SpaceEngineersGame.SetupPerGameSettings();
-
             Debug.Assert(MyPerGameSettings.BasicGameInfo.GameVersion != null, "MyPerGameSettings.BasicGameInfo.GameVersion != null");
             GameVersion = new MyVersion(MyPerGameSettings.BasicGameInfo.GameVersion.Value);
             var buildNumber = MyPerGameSettings.BasicGameInfo.ServerBuildNumber;
-
-            try
-            {
-                Console.Title = $"{Config.InstanceName} - Torch {TorchVersion}, SE {GameVersion}.{buildNumber}";
-            }
-            catch
-            {
-                // Running without a console
-            }
 
 #if DEBUG
             Log.Info("DEBUG");
@@ -339,9 +323,7 @@ namespace Torch
             Log.Info($"Executing directory: {AppDomain.CurrentDomain.BaseDirectory}");
 
             Managers.GetManager<PluginManager>().LoadPlugins();
-            Game = new VRageGame(this, TweakGameSettings, SteamAppName, SteamAppId, Config.InstancePath, RunArgs);
-            if (!Game.WaitFor(VRageGame.GameState.Stopped))
-                Log.Warn("Failed to wait for game to be initialized");
+            Game = new VRageGame(this);
             Managers.Attach();
             _init = true;
 
@@ -362,15 +344,17 @@ namespace Torch
         public virtual void Destroy()
         {
             Managers.Detach();
-            Game.SignalDestroy();
-            if (!Game.WaitFor(VRageGame.GameState.Destroyed))
-                Log.Warn("Failed to wait for the game to be destroyed");
-            Game = null;
+            Game?.StateChange(VRageGame.GameState.Destroyed);
         }
 
 #endregion
 
         protected VRageGame Game { get; private set; }
+
+        /// <summary>
+        /// Called when the world is gone.
+        /// </summary>
+        protected void SetGameStopped() => Game?.StateChange(VRageGame.GameState.Stopped);
 
         /// <summary>
         /// Called after the basic game information is filled, but before the game is created.
@@ -414,19 +398,14 @@ namespace Torch
         /// <inheritdoc/> 
         public virtual void Start()
         {
+            // The server creates the game after this.
             Game.SignalStart();
-            if (!Game.WaitFor(VRageGame.GameState.Running))
-                Log.Warn("Failed to wait for the game to be started");
-            Invoke(() => Thread.CurrentThread.CurrentUICulture = new CultureInfo("en-US"));
         }
 
         /// <inheritdoc />
         public virtual void Stop()
         {
-            LogManager.Flush();
             Game.SignalStop();
-            if (!Game.WaitFor(VRageGame.GameState.Stopped))
-                Log.Warn("Failed to wait for the game to be stopped");
         }
 
         /// <inheritdoc />
