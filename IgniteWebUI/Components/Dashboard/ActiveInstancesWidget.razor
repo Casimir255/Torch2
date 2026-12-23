@@ -35,7 +35,7 @@
                 {
                     <MudListItem Icon="@Icons.Material.Filled.Circle"
                                  IconColor="@GetStatusColor(instance.ServerStatus)"
-                                 OnClick="@(() => Navigation.NavigateTo($"/Instance/{instance.InstanceID}"))">
+                                 OnClick="@(() => Navigation.NavigateTo($"/instances/{instance.GetShortId()}"))">
                         <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
                             <MudText Typo="Typo.body2">@instance.Name</MudText>
                             <MudSpacer />

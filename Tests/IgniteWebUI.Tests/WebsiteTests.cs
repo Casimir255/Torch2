@@ -238,6 +238,61 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         await attacker.DisposeAsync();
     }
 
+    [Fact]
+    public async Task Menus_OnlyLinkToPagesThatExist()
+    {
+        await CreateUserAsync();
+        var identity = await PanelIdentity.EnrollAsync(_url, Get<MachineKeys>().CreateCode(), "Box", null, allowHttp: false);
+        await using var connection = PanelConnection.Build(identity);
+
+        // The settings page asks the machine before it shows anything.
+        connection.On<OperationRequest>(MachineProtocol.Execute, request =>
+        {
+            _ = connection.InvokeAsync(MachineProtocol.CompleteOperation, new OperationResult { Id = request.Id, Message = "Not in this test" });
+        });
+        await connection.StartAsync();
+        await connection.InvokeAsync(MachineProtocol.Hello, new MachineInfo
+        {
+            MachineName = "Box",
+            Games = [Game("full", WellKnownFeatures.Worlds, WellKnownFeatures.Chat, "backups"), Game("plain")],
+            Servers =
+            [
+                new() { Id = "00000000-0000-0000-0000-000000aaaaaa", Name = "Full", GameId = "full" },
+                new() { Id = "00000000-0000-0000-0000-000000bbbbbb", Name = "Plain", GameId = "plain" }
+            ]
+        });
+
+        using var browser = Browser();
+        await SignInAsync(browser, Password);
+        var links = new HashSet<string>();
+        foreach (var page in new[] { "/", "/instances/AAAAAA", "/instances/BBBBBB" })
+            links.UnionWith(NavLinks(await browser.GetStringAsync(page)));
+
+        Assert.Contains("/instances/AAAAAA/worlds", links);
+        Assert.Contains("/instances/AAAAAA/features/backups", links);
+        Assert.DoesNotContain("/instances/BBBBBB/worlds", links);
+        foreach (var link in links)
+            Assert.True((await browser.GetAsync(link)).StatusCode == HttpStatusCode.OK, $"{link} doesn't open");
+
+        // Another server opens on the same page, or on its overview when it has no such page.
+        Assert.Contains("/instances/BBBBBB/consoleviewer", NavLinks(await browser.GetStringAsync("/instances/AAAAAA/consoleviewer")));
+        var onWorlds = NavLinks(await browser.GetStringAsync("/instances/AAAAAA/worlds"));
+        Assert.Contains("/instances/BBBBBB", onWorlds);
+        Assert.DoesNotContain("/instances/BBBBBB/worlds", onWorlds);
+
+        static GameDescriptor Game(string id, params string[] features) =>
+            new() { Id = id, Name = id, Features = [.. features.Select(f => new FeatureDescriptor { Id = f, Name = f })] };
+    }
+
+    private static List<string> NavLinks(string html) =>
+        [.. NavElement().Matches(html).SelectMany(nav => Link().Matches(nav.Value)).Select(m => WebUtility.HtmlDecode(m.Groups[1].Value))];
+
+    [GeneratedRegex("<nav.*?</nav>", RegexOptions.Singleline)]
+    private static partial Regex NavElement();
+
+    [GeneratedRegex("""<a\b[^>]*?\shref="([^"]*)""")]
+    private static partial Regex Link();
+
     private async Task<HubConnection> ConnectAsync(string name, params ServerSnapshot[] servers)
     {
         var identity = await PanelIdentity.EnrollAsync(_url, Get<MachineKeys>().CreateCode(), name, null, allowHttp: false);

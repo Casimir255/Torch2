@@ -1,101 +1,58 @@
-@using IgniteAPI.Games
-@using IgniteWebUI.Models.Contexts
-@inject InstanceManager Instances
+@using IgniteWebUI.Models
 @inject MachineRegistry Machines
 @implements IDisposable
 
-<MudNavMenu>
-
-    <MudNavLink Href="/"
-                Match="NavLinkMatch.All"
-                Icon="@Icons.Material.Filled.ArrowBack">
-        Back to Main Panel
-    </MudNavLink>
-
-    <MudDivider Class="my-3" />
-
-    <!-- Instance Tools -->
-    <MudNavLink Href="@($"/instances/{Context.InstanceId}")"
-                Match="NavLinkMatch.All"
-                Icon="@Icons.Material.Filled.Dashboard">
-        Overview
-    </MudNavLink>
-
-    <MudNavLink Href="@($"/instances/{Context.InstanceId}/consoleviewer")"
-                Icon="@Icons.Material.Filled.Terminal">
-        Console Viewer
-    </MudNavLink>
-
-    <MudNavLink Href="@($"/instances/{Context.InstanceId}/settings")"
-                Icon="@Icons.Material.Filled.Settings">
-        Server Settings
-    </MudNavLink>
-
-    @if (Has(WellKnownFeatures.Worlds) || Has(WellKnownFeatures.Profiles))
+<nav class="server-tabs" aria-label="Server pages">
+    @foreach (var tab in ServerPages.For(Machines.FindGame(Server.MachineId, Server.GameId)))
     {
-    <MudNavGroup Title="Configuration"
-                 Icon="@Icons.Material.Filled.SettingsApplications"
-                 Expanded="false">
+        <NavLink @key="tab.Path"
+                 href="@($"/instances/{ServerId}/{tab.Path}".TrimEnd('/'))"
+                 Match="@(tab.Path.Length == 0 ? NavLinkMatch.All : NavLinkMatch.Prefix)">
+            <MudIcon Icon="@tab.Icon" Size="Size.Small" />
+            @tab.Title
+        </NavLink>
+    }
+</nav>
 
-        @if (Has(WellKnownFeatures.Worlds))
-        {
-            <MudNavLink Href="@($"/instances/{Context.InstanceId}/worlds")"
-                        Icon="@Icons.Material.Filled.DataSaverOn">
-                Worlds
-            </MudNavLink>
-        }
-
-        @if (Has(WellKnownFeatures.Profiles))
-        {
-            <MudNavLink Href="@($"/instances/{Context.InstanceId}/profiles")"
-                        Icon="@Icons.Material.Filled.SettingsApplications">
-                Profiles
-            </MudNavLink>
-        }
-
-    </MudNavGroup>
+<style>
+    .server-tabs {
+        display: flex;
+        overflow-x: auto;
+        margin-bottom: 24px;
+        border-bottom: 1px solid var(--mud-palette-lines-default);
     }
 
-    @if (Has(WellKnownFeatures.Chat))
-    {
-        <MudNavLink Href="@($"/instances/{Context.InstanceId}/chat")"
-                    Icon="@Icons.Material.Filled.Chat">
-            Chat / Players
-        </MudNavLink>
+    .server-tabs a {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 16px;
+        white-space: nowrap;
+        font-weight: 500;
+        color: var(--mud-palette-text-primary);
+        border-bottom: 2px solid transparent;
     }
 
-    @* Features without a page of their own get a generic one. *@
-    @foreach (var feature in Game?.Features.Where(f => !HasOwnPage.Contains(f.Id)) ?? [])
-    {
-        <MudNavLink Href="@($"/instances/{Context.InstanceId}/features/{feature.Id}")"
-                    Icon="@Icons.Material.Filled.Tune">
-            @feature.Name
-        </MudNavLink>
+    .server-tabs a:hover {
+        background: var(--mud-palette-action-default-hover);
     }
 
-    <MudNavLink Href="entities"
-                Icon="@Icons.Material.Filled.Hub">
-        Entity Manager
-    </MudNavLink>
+    .server-tabs a:focus-visible {
+        outline: 2px solid var(--mud-palette-primary);
+        outline-offset: -2px;
+    }
 
-    <MudNavLink Href="plugins"
-                Icon="@Icons.Material.Filled.Power">
-        Plugins
-    </MudNavLink>
-
-</MudNavMenu>
+    .server-tabs a.active {
+        color: var(--mud-palette-primary);
+        border-bottom-color: var(--mud-palette-primary);
+    }
+</style>
 
 @code {
-    [CascadingParameter]
-    public InstanceContext Context { get; set; } = default!;
+    /// <summary>The server's id as it is in the address, which can be the short one.</summary>
+    [Parameter, EditorRequired] public string ServerId { get; set; } = default!;
 
-    private static readonly string[] HasOwnPage = [WellKnownFeatures.Worlds, WellKnownFeatures.Profiles, WellKnownFeatures.Chat];
-
-    private GameDescriptor? Game => Instances.GetInstanceByID(Context.InstanceId) is { } instance
-        ? Machines.FindGame(instance.MachineId, instance.GameId)
-        : null;
-
-    private bool Has(string feature) => Game?.Features.Any(f => f.Id == feature) == true;
+    [Parameter, EditorRequired] public TorchInstance Server { get; set; } = default!;
 
     protected override void OnInitialized() => Machines.Changed += OnMachinesChanged;
 
