@@ -86,6 +86,15 @@ namespace IgniteAPI.Machines
         /// <summary>Takes a <see cref="PerformanceRequest"/>. Without a server it is about the whole machine.</summary>
         public const string GetPerformance = "performance.get";
 
+        /// <summary>Answered with a list of <see cref="AddOnStatus"/> for all games of the machine.</summary>
+        public const string GetAddOns = "addons.get";
+
+        /// <summary>Takes an <see cref="AddOnRequest"/>. Also updates an add-on that is installed.</summary>
+        public const string InstallAddOn = "addons.install";
+
+        /// <summary>Takes an <see cref="AddOnRequest"/>.</summary>
+        public const string UninstallAddOn = "addons.uninstall";
+
         /// <summary>Lists the log files of a server, or of the manager itself when no server is given.</summary>
         public const string GetLogFiles = "logs.get";
 

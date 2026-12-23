@@ -11,7 +11,7 @@ using IgniteManager.Steam;
 namespace IgniteManager.Games.SE1;
 
 /// <summary>Space Engineers. Each server is an IgniteSE1 process, which loads the game and talks back over the link.</summary>
-public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGameMods, IWorldBackups, IPlayerMessages, IServerRequests, IWorldSettings
+public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGameMods, IWorldBackups, IPlayerMessages, IServerRequests, IWorldSettings, IGameAddOns
 {
     private const int DedicatedServerAppId = 298740;
     private const string World = "world";
@@ -64,6 +64,7 @@ public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGame
             SupportsMods = true,
             SupportsWorldSettings = true,
             SupportsPlugins = true,
+            SupportsAddOns = true,
             Settings =
             [
                 new()
@@ -180,6 +181,9 @@ public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGame
     }
 
     private string HostPath => ManagerConfig.Resolve(_config.SE1HostPath);
+
+    /// <summary>IgniteSE1 looks for the loaders of other plugin formats here.</summary>
+    public string AddOnFolder => Path.Combine(Path.GetDirectoryName(HostPath)!, "Loaders");
 
     public Task InstallAsync(ServerContext server, bool update, IProgress<string> progress, CancellationToken ct)
     {

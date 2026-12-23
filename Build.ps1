@@ -118,6 +118,9 @@ foreach ($system in "win-x64", "linux-x64") {
 }
 # The place where the manager looks for the server's program.
 Invoke-Dotnet publish IgniteSE1\IgniteSE1.csproj -c Release -o "$stage\Manager-win-x64\Hosts\SE1" -v minimal -nologo
+# Off until somebody installs it on the website. The programs only learn to read these plugins.
+Copy-Item LegacyTorch\bin\Loaders "$stage\Manager-win-x64\AddOns" -Recurse
+foreach ($program in "Website", "Manager-win-x64") { Copy-Item LegacyTorch\bin\PluginFormats "$stage\$program" -Recurse }
 New-Item -ItemType Directory "$stage\LegacyTorch" | Out-Null
 Copy-Item LegacyTorch\bin\Loaders, LegacyTorch\bin\PluginFormats, LegacyTorch\Torch\LICENSE, LegacyTorch\Torch\NOTICE "$stage\LegacyTorch" -Recurse
 

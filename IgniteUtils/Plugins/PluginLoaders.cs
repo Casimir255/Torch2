@@ -61,7 +61,7 @@ namespace InstanceUtils.Plugins
         {
             var file = Directory.Exists(folder) ? Directory.GetFiles(folder, "*.Loader.dll").FirstOrDefault() : null;
             if (file == null)
-                throw new PluginException("This server can't run plugins of this kind, because the loader for them isn't installed.");
+                throw new PluginException("This server can't run plugins of this kind, because the add-on for them isn't installed. On the website's Machines page, choose Add-ons in the machine's menu.");
             var type = Assembly.LoadFrom(file).GetExportedTypes().First(t => typeof(IPluginLoader).IsAssignableFrom(t) && t.IsClass && !t.IsAbstract);
             return (IPluginLoader)Activator.CreateInstance(type)!;
         }

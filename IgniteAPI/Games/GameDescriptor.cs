@@ -35,6 +35,9 @@ namespace IgniteAPI.Games
         /// <summary>True when the game's servers load plugins made for Torch2.</summary>
         public bool SupportsPlugins { get; set; }
 
+        /// <summary>True when add-ons can be installed for the game. See <see cref="IGameAddOns"/>.</summary>
+        public bool SupportsAddOns { get; set; }
+
         /// <summary>The settings each server of this game has. The website builds its form from these.</summary>
         public List<SettingField> Settings { get; set; } = new();
 
