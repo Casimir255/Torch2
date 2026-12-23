@@ -16,6 +16,7 @@ public sealed class ManagedServer(
     InstallUsage installs,
     ServerOptions options,
     Action<ManagedServer> upgrade,
+    Func<IServerHooks?> hooks,
     ILogger logger)
 {
     private const int LogHistorySize = 500;
@@ -34,6 +35,7 @@ public sealed class ManagedServer(
     private TextWriter? _input;
     private ServerLinkHost? _link;
     private LaunchMode _mode;
+    private string? _runningWorld;
     private bool _stopRequested;
     private TaskCompletionSource _exited = Completed();
     private CancellationTokenSource _startCancellation = new();
@@ -70,20 +72,32 @@ public sealed class ManagedServer(
                 StateSince = _stateSince,
                 Message = _message,
                 Port = Ports().Select(p => (int?)p).FirstOrDefault(),
-                World = game.Descriptor.Settings
-                    .Where(field => field.Type == SettingType.World)
-                    .Select(field => definition.Settings.GetString(field.Key))
-                    .FirstOrDefault(),
+                World = ChosenWorld,
                 AutoStart = definition.AutoStart,
                 RestartOnCrash = definition.RestartOnCrash
             };
         }
     }
 
+    /// <summary>The world the server runs, or will run when it starts. Null for games without worlds.</summary>
+    public string? CurrentWorld
+    {
+        get
+        {
+            lock (_sync)
+                return _process != null && _mode == LaunchMode.Normal ? _runningWorld ?? ChosenWorld : ChosenWorld;
+        }
+    }
+
+    private string? ChosenWorld => game.Descriptor.Settings
+        .Where(setting => setting.Type == SettingType.World)
+        .Select(setting => definition.Settings.GetString(setting.Key))
+        .FirstOrDefault();
+
     public IEnumerable<int> Ports() =>
         game.Descriptor.Settings
-            .Where(field => field.Type == SettingType.Port)
-            .Select(field => definition.Settings.GetInt(field.Key))
+            .Where(setting => setting.Type == SettingType.Port)
+            .Select(setting => definition.Settings.GetInt(setting.Key))
             .OfType<int>();
 
     public LogLine[] LogHistory()
@@ -160,7 +174,12 @@ public sealed class ManagedServer(
                 upgrade(this);
                 SetState(ServerState.Installing, "Checking game files");
                 var progress = new DirectProgress(text => SetState(ServerState.Installing, text));
+                if (hooks() is { } before)
+                    update = await before.BeforeInstallAsync(this, update, progress, ct);
                 await game.InstallAsync(CreateContext(), update, progress, ct);
+                ct.ThrowIfCancellationRequested();
+                if (hooks() is { } after)
+                    await after.BeforeLaunchAsync(this, progress, ct);
                 ct.ThrowIfCancellationRequested();
 
                 SetState(ServerState.Starting);
@@ -190,37 +209,77 @@ public sealed class ManagedServer(
         await _lifecycle.WaitAsync();
         try
         {
-            if (!HasProcess)
-            {
-                if (State != ServerState.Stopped)
-                    SetState(ServerState.Stopped);
-                return;
-            }
-
-            SetState(ServerState.Stopping);
-            var asked = false;
-            try
-            {
-                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                asked = await game.RequestStopAsync(CreateContext(), timeout.Token);
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning("{Server} couldn't be asked to stop: {Reason}", definition.Name, ex.Message);
-            }
-
-            if (asked && await ExitedWithinAsync(options.StopTimeout))
-                return;
-
-            if (asked)
-                logger.LogWarning("{Server} took too long to stop, so it was ended", definition.Name);
-            EndProcess();
-            await ExitedWithinAsync(TimeSpan.FromSeconds(10));
+            await StopProcessAsync();
         }
         finally
         {
             _lifecycle.Release();
         }
+    }
+
+    /// <summary>
+    /// Stops the server, does the work while nothing can start it, and then starts it again if it was on. It is also
+    /// started again when the work fails.
+    /// </summary>
+    public async Task RunStoppedAsync(Func<Task> work)
+    {
+        LaunchMode? mode = State switch
+        {
+            ServerState.Running or ServerState.Starting or ServerState.Installing => LaunchMode.Normal,
+            ServerState.Ready => LaunchMode.Setup,
+            _ => null
+        };
+        try
+        {
+            CancelStart();
+            await _lifecycle.WaitAsync();
+            try
+            {
+                await StopProcessAsync();
+                if (HasProcess)
+                    throw new GameOperationException("The server couldn't be stopped.");
+                await work();
+            }
+            finally
+            {
+                _lifecycle.Release();
+            }
+        }
+        finally
+        {
+            if (mode != null)
+                await StartAsync(mode.Value);
+        }
+    }
+
+    private async Task StopProcessAsync()
+    {
+        if (!HasProcess)
+        {
+            if (State != ServerState.Stopped)
+                SetState(ServerState.Stopped);
+            return;
+        }
+
+        SetState(ServerState.Stopping);
+        var asked = false;
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            asked = await game.RequestStopAsync(CreateContext(), timeout.Token);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning("{Server} couldn't be asked to stop: {Reason}", definition.Name, ex.Message);
+        }
+
+        if (asked && await ExitedWithinAsync(options.StopTimeout))
+            return;
+
+        if (asked)
+            logger.LogWarning("{Server} took too long to stop, so it was ended", definition.Name);
+        EndProcess();
+        await ExitedWithinAsync(TimeSpan.FromSeconds(10));
     }
 
     public async Task RestartAsync()
@@ -282,10 +341,16 @@ public sealed class ManagedServer(
     {
         try
         {
+            if (hooks() is { } before)
+                await before.BeforeLaunchAsync(this, new DirectProgress(text => SetState(ServerState.Ready, text)), CancellationToken.None);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             var context = CreateContext();
             await context.Link!.RequestAsync(LinkNames.Start, game.CreateLaunch(context, LaunchMode.Normal).Environment, timeout.Token);
-            _mode = LaunchMode.Normal;
+            lock (_sync)
+            {
+                _mode = LaunchMode.Normal;
+                _runningWorld = ChosenWorld;
+            }
         }
         catch (Exception ex)
         {
@@ -317,7 +382,8 @@ public sealed class ManagedServer(
         {
             Pipe = $"ignite-{Guid.NewGuid():N}",
             Token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)),
-            Mode = mode
+            Mode = mode,
+            World = ChosenWorld
         };
         if (spec.UsesLink)
         {
@@ -361,6 +427,7 @@ public sealed class ManagedServer(
         {
             _process = process;
             _mode = saved.Mode;
+            _runningWorld = saved.World;
             _exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             if (spec.UsesLink)
             {
@@ -591,8 +658,24 @@ public sealed class ManagedServer(
     }
 }
 
+/// <summary>Lets backups protect the worlds before something changes them.</summary>
+public interface IServerHooks
+{
+    /// <summary>Runs before the game's files are checked. Returns whether they may be updated.</summary>
+    Task<bool> BeforeInstallAsync(ManagedServer server, bool update, IProgress<string> progress, CancellationToken ct);
+
+    /// <summary>Runs once the game's files are ready, just before the game starts.</summary>
+    Task BeforeLaunchAsync(ManagedServer server, IProgress<string> progress, CancellationToken ct);
+
+    /// <summary>Runs before an action of one of the game's features. Throwing stops the action.</summary>
+    Task BeforeActionAsync(ManagedServer server, string feature, string action, JsonElement args, CancellationToken ct);
+}
+
 public class ServerOptions
 {
+    /// <summary>How long players are warned before a restore restarts their server.</summary>
+    public TimeSpan PlayerWarning { get; init; } = TimeSpan.FromSeconds(60);
+
     public TimeSpan StopTimeout { get; init; } = TimeSpan.FromSeconds(120);
 
     /// <summary>How long to wait before each restart. After this many crashes the server stays down.</summary>

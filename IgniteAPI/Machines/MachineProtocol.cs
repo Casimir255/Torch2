@@ -48,6 +48,15 @@ namespace IgniteAPI.Machines
         public const string GetSettings = "server.settings.get";
         public const string SaveSettings = "server.settings.save";
         public const string InvokeFeature = "server.feature";
+
+        public const string GetBackups = "backups.get";
+        public const string CreateBackup = "backups.create";
+        public const string RestoreBackup = "backups.restore";
+        public const string OpenBackupAsWorld = "backups.copy";
+        public const string KeepBackup = "backups.keep";
+        public const string DeleteBackup = "backups.delete";
+        public const string SaveBackupOptions = "backups.options";
+        public const string DismissUndo = "backups.dismiss";
     }
 
     /// <summary>Events a server can send. The website ignores names it doesn't know.</summary>
@@ -56,6 +65,9 @@ namespace IgniteAPI.Machines
         public const string Log = "log";
         public const string LogHistory = "log.history";
         public const string Chat = "chat";
+
+        /// <summary>A <see cref="BackupStatus"/>, sent whenever something about the backups changes.</summary>
+        public const string Backups = "backups";
         public const string Status = "status";
         public const string Worlds = "worlds";
         public const string WorldTemplates = "worlds.templates";

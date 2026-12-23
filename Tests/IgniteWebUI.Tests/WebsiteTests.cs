@@ -273,7 +273,7 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         await connection.InvokeAsync(MachineProtocol.Hello, new MachineInfo
         {
             MachineName = "Box",
-            Games = [Game("full", WellKnownFeatures.Worlds, WellKnownFeatures.Chat, "backups"), Game("plain")],
+            Games = [Game("full", WellKnownFeatures.Worlds, WellKnownFeatures.Chat, WellKnownFeatures.Backups, "jobs"), Game("plain")],
             Servers =
             [
                 new() { Id = "00000000-0000-0000-0000-000000aaaaaa", Name = "Full", GameId = "full" },
@@ -288,7 +288,8 @@ public sealed partial class WebsiteTests : IAsyncLifetime
             links.UnionWith(NavLinks(await browser.GetStringAsync(page)));
 
         Assert.Contains("/instances/AAAAAA/worlds", links);
-        Assert.Contains("/instances/AAAAAA/features/backups", links);
+        Assert.Contains("/instances/AAAAAA/backups", links);
+        Assert.Contains("/instances/AAAAAA/features/jobs", links);
         Assert.DoesNotContain("/instances/BBBBBB/worlds", links);
         foreach (var link in links)
             Assert.True((await browser.GetAsync(link)).StatusCode == HttpStatusCode.OK, $"{link} doesn't open");

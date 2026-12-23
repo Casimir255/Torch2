@@ -27,4 +27,7 @@ public class RunningProcess
     public string Pipe { get; set; } = "";
     public string Token { get; set; } = "";
     public LaunchMode Mode { get; set; }
+
+    /// <summary>The world it was started with. The server's setting may have changed since.</summary>
+    public string? World { get; set; }
 }

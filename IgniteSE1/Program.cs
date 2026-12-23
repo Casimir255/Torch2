@@ -66,6 +66,7 @@ namespace IgniteSE1
                 services.AddSingletonWithBase<GameChatService>();
                 services.AddSingletonWithBase<WorldManager>();
 
+                services.AddSingleton<WorldCopyService>();
                 services.AddHostedService<ManagerLinkService>();
 
                 services.AddHttpClient();

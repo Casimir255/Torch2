@@ -292,6 +292,7 @@
     <Compile Include="Services\Networking\NamedPipeCommandServer.cs" />
     <Compile Include="Services\WorldManager.cs" />
     <Compile Include="Services\ManagerLinkService.cs" />
+    <Compile Include="Services\WorldCopyService.cs" />
     <Compile Include="Services\ServiceManager.cs" />
     <Compile Include="Services\SteamService.cs" />
     <Compile Include="Services\ConfigService.cs" />

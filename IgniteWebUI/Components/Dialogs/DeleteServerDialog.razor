@@ -1,0 +1,24 @@
+<MudDialog>
+    <DialogContent>
+        <MudText Class="mb-3">Delete '@ServerName' and all its files, including its worlds? This cannot be undone.</MudText>
+        @if (HasBackups)
+        {
+            <MudRadioGroup T="bool" @bind-Value="_deleteBackups">
+                <MudRadio Value="false" Color="Color.Primary">Keep its backups on the machine</MudRadio>
+                <MudRadio Value="true" Color="Color.Error">Delete its backups too</MudRadio>
+            </MudRadioGroup>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="() => Dialog.Close(DialogResult.Ok(_deleteBackups))">Delete</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter] public string ServerName { get; set; } = "";
+    [Parameter] public bool HasBackups { get; set; }
+
+    private bool _deleteBackups;
+}

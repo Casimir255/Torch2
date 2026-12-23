@@ -1,6 +1,7 @@
 using System.Text.Json;
 using IgniteAPI.Games;
 using IgniteAPI.Machines;
+using IgniteManager.Backups;
 using IgniteManager.Servers;
 
 namespace IgniteManager.Panel;
@@ -9,7 +10,7 @@ namespace IgniteManager.Panel;
 /// Carries out what the website asks for. Starting and stopping can take minutes, so those only begin here and
 /// their outcome shows in the server's state.
 /// </summary>
-public class OperationHandler(ServerSupervisor supervisor, ILogger<OperationHandler> logger)
+public class OperationHandler(ServerSupervisor supervisor, BackupService backups, ILogger<OperationHandler> logger)
 {
     public async Task<OperationResult> HandleAsync(OperationRequest request, CancellationToken ct)
     {
@@ -45,7 +46,8 @@ public class OperationHandler(ServerSupervisor supervisor, ILogger<OperationHand
                 return OperationResult.Ok(created.Snapshot());
 
             case MachineOperations.DeleteServer:
-                await supervisor.DeleteAsync(request.ServerId);
+                await backups.DeleteServerAsync(request.ServerId,
+                    request.Payload.ValueKind == JsonValueKind.Object && Payload<DeleteServerRequest>(request).DeleteBackups);
                 return OperationResult.Ok();
 
             case MachineOperations.GetSettings:
@@ -78,6 +80,38 @@ public class OperationHandler(ServerSupervisor supervisor, ILogger<OperationHand
 
             case MachineOperations.KillServer:
                 supervisor.Get(request.ServerId).Kill();
+                return OperationResult.Ok();
+
+            case MachineOperations.GetBackups:
+                return OperationResult.Ok(backups.GetStatus(request.ServerId));
+
+            case MachineOperations.CreateBackup:
+                backups.BeginCreate(request.ServerId);
+                return OperationResult.Ok();
+
+            case MachineOperations.RestoreBackup:
+                var restore = Payload<BackupRequest>(request);
+                backups.BeginRestore(request.ServerId, restore.BackupId, restore.WithSettings);
+                return OperationResult.Ok();
+
+            case MachineOperations.OpenBackupAsWorld:
+                return OperationResult.Ok(await backups.OpenAsWorldAsync(request.ServerId, Payload<BackupRequest>(request).BackupId, ct));
+
+            case MachineOperations.KeepBackup:
+                var keep = Payload<BackupRequest>(request);
+                backups.Keep(request.ServerId, keep.BackupId, keep.Keep);
+                return OperationResult.Ok();
+
+            case MachineOperations.DeleteBackup:
+                backups.Delete(request.ServerId, Payload<BackupRequest>(request).BackupId);
+                return OperationResult.Ok();
+
+            case MachineOperations.SaveBackupOptions:
+                backups.SaveOptions(request.ServerId, Payload<BackupOptions>(request));
+                return OperationResult.Ok();
+
+            case MachineOperations.DismissUndo:
+                backups.DismissUndo(request.ServerId);
                 return OperationResult.Ok();
 
             default:
