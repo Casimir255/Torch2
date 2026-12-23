@@ -16,7 +16,7 @@ namespace IgniteWebUI.Services.Machines
         private readonly ConcurrentDictionary<string, GameDescriptor> _games = new();
         private readonly ConcurrentDictionary<string, PendingOperation> _pending = new();
 
-        /// <summary>Raised when a machine connects or disconnects.</summary>
+        /// <summary>Raised when a machine connects or disconnects, or something about it changes.</summary>
         public event Action? Changed;
 
         public ICollection<ConnectedMachine> Machines => _machines.Values;
@@ -73,6 +73,16 @@ namespace IgniteWebUI.Services.Machines
                 previous.Abort();
             }
 
+            Changed?.Invoke();
+        }
+
+        internal void Update(string machineId, MachineReport report)
+        {
+            if (Find(machineId) is not { } machine)
+                return;
+
+            machine.Info.MachineName = report.MachineName;
+            machine.Info.LowDiskFree = report.LowDiskFree;
             Changed?.Invoke();
         }
 

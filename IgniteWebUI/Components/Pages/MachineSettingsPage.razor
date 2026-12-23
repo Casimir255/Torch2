@@ -1,0 +1,126 @@
+@page "/machines/{MachineId}/settings"
+@using System.Text.Json
+@using IgniteAPI.Machines
+@using Microsoft.AspNetCore.Components.Routing
+@inject MachineRegistry Machines
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<NavigationLock ConfirmExternalNavigation="HasChanges" OnBeforeInternalNavigation="ConfirmLeavingAsync" />
+
+<PageHeader Title="@($"Settings of {Machines.Find(MachineId)?.Info.MachineName ?? "this machine"}")" Description="For the machine and all of its servers. Changes are used as soon as you save." />
+
+@if (_problem != null)
+{
+    <EmptyState Title="The settings can't be shown" Description="@_problem" IsProblem="true">
+        <MudButton Variant="Variant.Outlined" OnClick="LoadAsync">Try again</MudButton>
+        <MudButton Href="/machines">See all machines</MudButton>
+    </EmptyState>
+}
+else if (_settings == null)
+{
+    <Loading Text="Loading the settings..." />
+}
+else
+{
+    <MudStack Spacing="3" Style="max-width: 640px">
+        <MudPaper Class="panel pa-4" Elevation="0">
+            <MudStack Spacing="4">
+                <MudTextField @bind-Value="_settings.Name" @bind-Value:after="@(() => _settings.Name ??= "")" Label="Machine name" Variant="Variant.Outlined" MaxLength="100" Immediate="true"
+                              Placeholder="@_settings.ComputerName" Disabled="_settings.IsNameFixed"
+                              HelperText="@(_settings.IsNameFixed ? "Set by IGNITE_MANAGER_NAME on the machine, so it can't be changed here" : $"Leave it empty to use the computer's name, {_settings.ComputerName}")" />
+
+                <MudSelect T="int" @bind-Value="_settings.StopTimeoutSeconds" Label="Time to shut down" Variant="Variant.Outlined"
+                           HelperText="A server that takes longer to save and stop is force-closed. Big worlds need more time.">
+                    @foreach (var seconds in StopTimes.Append(_saved!.StopTimeoutSeconds).Distinct().Order())
+                    {
+                        <MudSelectItem T="int" Value="seconds">@Time(seconds)</MudSelectItem>
+                    }
+                </MudSelect>
+
+                <div>
+                    <MudSwitch T="bool" @bind-Value="_settings.KeepServersRunning" Label="Keep servers running when the manager closes" Color="Color.Primary" />
+                    <MudText Typo="Typo.caption" Class="muted">
+                        Useful for updating the manager without stopping the game. Before you turn off or restart the computer itself,
+                        stop the servers here first, or they may end without saving.
+                    </MudText>
+                </div>
+
+                <MudNumericField T="int" @bind-Value="_settings.LowDiskGigabytes" Label="Warn when free disk space is below" Variant="Variant.Outlined" Immediate="true"
+                                 Min="0" Max="100000" Adornment="Adornment.End" AdornmentText="GB" HelperText="On the drive with the servers. 0 never warns." />
+            </MudStack>
+        </MudPaper>
+
+        <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_busy">Save</MudButton>
+            @if (HasChanges)
+            {
+                <MudButton OnClick="Discard" Disabled="_busy">Discard</MudButton>
+                <MudText Typo="Typo.body2" Color="Color.Warning">You have unsaved changes.</MudText>
+            }
+        </MudStack>
+
+        @if (Machines.Find(MachineId)?.Info.ManagerVersion is { Length: > 0 } version)
+        {
+            <MudText Typo="Typo.body2" Class="muted">Manager version @version</MudText>
+        }
+    </MudStack>
+}
+
+@code {
+    private static readonly int[] StopTimes = [60, 120, 180, 300, 600, 900, 1800];
+
+    [Parameter] public string MachineId { get; set; } = default!;
+
+    private MachineSettings? _saved;
+    private MachineSettings? _settings;
+    private string? _problem;
+    private bool _busy;
+
+    private bool HasChanges => _saved != null && _settings != null && JsonSerializer.Serialize(_saved) != JsonSerializer.Serialize(_settings);
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _problem = null;
+        var result = await Machines.ExecuteAsync(MachineId, MachineOperations.GetMachineSettings);
+        if (result.Success)
+            Show(result);
+        else
+            _problem = result.Message;
+    }
+
+    private void Show(OperationResult result)
+    {
+        _saved = result.Data!.Value.Deserialize<MachineSettings>(MachineProtocol.JsonOptions);
+        Discard();
+    }
+
+    private void Discard() => _settings = JsonSerializer.Deserialize<MachineSettings>(JsonSerializer.Serialize(_saved));
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        var result = await Machines.ExecuteAsync(MachineId, MachineOperations.SaveMachineSettings, payload: _settings);
+        _busy = false;
+        if (result.Success)
+        {
+            Show(result);
+            Snackbar.Add("Saved.", Severity.Success);
+        }
+        else
+        {
+            Snackbar.Add(result.Message ?? "The settings couldn't be saved.", Severity.Error);
+        }
+    }
+
+    private async Task ConfirmLeavingAsync(LocationChangingContext context)
+    {
+        if (HasChanges && !await Dialogs.ConfirmAsync("Leave without saving?", "Your changes to this machine's settings are lost.", "Leave", cancelText: "Stay"))
+            context.PreventNavigation();
+    }
+
+    private static string Time(int seconds) =>
+        seconds == 60 ? "1 minute" : seconds % 60 == 0 ? $"{seconds / 60} minutes" : $"{seconds} seconds";
+}

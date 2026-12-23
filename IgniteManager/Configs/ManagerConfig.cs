@@ -6,7 +6,9 @@ namespace IgniteManager.Configs;
 
 public class ManagerConfig : ConfigBase<ManagerConfig>
 {
-    [EnvVar("IGNITE_MANAGER_NAME")]
+    private const string NameVariable = "IGNITE_MANAGER_NAME";
+
+    [EnvVar(NameVariable)]
     [YamlMember(Description = "Name this machine shows on the website. Empty uses the computer's name")]
     public string MachineName { get; set; } = "";
 
@@ -23,6 +25,9 @@ public class ManagerConfig : ConfigBase<ManagerConfig>
     [YamlMember(Description = "Stop the servers when the manager exits. When false they keep running, and the manager picks them up again when it starts")]
     public bool StopServersOnExit { get; set; } = true;
 
+    [YamlMember(Description = "Warn on the website when less than this many gigabytes are free on the drive with the servers. 0 never warns")]
+    public int LowDiskGigabytes { get; set; } = 10;
+
     [YamlMember(Description = "Other programs the website may run on this machine. They can only be added here, never from the website")]
     public List<AppDefinition> Apps { get; set; } = [];
 
@@ -33,6 +38,13 @@ public class ManagerConfig : ConfigBase<ManagerConfig>
     public static string Home => Environment.GetEnvironmentVariable("IGNITE_MANAGER_HOME") is { Length: > 0 } home
         ? Path.GetFullPath(home)
         : AppContext.BaseDirectory;
+
+    /// <summary>The name the website shows.</summary>
+    [YamlIgnore]
+    public string DisplayName => MachineName.Length > 0 ? MachineName : Environment.MachineName;
+
+    /// <summary>An environment variable wins over the settings file, so changing the name there would do nothing.</summary>
+    public static bool IsNameFixed => Environment.GetEnvironmentVariable(NameVariable) != null;
 
     [YamlIgnore]
     public string FullDataDirectory => Path.GetFullPath(DataDirectory, Home);
