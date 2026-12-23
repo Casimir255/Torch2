@@ -1,0 +1,50 @@
+@inject ServerControl Control
+
+@if (ServerControl.CanStart(Server.ServerStatus))
+{
+    @if (Server.ServerStatus == ServerStatusEnum.Error)
+    {
+        <MudAlert Severity="Severity.Error">
+            @(string.IsNullOrWhiteSpace(Server.StateMessage) ? "The server didn't start." : Server.StateMessage)
+            The <a href="@($"/instances/{Server.GetShortId()}/consoleviewer")">console</a> has the details.
+        </MudAlert>
+    }
+    <p>The first start downloads the game, which needs about 10 GB of disk space, and then creates your world. You can close this page meanwhile.</p>
+    <div>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PlayArrow" Disabled="_busy" OnClick="StartAsync">
+            @(Server.ServerStatus == ServerStatusEnum.Error ? "Try again" : "Start server")
+        </MudButton>
+    </div>
+}
+else
+{
+    <p class="waiting" role="status">
+        <MudProgressCircular Indeterminate="true" Size="Size.Small" Color="Color.Primary" />
+        <span>
+            @(Server.ServerStatus switch
+            {
+                ServerStatusEnum.Installing => "Downloading the game. This can take a while.",
+                ServerStatusEnum.Stopping => "The server is stopping.",
+                _ => "Starting the game and loading the world."
+            })
+        </span>
+    </p>
+    @if (!string.IsNullOrWhiteSpace(Server.StateMessage))
+    {
+        <p class="muted small">@Server.StateMessage</p>
+    }
+    <p class="small"><a href="@($"/instances/{Server.GetShortId()}/consoleviewer")">Watch it in the console</a></p>
+}
+
+@code {
+    [Parameter, EditorRequired] public TorchInstance Server { get; set; } = default!;
+
+    private bool _busy;
+
+    private async Task StartAsync()
+    {
+        _busy = true;
+        await Control.StartAsync(Server);
+        _busy = false;
+    }
+}

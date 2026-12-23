@@ -6,11 +6,12 @@
 @attribute [EnableRateLimiting(LoginSetup.RateLimit)]
 @inject AccountService Accounts
 @inject SetupCode SetupCode
+@inject SetupGuide Guide
 @inject NavigationManager Navigation
 
-<PageTitle>Create the first user</PageTitle>
+<PageTitle>Create your account</PageTitle>
 
-<p class="hint">Create the first user. The setup code is in the website's console window and log file.</p>
+<p class="hint">Welcome! First create your account. The setup code is in the website's console window and log file. With Docker, <code>docker logs</code> shows it.</p>
 
 <form method="post" @formname="setup" @onsubmit="CreateAsync">
     <AntiforgeryToken />
@@ -22,7 +23,7 @@
     <label>Name <input name="Form.Name" value="@Form?.Name" autocomplete="username" maxlength="50" required /></label>
     <label>Password <input name="Form.Password" type="password" autocomplete="new-password" minlength="@AccountService.MinimumPasswordLength" required /></label>
     <label>Repeat password <input name="Form.Repeat" type="password" autocomplete="new-password" required /></label>
-    <button type="submit">Create user</button>
+    <button type="submit">Create account</button>
 </form>
 
 @code {
@@ -59,7 +60,8 @@
         }
 
         await HttpContext.SignInAsync(user);
-        Navigation.NavigateTo("/");
+        Guide.Begin();
+        Navigation.NavigateTo(Guide.IsUnfinished ? "/setup-guide" : "/");
     }
 
     private sealed class SetupForm
