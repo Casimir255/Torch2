@@ -1,5 +1,6 @@
 @using System.Globalization
 @using System.Text
+@inject VisitorTime Times
 
 @* One value over time: a line, a light area up to its extremes, and the exact values under the mouse. *@
 <section class="panel graph" aria-label="@Title">
@@ -111,7 +112,7 @@
         return Path(line) + string.Concat(back) + "Z";
     }
 
-    private string Time(DateTime utc) => utc.ToLocalTime().ToString((ToUtc - FromUtc).TotalDays switch
+    private string Time(DateTime utc) => Times.Local(utc).ToString((ToUtc - FromUtc).TotalDays switch
     {
         <= 1 => "HH:mm",
         <= 7 => "ddd HH:mm",

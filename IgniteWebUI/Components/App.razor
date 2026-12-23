@@ -2,6 +2,20 @@
 <html lang="en">
 
 <head>
+    <script>
+        // The server draws the pages, so it has to know the visitor's time zone first. Only a first visit, or one from
+        // another time zone, loads the page again. Without cookies nothing happens.
+        (function () {
+            const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+            const cookie = "@(VisitorTime.Cookie)=" + encodeURIComponent(zone);
+            const isSaved = () => document.cookie.split("; ").includes(cookie);
+            if (!zone || isSaved())
+                return;
+            document.cookie = cookie + "; path=/; max-age=31536000; samesite=lax";
+            if (isSaved())
+                location.reload();
+        })();
+    </script>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />  
@@ -17,7 +31,7 @@
 </head>
 
 <body>
-    <Routes IsDarkMode="@(!DisplayMode.PrefersLight(HttpContext))" @rendermode="PageRenderMode" />
+    <Routes IsDarkMode="@(!DisplayMode.PrefersLight(HttpContext))" TimeZone="@HttpContext.Request.Cookies[VisitorTime.Cookie]" @rendermode="PageRenderMode" />
     <script src="_framework/blazor.web.js"></script>
     <script src=@Assets["_content/MudBlazor/MudBlazor.min.js"]></script>
     <script>
