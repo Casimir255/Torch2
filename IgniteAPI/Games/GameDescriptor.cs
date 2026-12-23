@@ -75,6 +75,9 @@ namespace IgniteAPI.Games
         public const string Worlds = "worlds";
         public const string Chat = "chat";
 
+        /// <summary>Offered by features that implement <see cref="IPlayerFeature"/>.</summary>
+        public const string Players = "players";
+
         /// <summary>Has the action "send" with the input "text", for a line that somebody typed.</summary>
         public const string Console = "console";
 

@@ -55,6 +55,9 @@ namespace IgniteAPI.Machines
         public const string GetMods = "server.mods.get";
         public const string SetMods = "server.mods.set";
 
+        /// <summary>Answered with a <see cref="PlayerList"/>. The manager asks the server's process with the same name.</summary>
+        public const string GetPlayers = "server.players.get";
+
         public const string GetPlugins = "plugins.get";
 
         /// <summary>Takes a <see cref="PluginChoice"/>. Adds the plugin to the server, or changes how it is used.</summary>

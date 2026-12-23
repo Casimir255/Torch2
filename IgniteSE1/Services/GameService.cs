@@ -74,7 +74,8 @@ namespace IgniteSE1.Services
         private TaskCompletionSource<bool> _serverStoppedTcs;
 
         public float SimSpeed => Math.Min(Sync.ServerSimulationRatio, 1);
-        public int PlayersOnline => MyMultiplayer.Static?.MemberCount ?? 0;
+        /// <summary>The game also counts the server itself as a member.</summary>
+        public int PlayersOnline => Math.Max((MyMultiplayer.Static?.MemberCount ?? 0) - 1, 0);
 
         /// <summary>Why the server didn't start, when the reason is known.</summary>
         public string StartProblem { get; private set; }
@@ -435,6 +436,7 @@ namespace IgniteSE1.Services
         // This event is called after the game session has finished loading
         private void MySession_AfterLoading()
         {
+            _pluginGame.WorldLoaded();
             if (_plugins.Reports.Count > 0)
             {
                 _pluginGame.Watch(_plugins);

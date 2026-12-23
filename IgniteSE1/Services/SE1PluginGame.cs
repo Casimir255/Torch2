@@ -51,10 +51,12 @@ namespace IgniteSE1.Services
         public string World => _worlds.LoadedWorld.Length > 0 ? _worlds.LoadedWorld : _configs.ActiveWorld;
         public IReadOnlyList<Player> OnlinePlayers => _online.Select(p => CreatePlayer(p.Key, p.Value)).ToList();
 
+        /// <summary>From now on the game can be asked for things, also when there are no plugins.</summary>
+        public void WorldLoaded() => _worldLoaded = true;
+
         /// <summary>Starts watching the game for plugins. Has to run on the game's thread, once the world has loaded.</summary>
         public void Watch(PluginHost plugins)
         {
-            _worldLoaded = true;
             if (!plugins.LoaderReadsChat)
             {
                 ChatPatch.Received = (sender, text, channel) => plugins.ChatReceived(GetPlayer(sender), text, channel.ToString());

@@ -70,6 +70,7 @@ namespace IgniteSE1
                 services.AddSingletonWithBase<WorldManager>();
 
                 services.AddSingleton<WorldCopyService>();
+                services.AddSingleton<PlayerService>();
                 services.AddHostedService<ManagerLinkService>();
 
 

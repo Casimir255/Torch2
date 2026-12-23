@@ -1,6 +1,7 @@
 using System.Text.Json;
 using IgniteAPI.Games;
 using IgniteAPI.Links;
+using IgniteAPI.Models.SE1;
 
 namespace IgniteManager.Games.SE1;
 
@@ -25,6 +26,11 @@ internal static class SE1Features
 
         new ConsoleFeature(RunAsync),
         new BackupFeature(),
+        new LinkPlayersFeature(
+            new() { Id = "rank", Name = "Change rank", Inputs = [Rank()] },
+            new() { Id = "kick", Name = "Kick", IsDestructive = true, Description = "They are disconnected, and can join again after 5 minutes." },
+            new() { Id = "ban", Name = "Ban", IsDestructive = true, Description = "They are disconnected if they are online, and can't join again until you unban them." },
+            new() { Id = "unban", Name = "Unban" }),
         new ChatFeature()
     ];
 
@@ -36,6 +42,14 @@ internal static class SE1Features
         var answer = await server.Link.RequestAsync(LinkNames.ConsoleLine, new LinkConsoleLine { Text = line, User = server.User }, ct);
         return answer.ValueKind == JsonValueKind.String ? answer.GetString() : null;
     }
+
+    /// <summary>Owner isn't one of them, because the game takes its owners from the administrators in the settings.</summary>
+    private static SettingField Rank() => new()
+    {
+        Key = PlayerInput.Rank, Label = "Rank", Type = SettingType.Choice, Required = true,
+        Options = [.. SE1Players.Ranks],
+        Description = "Counts at once, and stays with this world. Admins can do almost everything in the game."
+    };
 
     private static SettingField Text(string key, string label, bool required = false) =>
         new() { Key = key, Label = label, Required = required };

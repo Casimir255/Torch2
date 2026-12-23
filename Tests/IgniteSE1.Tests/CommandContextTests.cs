@@ -139,12 +139,13 @@ namespace IgniteSE1.Tests
             Assert.Contains("can't be run from here", error.Message);
         }
 
-        /// <summary>Verifies that every command behind the website's Worlds page passes the check.</summary>
+        /// <summary>Verifies that every command behind the website's Worlds and Players pages passes the check.</summary>
         [Theory]
         [InlineData("config.worlds", "list", "custom", "create", "delete")]
+        [InlineData("players", "rank", "kick", "ban", "unban")]
         public void Website_MayRunItsOwnCommands(string group, params string[] names)
         {
-            var (commands, _) = Build(typeof(WorldCommands));
+            var (commands, _) = Build(typeof(WorldCommands), typeof(PlayerCommands));
             foreach (var name in names)
             {
                 Assert.True(commands.TryGetCommand($"{group}.{name}", out var command), name);

@@ -318,7 +318,7 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         await connection.InvokeAsync(MachineProtocol.Hello, new MachineInfo
         {
             MachineName = "Box",
-            Games = [Game("full", WellKnownFeatures.Worlds, WellKnownFeatures.Chat, WellKnownFeatures.Backups, "jobs"), Game("plain")],
+            Games = [Game("full", WellKnownFeatures.Worlds, WellKnownFeatures.Chat, WellKnownFeatures.Players, WellKnownFeatures.Backups, "jobs"), Game("plain")],
             Servers =
             [
                 new() { Id = "00000000-0000-0000-0000-000000aaaaaa", Name = "Full", GameId = "full" },
@@ -334,6 +334,8 @@ public sealed partial class WebsiteTests : IAsyncLifetime
 
         Assert.Contains("/instances/AAAAAA/worlds", links);
         Assert.Contains("/instances/AAAAAA/backups", links);
+        Assert.Contains("/instances/AAAAAA/players", links);
+        Assert.DoesNotContain("/instances/BBBBBB/players", links);
         Assert.Contains("/instances/AAAAAA/plugins", links);
         Assert.DoesNotContain("/instances/BBBBBB/plugins", links);
         Assert.Contains("/instances/AAAAAA/features/jobs", links);

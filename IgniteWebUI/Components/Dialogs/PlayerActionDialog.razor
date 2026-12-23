@@ -1,0 +1,27 @@
+@using System.Text.Json
+@using IgniteAPI.Games
+
+@* Asks for what an action on a player needs, such as the new rank. Closes with the values. *@
+<MudDialog>
+    <DialogContent>
+        @if (Action.Description.Length > 0)
+        {
+            <MudText Typo="Typo.body1" Class="mb-3">@Action.Description</MudText>
+        }
+        <SettingsForm Fields="Fields" Values="Values" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Color="@(Action.IsDestructive ? Color.Error : Color.Primary)" Variant="Variant.Filled" OnClick="@(() => Dialog.Close(Values))">@Action.Name</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+
+    [Parameter, EditorRequired] public ActionDescriptor Action { get; set; } = default!;
+    [Parameter, EditorRequired] public List<SettingField> Fields { get; set; } = [];
+
+    /// <summary>What the form starts with.</summary>
+    [Parameter, EditorRequired] public Dictionary<string, JsonElement> Values { get; set; } = [];
+}

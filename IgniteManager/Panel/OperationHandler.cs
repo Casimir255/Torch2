@@ -70,6 +70,9 @@ public class OperationHandler(ServerSupervisor supervisor, BackupService backups
                 await supervisor.SetModsAsync(request.ServerId, Payload<ModSelection>(request));
                 return OperationResult.Ok();
 
+            case MachineOperations.GetPlayers:
+                return OperationResult.Ok(await supervisor.GetPlayersAsync(request.ServerId, ct));
+
             case MachineOperations.GetPlugins:
                 return OperationResult.Ok(supervisor.GetPlugins(request.ServerId));
 
