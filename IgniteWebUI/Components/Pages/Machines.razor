@@ -58,6 +58,7 @@ else
             </MudTd>
             <MudTd DataLabel="Servers">@Instances.ActiveInstances.Values.Count(i => i.MachineId == context.Id)</MudTd>
             <MudTd Style="text-align: right">
+                <MudButton Color="Color.Primary" Size="Size.Small" Href="@($"/machines/{context.Id}/performance")">Performance</MudButton>
                 <MudButton Color="Color.Error" Size="Size.Small" OnClick="() => RemoveAsync(context)">Remove</MudButton>
             </MudTd>
         </RowTemplate>

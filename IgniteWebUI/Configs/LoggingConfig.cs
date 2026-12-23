@@ -22,7 +22,7 @@ namespace IgniteWebUI.Configs
         public bool EnableInstanceLogging { get; set; } = true;
 
         [EnvVar("TORCH2_LOG_INSTANCES_MAX_ENTRIES")]
-        [YamlMember(Description = "Maximum number of log entries to keep for each instance in memory")]
+        [YamlMember(Description = "Maximum number of log entries to keep in memory for each instance and source, and as many of its debug entries")]
         public int InstanceLogViewerMaxEntries { get; set; } = 2000;
 
         [EnvVar("TORCH2_LOG_CHAT_MAX_ENTRIES")]

@@ -1,0 +1,36 @@
+@* One step of the setup guide. Only the current one shows what to do. *@
+<li class="panel @(IsDone ? "done" : IsCurrent ? "current" : "later")" aria-current="@(IsCurrent ? "step" : null)">
+    <span class="number" aria-hidden="true">
+        @if (IsDone)
+        {
+            <MudIcon Icon="@Icons.Material.Filled.Check" Size="Size.Small" />
+        }
+        else
+        {
+            @Number
+        }
+    </span>
+    <div>
+        <h2>@Title</h2>
+        @if (IsDone)
+        {
+            <p>@(Result ?? "Done")</p>
+        }
+        else if (IsCurrent)
+        {
+            @ChildContent
+        }
+    </div>
+</li>
+
+@code {
+    [Parameter, EditorRequired] public int Number { get; set; }
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public bool IsDone { get; set; }
+    [Parameter] public bool IsCurrent { get; set; }
+
+    /// <summary>What came out of the step, once it is done.</summary>
+    [Parameter] public string? Result { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

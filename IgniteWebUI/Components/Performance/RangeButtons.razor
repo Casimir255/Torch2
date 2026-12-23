@@ -1,0 +1,13 @@
+<div class="range-buttons" role="group" aria-label="How far back">
+    @foreach (var (minutes, name) in Ranges)
+    {
+        <button type="button" aria-pressed="@(minutes == Minutes ? "true" : "false")" @onclick="() => MinutesChanged.InvokeAsync(minutes)">@name</button>
+    }
+</div>
+
+@code {
+    private static readonly (int, string)[] Ranges = [(60, "Hour"), (24 * 60, "Day"), (7 * 24 * 60, "Week"), (30 * 24 * 60, "Month")];
+
+    [Parameter] public int Minutes { get; set; }
+    [Parameter] public EventCallback<int> MinutesChanged { get; set; }
+}

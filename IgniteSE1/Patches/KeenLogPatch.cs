@@ -68,7 +68,7 @@ namespace IgniteSE1.Patches
         private static bool PrefixWriteLine(MyLog __instance, string msg)
         {
             var log = PrepareLog(__instance).Append(msg);
-            _log.Debug(log);
+            _log.Log(LevelOf(msg), log);
             //Trace.WriteLine(log);
             return false;
         }
@@ -125,6 +125,15 @@ namespace IgniteSE1.Patches
 
 
 
+
+        /// <summary>The game writes most lines without a level, and only names the problems in their text.</summary>
+        private static LogLevel LevelOf(string msg)
+        {
+            var text = msg?.TrimStart() ?? "";
+            return text.StartsWith("ERROR:", StringComparison.OrdinalIgnoreCase) ? LogLevel.Error
+                : text.StartsWith("WARNING:", StringComparison.OrdinalIgnoreCase) ? LogLevel.Warn
+                : LogLevel.Debug;
+        }
 
         private static LogLevel LogLevelFor(MyLogSeverity severity)
         {

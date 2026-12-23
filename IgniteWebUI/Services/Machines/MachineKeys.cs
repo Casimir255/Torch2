@@ -21,6 +21,9 @@ namespace IgniteWebUI.Services.Machines
 
         private readonly ConcurrentDictionary<string, DateTimeOffset> _codes = new();
 
+        /// <summary>Raised with the name of a machine that got its key. It connects later, when its manager starts.</summary>
+        public event Action<string>? Enrolled;
+
         public string CreateCode()
         {
             var now = clock.GetUtcNow();
@@ -53,6 +56,7 @@ namespace IgniteWebUI.Services.Machines
             var database = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             database.Machines.Add(machine);
             await database.SaveChangesAsync();
+            Enrolled?.Invoke(machine.Name);
             return new EnrollResponse { MachineId = machine.Id, Key = key };
         }
 

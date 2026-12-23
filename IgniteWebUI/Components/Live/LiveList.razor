@@ -10,7 +10,10 @@
     var filters = Filters(_items);
     var filter = filters.FirstOrDefault(f => f.Label == _filter);
     var found = _items.Where(IsWanted).ToList();
-    var matching = filter == null ? found : found.Where(filter.Includes).ToList();
+    var filtered = filter == null ? found : found.Where(filter.Includes).ToList();
+    var kinds = KindOf == null ? [] : Kinds.Where(k => _kinds.Contains(k) || _items.Any(i => KindOf(i) == k)).ToList();
+    var ofKind = _kinds.Count == 0 ? found : found.Where(IsOfKind).ToList();
+    var matching = _kinds.Count == 0 ? filtered : filtered.Where(IsOfKind).ToList();
     var older = Math.Max(0, matching.Count - _limit);
     var day = DateTime.MinValue;
 }
@@ -35,16 +38,28 @@
             </MudSelect>
         }
         <div class="live-actions">
+            @Actions
             <MudButton StartIcon="@(Live ? Icons.Material.Filled.Pause : Icons.Material.Filled.PlayArrow)" OnClick="PauseOrFollowAsync">@(Live ? "Pause" : "Resume")</MudButton>
             <MudButton StartIcon="@Icons.Material.Filled.ClearAll" OnClick="ClearAsync" Disabled="@(_items.Count == 0)" title="Empties this page only. Nothing is deleted.">Clear</MudButton>
         </div>
     </div>
 
-    <div class="live-filters" role="group" aria-label="Show">
-        @FilterButton("", "All", found.Count)
-        @foreach (var choice in filters)
+    <div class="live-choices">
+        <div class="live-filters" role="group" aria-label="Show">
+            @FilterButton("", AllLabel, ofKind.Count)
+            @foreach (var choice in filters)
+            {
+                @FilterButton(choice.Label, choice.Label, ofKind.Count(choice.Includes))
+            }
+        </div>
+        @if (kinds.Count > 1 || _kinds.Count > 0)
         {
-            @FilterButton(choice.Label, choice.Label, found.Count(choice.Includes))
+            <div class="live-filters" role="group" aria-label="From">
+                @foreach (var kind in kinds)
+                {
+                    <button type="button" aria-pressed="@(_kinds.Contains(kind) ? "true" : "false")" @onclick="() => ToggleKind(kind)">@kind <span>@filtered.Count(i => KindOf!(i) == kind).ToString("N0")</span></button>
+                }
+            </div>
         }
     </div>
 
@@ -111,6 +126,19 @@
     [Parameter, EditorRequired] public Func<TItem, string, bool> Matches { get; set; } = default!;
     [Parameter, EditorRequired] public Func<IReadOnlyList<TItem>, IReadOnlyList<LiveFilter<TItem>>> Filters { get; set; } = default!;
 
+    /// <summary>What the button without a filter is called.</summary>
+    [Parameter] public string AllLabel { get; set; } = "All";
+
+    /// <summary>The label of the filter that is on when the page opens.</summary>
+    [Parameter] public string StartFilter { get; set; } = "";
+
+    /// <summary>Which of the <see cref="Kinds"/> an item is. People can choose any number of them, on top of the filter.</summary>
+    [Parameter] public Func<TItem, string>? KindOf { get; set; }
+    [Parameter] public IReadOnlyList<string> Kinds { get; set; } = [];
+
+    /// <summary>More buttons, next to Pause and Clear.</summary>
+    [Parameter] public RenderFragment? Actions { get; set; }
+
     /// <summary>Everything in a row after its time and server.</summary>
     [Parameter, EditorRequired] public RenderFragment<(TItem Item, string Search)> Row { get; set; } = default!;
     [Parameter] public Func<TItem, string>? RowClass { get; set; }
@@ -124,6 +152,9 @@
     private string _filter = "";
     private int _limit = PageSize;
 
+    // None means all of them.
+    private readonly HashSet<string> _kinds = [];
+
     private bool _paused;
     private volatile bool _atEnd = true;
     private int _arrived;
@@ -136,10 +167,12 @@
 
     private bool Live => _atEnd && !_paused;
 
+    protected override void OnInitialized() => _filter = StartFilter;
+
     /// <summary>Call this when there is something new. Any thread will do.</summary>
     public void Arrived(TItem item)
     {
-        if (!Live && IsWanted(item) && Filters([item]).FirstOrDefault(f => f.Label == _filter)?.Includes(item) != false)
+        if (!Live && IsWanted(item) && IsOfKind(item) && Filters([item]).FirstOrDefault(f => f.Label == _filter)?.Includes(item) != false)
             Interlocked.Increment(ref _arrived);
         Refresh();
     }
@@ -152,6 +185,15 @@
 
     private bool IsWanted(TItem item) =>
         (_server.Length == 0 || ServerOf(item) == _server) && (_search.Length == 0 || Matches(item, _search));
+
+    private bool IsOfKind(TItem item) => _kinds.Count == 0 || _kinds.Contains(KindOf!(item));
+
+    private void ToggleKind(string kind)
+    {
+        if (!_kinds.Remove(kind))
+            _kinds.Add(kind);
+        _limit = PageSize;
+    }
 
     private void Search(string? text)
     {

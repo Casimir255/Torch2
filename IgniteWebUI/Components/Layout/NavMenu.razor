@@ -4,6 +4,7 @@
 @using IgniteWebUI.Models
 @inject InstanceManager InstanceManager
 @inject MachineRegistry Machines
+@inject SetupGuide Guide
 @inject NavigationManager Navigation
 @inherits RefreshingComponent
 
@@ -17,6 +18,10 @@
 
 <MudNavMenu>
     <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Home">Home</MudNavLink>
+    @if (Guide.IsUnfinished)
+    {
+        <MudNavLink Href="/setup-guide" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Checklist">Setup guide</MudNavLink>
+    }
 
     <div class="nav-heading">Servers</div>
     <MudNavLink Href="/instances" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dns">All servers</MudNavLink>
@@ -99,11 +104,13 @@
     {
         InstanceManager.OnChange += OnServerChanged;
         Machines.Changed += Refresh;
+        Guide.Changed += Refresh;
         Navigation.LocationChanged += OnLocationChanged;
         OnRemoved(() =>
         {
             InstanceManager.OnChange -= OnServerChanged;
             Machines.Changed -= Refresh;
+            Guide.Changed -= Refresh;
             Navigation.LocationChanged -= OnLocationChanged;
         });
     }

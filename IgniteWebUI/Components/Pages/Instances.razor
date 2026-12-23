@@ -13,7 +13,7 @@
     var hasMachine = Machines.Machines.Any();
 }
 
-<PageHeader Title="Servers" Description="Every game server on your machines.">
+<PageHeader Title="Servers" Description="@(servers.Count > 0 ? Summary(InstanceManager.ActiveInstances.Values) : "Every game server on your machines.")">
     @if (servers.Count > 0)
     {
         <MudTooltip Text="No machine is connected" Disabled="hasMachine">
@@ -45,44 +45,22 @@ else if (servers.Count == 0)
     <div class="server-cards" @key="machine.Key">
         @foreach (var server in machine.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase))
         {
-            <article class="panel server-card" @key="server.InstanceID">
-                <header>
-                    <h3><a href="/instances/@server.GetShortId()">@server.Name</a></h3>
-                    <ServerStatusBadge Status="server.ServerStatus" />
-                </header>
-
-                @if (!string.IsNullOrWhiteSpace(server.StateMessage))
-                {
-                    <p class="message">@server.StateMessage</p>
-                }
-
-                <dl class="details">
-                    @foreach (var (label, value) in Details(server).Where(d => !string.IsNullOrWhiteSpace(d.Value)))
-                    {
-                        <div><dt>@label</dt><dd>@value</dd></div>
-                    }
-                    @if (server.ServerStatus == ServerStatusEnum.Running)
-                    {
-                        <div><dt>Running for</dt><dd><Uptime Server="server" /></dd></div>
-                    }
-                </dl>
-
-                <footer>
-                    <ServerActions Server="server" />
-                    <MudButton Size="Size.Small" Href="@($"/instances/{server.GetShortId()}")" aria-label="@($"Details of {server.Name}")">Details</MudButton>
-                </footer>
-            </article>
+            <ServerCard Server="server" @key="server.InstanceID" />
         }
     </div>
 }
 
 @code {
-    private static IEnumerable<(string Label, string? Value)> Details(TorchInstance server) =>
-    [
-        ("World", server.TargetWorld),
-        ("Address", server.GamePort > 0 ? $"{server.IPAddress}:{server.GamePort}" : server.IPAddress),
-        ("Players", server.ServerStatus == ServerStatusEnum.Running ? server.PlayersOnline.ToString() : null)
-    ];
+    /// <summary>Such as "3 servers, 2 running, 7 players online".</summary>
+    private static string Summary(ICollection<TorchInstance> servers)
+    {
+        var running = servers.Count(s => s.ServerStatus == ServerStatusEnum.Running);
+        var failed = servers.Count(s => s.ServerStatus == ServerStatusEnum.Error);
+        var players = servers.Sum(s => s.PlayersOnline);
+        return $"{servers.Count} {(servers.Count == 1 ? "server" : "servers")}, {running} running"
+            + (failed > 0 ? $", {failed} failed" : "")
+            + (running > 0 ? $", {players} {(players == 1 ? "player" : "players")} online" : "");
+    }
 
     private async Task CreateServerAsync()
     {
@@ -96,8 +74,11 @@ else if (servers.Count == 0)
     {
         InstanceManager.OnChange += OnServerChanged;
         Machines.Changed += Refresh;
+        // The cards say how long ago things were, also when nothing else changes.
+        var clock = new Timer(_ => Refresh(), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
         OnRemoved(() =>
         {
+            clock.Dispose();
             InstanceManager.OnChange -= OnServerChanged;
             Machines.Changed -= Refresh;
         });

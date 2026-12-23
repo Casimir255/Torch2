@@ -17,7 +17,7 @@ namespace IgniteWebUI.Services.InstanceServices
     public class InstanceLogService : IServerEventHandler
     {
 
-        private readonly ConcurrentDictionary<string, Queue<LogLine>> _histories = new();
+        private readonly ConcurrentDictionary<string, LogHistory> _histories = new();
         private readonly object _lock = new();
         private readonly IgniteWebUICfg _webConfig;
         private readonly InstanceManager _instanceManager;
@@ -43,23 +43,21 @@ namespace IgniteWebUI.Services.InstanceServices
 
             lock (_lock)
             {
-                var q = _histories.GetOrAdd(instanceId, _ => new Queue<LogLine>(MaxPerInstance));
-                q.Enqueue(entry);
-                if (q.Count > MaxPerInstance)
-                    q.Dequeue();
+                var q = _histories.GetOrAdd(instanceId, _ => new LogHistory(MaxPerInstance));
+                q.Add(entry);
             }
 
             // Write to NLog file if enabled in config
             if (_webConfig.Logging.EnableInstanceLogging && instanceName is not null)
             {
                 var logLevel = NLog.LogLevel.FromString(entry.Level ?? "Information");
-                _logger.Log(logLevel, $"[{instanceName}] {entry.Message}");
+                _logger.Log(logLevel, $"[{instanceName}] {entry.LoggerName}: {entry.Message}");
             }
 
             OnLog?.Invoke(instanceId, entry);
         }
 
-        /// <summary>Game servers send the logger's name as the server's name, because they don't know their own.</summary>
+        /// <summary>Game servers don't know their own name. Older ones send the logger's name in its place.</summary>
         private static void SetNames(LogLine entry, string? instanceName)
         {
             if (string.IsNullOrEmpty(entry.LoggerName))
@@ -73,23 +71,20 @@ namespace IgniteWebUI.Services.InstanceServices
         {
             lock (_lock)
             {
-                var q = _histories.GetOrAdd(instanceId, _ => new Queue<LogLine>(MaxPerInstance));
+                var q = _histories.GetOrAdd(instanceId, _ => new LogHistory(MaxPerInstance));
                 foreach (var entry in entries)
-                {
-                    q.Enqueue(entry);
-                    if (q.Count > MaxPerInstance)
-                        q.Dequeue();
-                }
+                    q.Add(entry);
             }
         }
 
         /// <summary>Machines send their whole history each time they connect, so it takes the place of the old one.</summary>
         public void ReplaceHistory(string instanceId, IEnumerable<LogLine> entries)
         {
+            var history = new LogHistory(MaxPerInstance);
+            foreach (var entry in entries)
+                history.Add(entry);
             lock (_lock)
-            {
-                _histories[instanceId] = new Queue<LogLine>(entries.TakeLast(MaxPerInstance));
-            }
+                _histories[instanceId] = history;
         }
 
         public LogLine[] GetHistory(string instanceId)
@@ -109,7 +104,7 @@ namespace IgniteWebUI.Services.InstanceServices
                 var allLogs = new List<LogLine>();
                 foreach (var queue in _histories.Values)
                 {
-                    allLogs.AddRange(queue);
+                    allLogs.AddRange(queue.ToArray());
                 }
                 // Sort by timestamp to maintain chronological order
                 return allLogs.OrderBy(l => l.Timestamp).ToArray();

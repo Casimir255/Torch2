@@ -1,0 +1,23 @@
+@inject SetupGuide Guide
+@inherits RefreshingComponent
+
+@* On the home page of a new website, until the guide is finished or skipped. *@
+@if (Guide.IsSuggested)
+{
+    <aside class="panel setup-reminder">
+        <div>
+            <h2>Set up your first server</h2>
+            <p>The guide takes you there step by step.</p>
+        </div>
+        <MudButton Size="Size.Small" OnClick="Guide.Skip">Skip</MudButton>
+        <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" Href="/setup-guide">Continue</MudButton>
+    </aside>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        Guide.Changed += Refresh;
+        OnRemoved(() => Guide.Changed -= Refresh);
+    }
+}

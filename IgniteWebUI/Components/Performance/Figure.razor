@@ -1,0 +1,12 @@
+@* One number that matters now. *@
+<div class="panel figure">
+    <span class="muted small">@Name</span>
+    <strong>@Text</strong>
+    <span class="muted small">@Detail</span>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter] public string Detail { get; set; } = "";
+}

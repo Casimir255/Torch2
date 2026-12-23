@@ -1,6 +1,6 @@
 @inherits WidgetBase
 @inject InstanceManager Servers
-@attribute [Widget("core.servers", "Servers", Category = WidgetCategories.AllServers, Description = "State of the servers, with buttons to start and stop them", Icon = Icons.Material.Filled.Dns, Width = 6, Height = 4, MinWidth = 3, Link = "/instances")]
+@attribute [Widget("core.servers", "Servers", Category = WidgetCategories.AllServers, Description = "State, players and sim speed of the servers, with buttons to start and stop them", Icon = Icons.Material.Filled.Dns, Width = 6, Height = 4, MinWidth = 3, Link = "/instances")]
 
 @if (Shown.Count == 0)
 {
@@ -8,10 +8,27 @@
 }
 @foreach (var server in Shown)
 {
-    <div class="server-row" @key="server.InstanceID">
+    <div class="server-line" @key="server.InstanceID">
         <MudIcon Icon="@Icons.Material.Filled.Circle" Color="@ServerStatusColors.Of(server.ServerStatus)" Style="font-size: .75rem" />
-        <a href="/instances/@server.GetShortId()">@server.Name</a>
-        <span>@ServerStatusColors.Name(server.ServerStatus)</span>
+        <div>
+            <a href="/instances/@server.GetShortId()">@server.Name</a>
+            @* The most important first, because a small widget cuts off the end. *@
+            <p class="@(server.ServerStatus == ServerStatusEnum.Running ? "running" : null)">
+                <span class="state">@ServerStatusColors.Name(server.ServerStatus)</span>
+                @if (server.ServerStatus == ServerStatusEnum.Running)
+                {
+                    <span>@Display.Players(server) players</span><span class="@Display.SimSpeedLevel(server)">sim @ServerMetric.SimSpeed.Text(server.SimSpeed)</span><span>up <Uptime Server="server" /></span>
+                }
+                else if (!string.IsNullOrWhiteSpace(server.StateMessage))
+                {
+                    <span title="@server.StateMessage">@server.StateMessage</span>
+                }
+                @if (!string.IsNullOrWhiteSpace(server.TargetWorld))
+                {
+                    <span>@server.TargetWorld</span>
+                }
+            </p>
+        </div>
         @if (ShowActions)
         {
             <ServerButtons Server="server" />
