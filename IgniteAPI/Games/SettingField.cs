@@ -16,7 +16,13 @@ namespace IgniteAPI.Games
         Port,
 
         /// <summary>A value that is written but never sent back to the website.</summary>
-        Secret
+        Secret,
+
+        /// <summary>
+        /// The world the server runs. It is typed when a server is created, and after that chosen from the server's
+        /// worlds. The game creates it on the first start when the server has no worlds at all.
+        /// </summary>
+        World
     }
 
     /// <summary>Describes one value a user can enter, for a server setting or a feature action.</summary>
@@ -34,5 +40,11 @@ namespace IgniteAPI.Games
 
         /// <summary>The allowed values when <see cref="Type"/> is <see cref="SettingType.Choice"/>.</summary>
         public List<string> Options { get; set; } = new();
+
+        /// <summary>Only asked when a server is created, for example what its first world should look like.</summary>
+        public bool OnlyWhenCreating { get; set; }
+
+        /// <summary>The value lives in the game's own files, and goes through <see cref="IGameSettings"/>.</summary>
+        public bool StoredByGame { get; set; }
     }
 }

@@ -22,22 +22,6 @@ internal static class SE1Features
             ]
         }, "config.worlds"),
 
-        new LinkCommandFeature(new FeatureDescriptor
-        {
-            Id = WellKnownFeatures.Profiles,
-            Name = "Profiles",
-            Description = "Named sets of server settings",
-            Actions =
-            [
-                new() { Id = "list", Name = "Refresh profiles" },
-                new() { Id = "create", Name = "Create profile", Inputs = [Text("name", "Profile name", true)] },
-                new() { Id = "load", Name = "Use profile", Inputs = [Text("name", "Profile name", true)] },
-                new() { Id = "update", Name = "Change profile", Inputs = [Text("name", "Profile name", true)] },
-                new() { Id = "delete", Name = "Delete profile", IsDestructive = true, Inputs = [Text("name", "Profile name", true)] },
-                new() { Id = "dedicatedcfg", Name = "Read or save game settings" }
-            ]
-        }, "config.profiles"),
-
         new ChatFeature()
     ];
 

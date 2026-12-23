@@ -25,7 +25,6 @@
 
     <MudStack Spacing="1">
         <MudCheckBox T="bool" Value="_showWorld" ValueChanged="v => UpdateShowWorld(v)" Label="World" />
-        <MudCheckBox T="bool" Value="_showProfile" ValueChanged="v => UpdateShowProfile(v)" Label="Profile" />
         <MudCheckBox T="bool" Value="_showHost" ValueChanged="v => UpdateShowHost(v)" Label="Host Machine" />
         <MudCheckBox T="bool" Value="_showAddress" ValueChanged="v => UpdateShowAddress(v)" Label="Address" />
         <MudCheckBox T="bool" Value="_showVersion" ValueChanged="v => UpdateShowVersion(v)" Label="Torch Version" />
@@ -46,7 +45,6 @@
     private List<IgniteWebUI.Models.TorchInstance> _instances = new();
     private string _selectedInstanceId = string.Empty;
     private bool _showWorld = true;
-    private bool _showProfile = true;
     private bool _showHost = true;
     private bool _showAddress = true;
     private bool _showVersion = true;
@@ -60,7 +58,6 @@
         // Load existing config
         _selectedInstanceId = Widget?.GetConfig<string>("InstanceId", string.Empty) ?? string.Empty;
         _showWorld = Widget?.GetConfig<bool>("ShowWorld", true) ?? true;
-        _showProfile = Widget?.GetConfig<bool>("ShowProfile", true) ?? true;
         _showHost = Widget?.GetConfig<bool>("ShowHost", true) ?? true;
         _showAddress = Widget?.GetConfig<bool>("ShowAddress", true) ?? true;
         _showVersion = Widget?.GetConfig<bool>("ShowVersion", true) ?? true;
@@ -78,12 +75,6 @@
     {
         _showWorld = value;
         Widget?.SetConfig("ShowWorld", _showWorld);
-    }
-
-    private void UpdateShowProfile(bool value)
-    {
-        _showProfile = value;
-        Widget?.SetConfig("ShowProfile", _showProfile);
     }
 
     private void UpdateShowHost(bool value)

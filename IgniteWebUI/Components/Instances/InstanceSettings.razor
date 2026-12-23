@@ -1,5 +1,6 @@
 @page "/instances/{InstanceId}/settings"
 @using System.Text.Json
+@using Microsoft.AspNetCore.Components.Routing
 @using IgniteAPI.Games
 @using IgniteAPI.Machines
 @using IgniteWebUI.Models
@@ -10,6 +11,8 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject NavigationManager Navigation
+
+<NavigationLock ConfirmExternalNavigation="HasChanges" OnBeforeInternalNavigation="ConfirmLeavingAsync" />
 
 <PageTitle>Server Settings</PageTitle>
 
@@ -30,8 +33,19 @@ else
             <MudStack Spacing="3">
                 <MudTextField @bind-Value="_configuration.Name" Label="Server name" Variant="Variant.Outlined" MaxLength="100" />
                 <ServerOptionsForm Configuration="_configuration" />
-                <SettingsForm Fields="@(_game?.Settings ?? [])" Values="_configuration.Settings" SavedSecrets="_configuration.SavedSecrets" />
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_busy" Style="align-self: flex-start">Save</MudButton>
+                <MudTextField @bind-Value="_configuration.Notes" Label="Notes" Variant="Variant.Outlined" Lines="2" HelperText="Only shown here" />
+                <SettingsForm @key="_configuration" Fields="Fields" Values="_configuration.Settings" SavedSecrets="_configuration.SavedSecrets" Options="_configuration.Options" />
+            </MudStack>
+        </MudPaper>
+
+        <MudPaper Class="pa-3" Elevation="4" Style="position: sticky; bottom: 0; z-index: 5">
+            <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_busy">Save</MudButton>
+                @if (HasChanges)
+                {
+                    <MudButton OnClick="Discard" Disabled="_busy">Discard</MudButton>
+                    <MudText Typo="Typo.body2" Color="Color.Warning">You have unsaved changes.</MudText>
+                }
             </MudStack>
         </MudPaper>
 
@@ -48,9 +62,14 @@ else
 
     private TorchInstance? _instance;
     private GameDescriptor? _game;
+    private ServerConfiguration? _saved;
     private ServerConfiguration? _configuration;
     private string? _problem;
     private bool _busy;
+
+    private IReadOnlyList<SettingField> Fields => _game?.Settings ?? [];
+
+    private bool HasChanges => _saved != null && _configuration != null && ConfigurationChanges.HasChanged(_saved, _configuration);
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -66,15 +85,46 @@ else
         _game = Machines.FindGame(_instance.MachineId, _instance.GameId);
         var result = await Machines.ExecuteAsync(_instance.MachineId, MachineOperations.GetSettings, _instance.InstanceID);
         if (result.Success)
-            _configuration = result.Data!.Value.Deserialize<ServerConfiguration>(MachineProtocol.JsonOptions);
+        {
+            _saved = result.Data!.Value.Deserialize<ServerConfiguration>(MachineProtocol.JsonOptions)!.Edit(Fields);
+            Discard();
+        }
         else
+        {
             _problem = result.Message;
+        }
+    }
+
+    private void Discard() => _configuration = _saved?.Edit(Fields);
+
+    private async Task ConfirmLeavingAsync(LocationChangingContext context)
+    {
+        if (!HasChanges)
+            return;
+
+        var parameters = new DialogParameters
+        {
+            ["Message"] = "Your changes to this server's settings aren't saved.",
+            ["ConfirmText"] = "Leave without saving",
+            ["CancelText"] = "Stay",
+            ["ButtonIcon"] = null
+        };
+        var dialog = await Dialogs.ShowAsync<ConfirmDialog>("Unsaved changes", parameters);
+        if (await dialog.Result is not { Canceled: false })
+            context.PreventNavigation();
     }
 
     private async Task SaveAsync()
     {
         _busy = true;
-        var result = await Commands.RunAsync(_instance, MachineOperations.SaveSettings, _configuration);
+        var result = await Commands.RunAsync(_instance, MachineOperations.SaveSettings, new ServerConfiguration
+        {
+            Name = _configuration!.Name,
+            Notes = _configuration.Notes ?? "",
+            AutoStart = _configuration.AutoStart,
+            RestartOnCrash = _configuration.RestartOnCrash,
+            Settings = ConfigurationChanges.ChangedSettings(_saved!, _configuration)
+        });
         _busy = false;
         if (!result.Success)
             return;
@@ -96,7 +146,10 @@ else
         _busy = true;
         var result = await Commands.RunAsync(_instance, MachineOperations.DeleteServer);
         _busy = false;
-        if (result.Success)
-            Navigation.NavigateTo("/instances");
+        if (!result.Success)
+            return;
+
+        _saved = null; // Nothing left to save.
+        Navigation.NavigateTo("/instances");
     }
 }

@@ -23,13 +23,6 @@
                         <MudText Typo="Typo.body2">@_instance.TargetWorld</MudText>
                     </div>
                 }
-                @if (_showProfile)
-                {
-                    <div>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">Profile</MudText>
-                        <MudText Typo="Typo.body2">@_instance.ProfileName</MudText>
-                    </div>
-                }
                 @if (_showHost)
                 {
                     <div>
@@ -79,7 +72,6 @@
     private TorchInstanceBase? _instance;
     private string _uptimeText = "";
     private bool _showWorld = true;
-    private bool _showProfile = true;
     private bool _showHost = true;
     private bool _showAddress = true;
     private bool _showVersion = true;
@@ -97,7 +89,6 @@
     private void LoadConfig()
     {
         _showWorld = Widget.GetConfig<bool>("ShowWorld", true);
-        _showProfile = Widget.GetConfig<bool>("ShowProfile", true);
         _showHost = Widget.GetConfig<bool>("ShowHost", true);
         _showAddress = Widget.GetConfig<bool>("ShowAddress", true);
         _showVersion = Widget.GetConfig<bool>("ShowVersion", true);

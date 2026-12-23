@@ -5,7 +5,6 @@ using IgniteAPI.Machines;
 using IgniteAPI.Models;
 using IgniteAPI.Models.Configs;
 using IgniteAPI.Models.Schema;
-using IgniteAPI.Models.SE1;
 using IgniteWebUI.Models;
 using IgniteWebUI.Services.SQL;
 
@@ -56,7 +55,6 @@ namespace IgniteWebUI.Services.InstanceServices
                     MachineName = configured.MachineName,
                     IPAddress = configured.IPAddress,
                     GamePort = configured.GamePort,
-                    ProfileName = configured.ProfileName,
                     TargetWorld = configured.TargetWorld,
                     TorchVersion = configured.TorchVersion,
                     IsOnline = false,
@@ -92,13 +90,14 @@ namespace IgniteWebUI.Services.InstanceServices
 
                     saveNeeded |= instance.GameId != server.GameId || instance.Name != server.Name
                         || instance.MachineName != machineName || instance.IPAddress != address
-                        || instance.GamePort != (server.Port ?? 0);
+                        || instance.GamePort != (server.Port ?? 0) || instance.TargetWorld != (server.World ?? "");
 
                     instance.GameId = server.GameId;
                     instance.Name = server.Name;
                     instance.MachineName = machineName;
                     instance.IPAddress = address;
                     instance.GamePort = server.Port ?? 0;
+                    instance.TargetWorld = server.World ?? "";
                     instance.ServerStatus = ToStatus(server.State);
                     instance.StateMessage = server.Message;
                     instance.IsOnline = true;
@@ -159,8 +158,7 @@ namespace IgniteWebUI.Services.InstanceServices
             if (!ActiveInstances.TryGetValue(instanceId, out var instance))
                 return;
 
-            instance.ProfileName = status.ProfileName;
-            instance.TargetWorld = status.TargetWorld;
+            instance.LoadedWorld = status.TargetWorld ?? "";
             instance.TorchVersion = status.TorchVersion;
             instance.CurrentStateCmd = status.CurrentStateCmd;
             instance.SimSpeed = status.SimSpeed;
@@ -174,16 +172,6 @@ namespace IgniteWebUI.Services.InstanceServices
             NotifyStateChanged(instanceId);
         }
 
-        public bool UpdateProfiles(string? instanceid, List<ProfileCfg> profileCfgs)
-        {
-            if (string.IsNullOrWhiteSpace(instanceid) || !ActiveInstances.TryGetValue(instanceid, out var instance))
-                return false;
-
-            instance.Profiles = profileCfgs;
-            NotifyStateChanged(instance.InstanceID);
-            return true;
-        }
-
         public bool UpdateWorlds(string? instanceid, List<WorldInfo> worlds, bool isCustomWorlds = false)
         {
             if (string.IsNullOrWhiteSpace(instanceid) || !ActiveInstances.TryGetValue(instanceid, out var instance))
@@ -194,16 +182,6 @@ namespace IgniteWebUI.Services.InstanceServices
             else
                 instance.WorldInfos = worlds;
 
-            NotifyStateChanged(instance.InstanceID);
-            return true;
-        }
-
-        public bool UpdateDedicatedConfig(string? instanceid, string profileName, ConfigDedicatedSE1 config)
-        {
-            if (string.IsNullOrWhiteSpace(instanceid) || config == null || !ActiveInstances.TryGetValue(instanceid, out var instance))
-                return false;
-
-            instance.DedicatedConfigs[profileName] = config;
             NotifyStateChanged(instance.InstanceID);
             return true;
         }
@@ -254,7 +232,6 @@ namespace IgniteWebUI.Services.InstanceServices
                 row.MachineName = instance.MachineName;
                 row.IPAddress = instance.IPAddress;
                 row.GamePort = instance.GamePort;
-                row.ProfileName = instance.ProfileName ?? string.Empty;
                 row.TargetWorld = instance.TargetWorld ?? string.Empty;
                 row.TorchVersion = instance.TorchVersion ?? string.Empty;
                 row.LastUpdate = DateTime.UtcNow;
@@ -272,6 +249,7 @@ namespace IgniteWebUI.Services.InstanceServices
 
         private static void ClearLiveValues(TorchInstance instance)
         {
+            instance.LoadedWorld = "";
             instance.SimSpeed = 0;
             instance.PlayersOnline = 0;
             instance.TotalGrids = 0;

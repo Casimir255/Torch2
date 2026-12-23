@@ -71,7 +71,6 @@ public class InstanceDtoTests
             MachineName = "HOST",
             IPAddress = "10.0.0.1",
             GamePort = 27016,
-            ProfileName = "Default",
             TargetWorld = "Earth",
             TorchVersion = "v2.0.0",
             ServerStatus = ServerStatusEnum.Running,

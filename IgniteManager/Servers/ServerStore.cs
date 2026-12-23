@@ -41,6 +41,14 @@ public class ServerStore(ManagerConfig config, ILogger<ServerStore> logger)
         PrivateFile.Write(Path.Combine(Folder(server.Id), DefinitionFile), JsonSerializer.Serialize(server, Options));
     }
 
+    /// <summary>Keeps a copy of the definition from before it is converted.</summary>
+    public void Backup(string serverId)
+    {
+        var path = Path.Combine(Folder(serverId), DefinitionFile);
+        if (File.Exists(path))
+            PrivateFile.Write(Path.Combine(Folder(serverId), "server.before-conversion.json"), File.ReadAllText(path));
+    }
+
     public void Delete(string serverId) => Directory.Delete(Folder(serverId), recursive: true);
 
     public RunningProcess? LoadProcess(string serverId) => Read<RunningProcess>(Path.Combine(Folder(serverId), ProcessFile));

@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using IgniteAPI.Games;
 using IgniteAPI.Machines;
@@ -21,6 +23,8 @@ public sealed class ServerSupervisor(
     // Creating, changing and deleting servers check the other servers first, so they run one at a time.
     private readonly SemaphoreSlim _changes = new(1, 1);
 
+    private readonly object _upgrades = new();
+
     public event Action? ServersChanged;
     public event Action<ServerEvent>? EventRaised;
 
@@ -41,7 +45,20 @@ public sealed class ServerSupervisor(
             }
 
             var server = Add(definition, game);
-            if (!server.TryReattach() && definition.AutoStart)
+            if (server.TryReattach())
+                continue;
+
+            try
+            {
+                Upgrade(server);
+            }
+            catch (Exception ex)
+            {
+                // Starting the server tries again, and shows the reason when it still doesn't work.
+                logger.LogError(ex, "Couldn't convert the files of {Server}", definition.Name);
+            }
+
+            if (definition.AutoStart)
                 _ = server.StartAsync(LaunchMode.Normal);
         }
 
@@ -77,8 +94,8 @@ public sealed class ServerSupervisor(
         await _changes.WaitAsync();
         try
         {
-            var definition = new ServerDefinition { Id = Guid.NewGuid().ToString("D"), GameId = request.GameId };
-            Apply(definition, game, request.Configuration);
+            var definition = new ServerDefinition { Id = Guid.NewGuid().ToString("D"), GameId = request.GameId, IsUpgraded = true };
+            Apply(definition, game, request.Configuration)();
             store.Save(definition);
             var server = Add(definition, game);
             ServersChanged?.Invoke();
@@ -92,18 +109,25 @@ public sealed class ServerSupervisor(
 
     public ServerConfiguration GetConfiguration(string serverId)
     {
-        var server = Get(serverId);
+        var server = GetUpgraded(serverId);
         var fields = server.Game.Descriptor.Settings;
+        var context = server.CreateContext();
+        var settings = AllSettings(server.Definition, server.Game, context);
         return new ServerConfiguration
         {
             Name = server.Definition.Name,
             AutoStart = server.Definition.AutoStart,
             RestartOnCrash = server.Definition.RestartOnCrash,
-            Settings = SettingValues.WithoutSecrets(fields, server.Definition.Settings),
+            Notes = server.Definition.Notes,
+            Settings = SettingValues.WithoutSecrets(fields, settings),
             SavedSecrets = fields
-                .Where(f => f.Type == SettingType.Secret && server.Definition.Settings.ContainsKey(f.Key))
+                .Where(f => f.Type == SettingType.Secret && settings.ContainsKey(f.Key))
                 .Select(f => f.Key)
-                .ToList()
+                .ToList(),
+            Options = fields
+                .Select(f => (f.Key, Options: (server.Game as IGameSettings)?.GetOptions(context, f)))
+                .Where(f => f.Options != null)
+                .ToDictionary(f => f.Key, f => f.Options!.ToList())
         };
     }
 
@@ -112,10 +136,11 @@ public sealed class ServerSupervisor(
         await _changes.WaitAsync();
         try
         {
-            var server = Get(serverId);
-            Apply(server.Definition, server.Game, configuration);
+            var server = GetUpgraded(serverId);
+            var saveGameSettings = Apply(server.Definition, server.Game, configuration);
             store.Save(server.Definition);
-            server.NotifyChanged();
+            saveGameSettings();
+            _ = server.OnSettingsSavedAsync();
         }
         finally
         {
@@ -162,23 +187,133 @@ public sealed class ServerSupervisor(
         return await feature.InvokeAsync(server.CreateContext(), action.Id, args, ct);
     }
 
+    private ManagedServer GetUpgraded(string serverId)
+    {
+        var server = Get(serverId);
+        if (server is { IsActive: true, Definition.IsUpgraded: false } && server.Game is IGameDataUpgrade)
+            throw new GameOperationException("Stop the server first. Its settings from an older version still have to be converted.");
+        Upgrade(server);
+        return server;
+    }
+
+    /// <summary>Converts the files of a server from an older version, once.</summary>
+    private void Upgrade(ManagedServer server)
+    {
+        lock (_upgrades)
+        {
+            var definition = server.Definition;
+            if (definition.IsUpgraded)
+                return;
+
+            if (server.Game is IGameDataUpgrade game)
+            {
+                logger.LogInformation("Converting the files of {Server}", definition.Name);
+                var upgrade = game.Upgrade(server.CreateContext());
+
+                // The new servers come first. When anything fails, the next try finds everything still in place.
+                foreach (var split in upgrade.NewServers)
+                    AddSplit(definition, server.Game, split);
+
+                store.Backup(definition.Id);
+                definition.Settings = Combine(definition.Settings, upgrade.Settings);
+                if (definition.Notes.Length == 0)
+                    definition.Notes = upgrade.Notes;
+                definition.IsUpgraded = true;
+                store.Save(definition);
+                upgrade.Finish?.Invoke();
+            }
+            else
+            {
+                definition.IsUpgraded = true;
+                store.Save(definition);
+            }
+        }
+
+        ServersChanged?.Invoke();
+    }
+
+    private void AddSplit(ServerDefinition original, IGameModule game, SplitServer split)
+    {
+        // The same setup always gets the same id, so a second try doesn't add it twice.
+        var id = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes($"{original.Id}/{split.Key}")).AsSpan(0, 16)).ToString("D");
+        if (_servers.ContainsKey(id))
+            return;
+
+        var definition = new ServerDefinition
+        {
+            Id = id,
+            GameId = original.GameId,
+            Name = split.Name.Length > 100 ? split.Name[..100] : split.Name,
+            Notes = split.Notes,
+            RestartOnCrash = original.RestartOnCrash,
+            Settings = Combine(original.Settings, split.Settings),
+            IsUpgraded = true
+        };
+        foreach (var field in game.Descriptor.Settings.Where(f => f.Type == SettingType.Port))
+            definition.Settings[field.Key] = SettingValues.ToElement(FreePort(definition.Settings.GetInt(field.Key) ?? 27016));
+
+        split.Prepare(new ServerContext { Id = id, Name = definition.Name, DataDirectory = store.DataDirectory(id), Settings = definition.Settings });
+        store.Save(definition);
+        Add(definition, game);
+        logger.LogInformation("Added {Server}, which was a second setup of {Original}", definition.Name, original.Name);
+    }
+
+    private int FreePort(int wanted)
+    {
+        // Definitions on disk count too, because not every server is loaded while the manager starts.
+        var taken = store.LoadAll()
+            .SelectMany(s => _games.TryGetValue(s.GameId, out var game)
+                ? game.Descriptor.Settings.Where(f => f.Type == SettingType.Port).Select(f => s.Settings.GetInt(f.Key))
+                : [])
+            .ToHashSet();
+        while (taken.Contains(wanted))
+            wanted = wanted < 65535 ? wanted + 1 : 1024;
+        return wanted;
+    }
+
+    private static Dictionary<string, JsonElement> Combine(Dictionary<string, JsonElement> settings, Dictionary<string, JsonElement> changes)
+    {
+        var combined = new Dictionary<string, JsonElement>(settings);
+        foreach (var (key, value) in changes)
+            combined[key] = value;
+        return combined;
+    }
+
+    private static Dictionary<string, JsonElement> AllSettings(ServerDefinition definition, IGameModule game, ServerContext context) =>
+        game is IGameSettings own ? Combine(definition.Settings, own.Read(context)) : definition.Settings;
+
     private ManagedServer Add(ServerDefinition definition, IGameModule game)
     {
-        var server = new ManagedServer(definition, game, store, installs, options, logger);
+        var server = new ManagedServer(definition, game, store, installs, options, Upgrade, logger);
         server.Changed += _ => ServersChanged?.Invoke();
         server.EventRaised += e => EventRaised?.Invoke(e);
         _servers[definition.Id] = server;
         return server;
     }
 
-    private void Apply(ServerDefinition definition, IGameModule game, ServerConfiguration configuration)
+    /// <summary>
+    /// Checks a configuration and applies it to the definition. The game's own settings are only written by the
+    /// returned action, so nothing is saved when something isn't right.
+    /// </summary>
+    private Action Apply(ServerDefinition definition, IGameModule game, ServerConfiguration configuration)
     {
         var name = configuration.Name.Trim();
         if (name.Length is 0 or > 100)
             throw new GameOperationException("Enter a name of up to 100 characters.");
 
-        if (!SettingValues.TryMerge(game.Descriptor.Settings, definition.Settings, configuration.Settings, out var settings, out var error))
+        var fields = game.Descriptor.Settings;
+        var context = new ServerContext { Id = definition.Id, Name = name, DataDirectory = store.DataDirectory(definition.Id), Settings = definition.Settings };
+        var current = AllSettings(definition, game, context);
+        if (!SettingValues.TryMerge(fields, current, configuration.Settings, out var settings, out var error))
             throw new GameOperationException(error);
+
+        foreach (var field in fields.Where(f => f.Type == SettingType.World))
+        {
+            var world = settings.GetString(field.Key);
+            var worlds = (game as IGameSettings)?.GetOptions(context, field);
+            if (world != null && world != current.GetString(field.Key) && worlds is { Count: > 0 } && !worlds.Contains(world))
+                throw new GameOperationException($"This server has no world called '{world}'.");
+        }
 
         foreach (var field in game.Descriptor.Settings.Where(f => f.Type == SettingType.Port))
         {
@@ -188,9 +323,36 @@ public sealed class ServerSupervisor(
                 throw new GameOperationException($"{other.Definition.Name} already uses port {port}. Choose another one.");
         }
 
+        var save = PrepareGameSettings(game, context, current, settings);
         definition.Name = name;
         definition.AutoStart = configuration.AutoStart;
         definition.RestartOnCrash = configuration.RestartOnCrash;
-        definition.Settings = settings;
+        definition.Notes = configuration.Notes.Trim();
+
+        var stored = fields.Where(f => f.StoredByGame).Select(f => f.Key).ToHashSet();
+        definition.Settings = settings.Where(s => !stored.Contains(s.Key)).ToDictionary(s => s.Key, s => s.Value);
+        return save;
+    }
+
+    private static Action PrepareGameSettings(
+        IGameModule game, ServerContext context, Dictionary<string, JsonElement> current, Dictionary<string, JsonElement> settings)
+    {
+        if (game is not IGameSettings own)
+            return () => { };
+
+        var changes = new Dictionary<string, JsonElement>();
+        foreach (var field in game.Descriptor.Settings.Where(f => f.StoredByGame))
+        {
+            var before = current.TryGetValue(field.Key, out var old) ? old : field.Default;
+            JsonElement? after = settings.TryGetValue(field.Key, out var value) ? value : null;
+            if (before is { } a && after is { } b ? !JsonElement.DeepEquals(a, b) : before != null || after != null)
+                changes[field.Key] = after ?? SettingValues.ToElement<object?>(null);
+        }
+
+        if (changes.Count == 0)
+            return () => { };
+
+        own.Check(changes);
+        return () => own.Save(context, changes);
     }
 }

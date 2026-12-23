@@ -20,7 +20,7 @@ namespace IgniteAPI.Games
 
         public string? UnavailableReason { get; set; }
 
-        /// <summary>True when the server can be opened without starting the game, to manage worlds and profiles.</summary>
+        /// <summary>True when the server can be opened without starting the game, to manage its worlds.</summary>
         public bool SupportsSetupMode { get; set; }
 
         /// <summary>True when the manager can download and update the game's files.</summary>
@@ -67,7 +67,6 @@ namespace IgniteAPI.Games
     public static class WellKnownFeatures
     {
         public const string Worlds = "worlds";
-        public const string Profiles = "profiles";
         public const string Chat = "chat";
     }
 }

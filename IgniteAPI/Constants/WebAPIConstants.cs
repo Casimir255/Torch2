@@ -10,7 +10,7 @@ namespace IgniteAPI.Constants
     /// Provides constant values for common Web API endpoint paths used throughout the application.
     /// </summary>
     /// <remarks>This class defines string constants representing relative URI paths for various Web API
-    /// endpoints related to instance management and world or profile retrieval. These constants can be used to
+    /// endpoints related to instance management and world retrieval. These constants can be used to
     /// construct requests to the appropriate API routes and help ensure consistency across the codebase. This class is
     /// static and cannot be instantiated.</remarks>
     /// 
@@ -21,8 +21,6 @@ namespace IgniteAPI.Constants
         public const string Update = InstanceBase + "/update";
         public const string AllWorlds = InstanceBase + "/allworlds";
         public const string CustomWorlds = InstanceBase + "/customworlds";
-        public const string AllProfiles = InstanceBase + "/allprofiles";
-        public const string DedicatedSchema = InstanceBase + "/dedicatedschema";
         public const string Register = InstanceBase + "/regsiter";
 
         public const string ChatBase = "api/chat";

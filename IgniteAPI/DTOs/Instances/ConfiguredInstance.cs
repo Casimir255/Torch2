@@ -17,8 +17,7 @@ namespace IgniteAPI.DTOs.Instances
 
         public int GamePort { get; set; }
 
-        public string ProfileName { get; set; }
-
+        /// <summary>The world the server is set to run. While it runs, it can still be on another one.</summary>
         public string TargetWorld { get; set; }
 
         public string TorchVersion { get; set; }

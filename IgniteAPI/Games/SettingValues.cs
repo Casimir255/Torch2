@@ -128,6 +128,13 @@ namespace IgniteAPI.Games
                         error = $"{field.Label} must be one of: {string.Join(", ", field.Options)}.";
                     break;
 
+                case SettingType.World:
+                    if (value.ValueKind != JsonValueKind.String)
+                        error = $"{field.Label} must be text.";
+                    else if (!IsFolderName(value.GetString()!))
+                        error = $"'{value.GetString()}' can't be used as a world name.";
+                    break;
+
                 default:
                     if (value.ValueKind != JsonValueKind.String)
                         error = $"{field.Label} must be text.";
@@ -136,5 +143,13 @@ namespace IgniteAPI.Games
 
             return error.Length == 0;
         }
+
+        /// <summary>
+        /// False for names such as "..\other", which would end up outside the folder they belong in. The same on
+        /// every system, because the website may run on another one than the server.
+        /// </summary>
+        public static bool IsFolderName(string name) =>
+            !string.IsNullOrWhiteSpace(name) && name == name.Trim() && !name.EndsWith(".")
+            && !name.Any(c => c < ' ' || "<>:\"/\\|?*".IndexOf(c) >= 0);
     }
 }

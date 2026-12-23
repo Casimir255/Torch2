@@ -34,8 +34,17 @@ namespace IgniteAPI.Links
         /// <summary>A request to shut down cleanly and exit.</summary>
         public const string Stop = "stop";
 
-        /// <summary>A request to start the game on a server that was opened for setup.</summary>
+        /// <summary>
+        /// A request to start the game on a server that was opened for setup. Its payload holds the environment
+        /// variables a new process would get, because the settings may have changed since this one started.
+        /// </summary>
         public const string Start = "start";
+
+        /// <summary>
+        /// An offer of changed settings, with the same payload as <see cref="Start"/>. Games may refuse it, because
+        /// they get the settings again when they start.
+        /// </summary>
+        public const string Settings = "settings";
 
         /// <summary>A request to run one of the game's own commands. Its payload is a <see cref="LinkCommand"/>.</summary>
         public const string Command = "command";
@@ -63,6 +72,8 @@ namespace IgniteAPI.Links
         public const string DataDirectory = "IGNITE_DATA_DIR";
         public const string GameDirectory = "IGNITE_GAME_DIR";
         public const string Port = "IGNITE_PORT";
+        public const string World = "IGNITE_WORLD";
+        public const string WorldTemplate = "IGNITE_WORLD_TEMPLATE";
         public const string StartGame = "IGNITE_START_GAME";
     }
 }

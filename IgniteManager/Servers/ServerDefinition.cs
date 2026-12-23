@@ -11,6 +11,11 @@ public class ServerDefinition
     public string Name { get; set; } = "";
     public bool AutoStart { get; set; }
     public bool RestartOnCrash { get; set; } = true;
+    public string Notes { get; set; } = "";
+
+    /// <summary>False for servers from before <see cref="IGameDataUpgrade"/>, whose files may need converting.</summary>
+    public bool IsUpgraded { get; set; }
+
     public Dictionary<string, JsonElement> Settings { get; set; } = [];
 }
 

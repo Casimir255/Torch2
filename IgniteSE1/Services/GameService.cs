@@ -27,7 +27,6 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
-using IgniteAPI.Models.Configs;
 using VRage;
 using VRage.Dedicated;
 using VRage.FileSystem;
@@ -53,7 +52,7 @@ namespace IgniteSE1.Services
     {
         private readonly Logger _logger = LogManager.GetCurrentClassLogger();
         private ConfigService _configs;
-        private ProfileManager _instanceManager;
+        private WorldManager _worlds;
         private SteamService _steamService;
         private ServerStateService _serverState;
 
@@ -74,10 +73,10 @@ namespace IgniteSE1.Services
 
         
 
-        public GameService(ConfigService configs, ProfileManager instance, SteamService steam, ServerStateService serverState) 
+        public GameService(ConfigService configs, WorldManager worlds, SteamService steam, ServerStateService serverState) 
         {
             _configs = configs;
-            _instanceManager = instance;
+            _worlds = worlds;
             _steamService = steam;
             _serverState = serverState;
            
@@ -247,16 +246,12 @@ namespace IgniteSE1.Services
         public override void AfterInit()
         {
             //After init, load game specific instance settings
-            
-            
-            ProfileCfg cfg = _instanceManager.GetCurrentProfile();
-
 
             //This was hot shit in SE1. Why???
             string _contentPath = Path.Combine(_configs.GamePath, "Content");
-            string _instancePath = cfg.InstancePath;
+            string _instancePath = _configs.Folder.Config;
             string _modsPath = _configs.ModsPath;
-            string _WorldsPath = _configs.WorldsPath;
+            string _WorldsPath = _configs.Folder.Worlds;
 
 
             string Game_ContentPath = UnTerminatePath(new DirectoryInfo(_contentPath).FullName);
@@ -311,12 +306,8 @@ namespace IgniteSE1.Services
             _serverStoppingTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             _serverStoppedTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-            IMyConfigDedicated dedicated = _instanceManager.GetServerConfigs();
-            if (!File.Exists(Path.Combine(dedicated.LoadWorld, "Sandbox.sbc")))
-            {
-                _logger.Error($"The world '{dedicated.WorldName}' doesn't exist. Create it, or choose another target world in the profile.");
+            if (!_worlds.TryPrepareStart(out var dedicated))
                 return false;
-            }
 
             if (ManagedEnvironment.Port is int port)
                 dedicated.ServerPort = port;

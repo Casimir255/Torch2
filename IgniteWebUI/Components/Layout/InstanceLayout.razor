@@ -72,7 +72,7 @@
                 @if (_instance.ServerStatus is ServerStatusEnum.Stopped or ServerStatusEnum.Error &&
                      Machines.FindGame(_instance.MachineId, _instance.GameId)?.SupportsSetupMode == true)
                 {
-                    <MudTooltip Text="Change worlds and profiles without starting the game">
+                    <MudTooltip Text="Change worlds without starting the game">
                         <MudButton StartIcon="@Icons.Material.Filled.Build"
                                    Color="Color.Inherit"
                                    Variant="Variant.Outlined"

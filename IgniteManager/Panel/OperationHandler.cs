@@ -53,7 +53,7 @@ public class OperationHandler(ServerSupervisor supervisor, ILogger<OperationHand
 
             case MachineOperations.SaveSettings:
                 await supervisor.SaveConfigurationAsync(request.ServerId, Payload<ServerConfiguration>(request));
-                return OperationResult.Ok(supervisor.Get(request.ServerId).IsActive
+                return OperationResult.Ok(supervisor.Get(request.ServerId) is { IsActive: true, State: not ServerState.Ready }
                     ? "Saved. Restart the server to use the new settings."
                     : "Saved.");
 

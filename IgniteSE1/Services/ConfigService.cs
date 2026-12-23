@@ -1,4 +1,5 @@
-﻿using IgniteSE1.Configs;
+﻿using IgniteAPI.Models.SE1;
+using IgniteSE1.Configs;
 using InstanceUtils.Models.Server;
 using InstanceUtils.Services;
 using InstanceUtils.Services.WebPanel;
@@ -32,9 +33,11 @@ namespace IgniteSE1.Services
 
         public string ModsPath => FullPath(Config.Directories.ModStorage);
 
-        public string ProfilesPath => FullPath(Config.Directories.ProfileDir);
+        /// <summary>Where this server's worlds, game settings and backups are.</summary>
+        public SE1ServerFolder Folder { get; } = new SE1ServerFolder(ManagedEnvironment.DataDirectory);
 
-        public string WorldsPath => FullPath(Config.Directories.WorldsDir);
+        /// <summary>The world the server starts with.</summary>
+        public string ActiveWorld => ManagedEnvironment.IsManaged ? ManagedEnvironment.World : Config.ActiveWorld;
 
         private static string FullPath(string path) => Path.GetFullPath(Path.Combine(ManagedEnvironment.DataDirectory, path));
 
@@ -53,17 +56,35 @@ namespace IgniteSE1.Services
 
             string fileName = Path.Combine(ManagedEnvironment.DataDirectory, _cfgName);
             Config = IgniteSE1Cfg.LoadYaml(fileName);
+            if (!ManagedEnvironment.IsManaged && string.IsNullOrWhiteSpace(Config.ActiveWorld))
+                ConvertProfiles();
 
 
             //Ensure directories exist
             Directory.CreateDirectory(ModsPath);
-            Directory.CreateDirectory(ProfilesPath);
-            Directory.CreateDirectory(WorldsPath);
+            Directory.CreateDirectory(Folder.Config);
+            Directory.CreateDirectory(Folder.Worlds);
             if (!ManagedEnvironment.IsManaged)
             {
                 Directory.CreateDirectory(GamePath);
                 Directory.CreateDirectory(SteamCMDPath);
             }
+        }
+
+        /// <summary>
+        /// Turns the profile that was in use into this server's settings. The manager does the same for its servers,
+        /// and makes servers of the other profiles. Those stay in the backup here.
+        /// </summary>
+        private void ConvertProfiles()
+        {
+            var profiles = new ProfileConversion(ManagedEnvironment.DataDirectory);
+            if (profiles.Active != null)
+                ProfileConversion.CopySettings(profiles.Active, Folder);
+
+            Config.ActiveWorld = profiles.Active?.TargetWorld ?? "My World";
+            profiles.BackUpSettings();
+            Config.Save();
+            profiles.MoveToBackups();
         }
 
         public override async Task<bool> Init()

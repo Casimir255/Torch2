@@ -31,7 +31,7 @@
         Server Settings
     </MudNavLink>
 
-    @if (Has(WellKnownFeatures.Worlds) || Has(WellKnownFeatures.Profiles))
+    @if (Has(WellKnownFeatures.Worlds))
     {
     <MudNavGroup Title="Configuration"
                  Icon="@Icons.Material.Filled.SettingsApplications"
@@ -42,14 +42,6 @@
             <MudNavLink Href="@($"/instances/{Context.InstanceId}/worlds")"
                         Icon="@Icons.Material.Filled.DataSaverOn">
                 Worlds
-            </MudNavLink>
-        }
-
-        @if (Has(WellKnownFeatures.Profiles))
-        {
-            <MudNavLink Href="@($"/instances/{Context.InstanceId}/profiles")"
-                        Icon="@Icons.Material.Filled.SettingsApplications">
-                Profiles
             </MudNavLink>
         }
 
@@ -89,7 +81,7 @@
     [CascadingParameter]
     public InstanceContext Context { get; set; } = default!;
 
-    private static readonly string[] HasOwnPage = [WellKnownFeatures.Worlds, WellKnownFeatures.Profiles, WellKnownFeatures.Chat];
+    private static readonly string[] HasOwnPage = [WellKnownFeatures.Worlds, WellKnownFeatures.Chat];
 
     private GameDescriptor? Game => Instances.GetInstanceByID(Context.InstanceId) is { } instance
         ? Machines.FindGame(instance.MachineId, instance.GameId)

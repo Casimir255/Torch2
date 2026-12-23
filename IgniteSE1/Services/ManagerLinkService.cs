@@ -3,7 +3,6 @@ using IgniteAPI.DTOs.WebSockets;
 using IgniteAPI.Links;
 using IgniteAPI.Machines;
 using IgniteAPI.Models;
-using IgniteAPI.Models.Configs;
 using InstanceUtils.Logging;
 using InstanceUtils.Services;
 using InstanceUtils.Services.Commands.Contexts;
@@ -25,18 +24,18 @@ namespace IgniteSE1.Services
         private readonly Logger _logger = LogManager.GetCurrentClassLogger();
         private readonly ManagerLink _link;
         private readonly ConfigService _configs;
-        private readonly ProfileManager _profiles;
+        private readonly WorldManager _worlds;
         private readonly ServerStateService _serverState;
         private readonly CommandService _commands;
         private readonly GameService _game;
         private readonly IServiceProvider _provider;
 
-        public ManagerLinkService(ManagerLink link, ConfigService configs, ProfileManager profiles, ServerStateService serverState,
+        public ManagerLinkService(ManagerLink link, ConfigService configs, WorldManager worlds, ServerStateService serverState,
             CommandService commands, GameService game, GameChatService chat, IServiceProvider provider)
         {
             _link = link;
             _configs = configs;
-            _profiles = profiles;
+            _worlds = worlds;
             _serverState = serverState;
             _commands = commands;
             _game = game;
@@ -47,8 +46,7 @@ namespace IgniteSE1.Services
 
             _link.Client.RequestReceived = HandleRequestAsync;
             _link.Client.Connected = SendEverything;
-            _profiles.ProfilesChanged += profiles => _link.Send(ServerEvents.Profiles, profiles);
-            _profiles.WorldsChanged += worlds => _link.Send(ServerEvents.Worlds, worlds);
+            _worlds.WorldsChanged += all => _link.Send(ServerEvents.Worlds, all);
             chat.OnChatReceived += message => _link.Send(ServerEvents.Chat, message);
             _serverState.ServerStatusChanged += (_, status) => OnStatusChanged(status);
             LogBuffer.Instance.OnLog += line => _link.Send(ServerEvents.Log, line);
@@ -82,8 +80,7 @@ namespace IgniteSE1.Services
 
         private void SendEverything()
         {
-            _link.Send(ServerEvents.Profiles, _profiles.GetAllInstances());
-            _link.Send(ServerEvents.Worlds, _profiles.GetAllWorlds());
+            _link.Send(ServerEvents.Worlds, _worlds.GetAllWorlds());
             SendStatus();
         }
 
@@ -91,14 +88,12 @@ namespace IgniteSE1.Services
         {
             try
             {
-                ProfileCfg cfg = _profiles.GetCurrentProfile();
                 var running = _serverState.CurrentServerStatus == ServerStatusEnum.Running;
                 _link.Send(ServerEvents.Status, new TorchInstanceBase
                 {
                     InstanceID = _configs.Identification.InstanceID.ToString(),
                     Name = _configs.InstanceName,
-                    ProfileName = cfg?.InstanceName ?? "",
-                    TargetWorld = cfg?.TargetWorld ?? "",
+                    TargetWorld = _worlds.LoadedWorld,
                     TorchVersion = Assembly.GetEntryAssembly()?.GetName().Version?.ToString() ?? "v0.0.0",
                     ServerStatus = _serverState.CurrentServerStatus,
                     CurrentStateCmd = _serverState.CurrentStateRequest,
@@ -151,7 +146,13 @@ namespace IgniteSE1.Services
         {
             switch (name)
             {
+                case LinkNames.Settings:
+                    ManagedEnvironment.Update(payload.Deserialize<Dictionary<string, string>>());
+                    return null;
+
                 case LinkNames.Start:
+                    if (payload.ValueKind == JsonValueKind.Object)
+                        ManagedEnvironment.Update(payload.Deserialize<Dictionary<string, string>>());
                     if (!_serverState.RequestServerStateChange(ServerStateCommand.Start))
                         throw new InvalidOperationException("The game is already starting.");
                     return null;

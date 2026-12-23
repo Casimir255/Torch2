@@ -22,21 +22,23 @@ using VRage.Utils;
 namespace IgniteSE1.Commands.Configs
 {
 
-    [CommandGroup("config/worlds", "Commands to manage the Instance Profiles", CommandTypeEnum.AdminOnly)]
+    [CommandGroup("config/worlds", "Commands to manage the server's worlds", CommandTypeEnum.AdminOnly)]
     public class WorldCommands
     {
         //Prob need to rework the commands here
         
         private ICommandContext ctx;
-        private ProfileManager _InstanceManager;
+        private WorldManager _worlds;
+        private ConfigService _configs;
         private ManagerLink _link;
         private ServerStateService _ServerStateService;
 
 
-        public WorldCommands(ICommandContext ctxICommandContext, ProfileManager iManager, ManagerLink link, ServerStateService serverstate)
+        public WorldCommands(ICommandContext ctxICommandContext, WorldManager worlds, ConfigService configs, ManagerLink link, ServerStateService serverstate)
         {
             this.ctx = ctxICommandContext;
-            _InstanceManager = iManager;
+            _worlds = worlds;
+            _configs = configs;
             _link = link;
             _ServerStateService = serverstate;
         }
@@ -45,8 +47,8 @@ namespace IgniteSE1.Commands.Configs
         [Command("list", "Displays all the worlds")]
         public async Task List()
         {
-            _InstanceManager.LoadAllWorlds();
-            var instances = _InstanceManager.GetAllWorlds();
+            _worlds.LoadAllWorlds();
+            var instances = _worlds.GetAllWorlds();
 
             if (ctx is WebPanelContext)
             {
@@ -121,26 +123,7 @@ namespace IgniteSE1.Commands.Configs
                 return;
             }
 
-            MyWorldInfo TargetWorld;
-            List<MyWorldInfo> allWorlds = MyLocalCache.GetAllWorldInfos();
-            if (string.IsNullOrEmpty(template))
-            {
-                //If not id was specified return first item in seq
-                TargetWorld = allWorlds.First();
-            }
-            else
-            {
-                TargetWorld = allWorlds.Find(x => string.Equals(x.SessionName, template, StringComparison.OrdinalIgnoreCase));
-            }
-
-            if (TargetWorld == null)
-            {
-                ctx.Fail($"Unable to find a specified template of {template}");
-                
-                return;
-            }
-
-            if (!_InstanceManager.TryCreateWorld(worldname, TargetWorld.SessionPath, out string reason))
+            if (!_worlds.TryCreateWorld(worldname, template, out string reason))
             {
                 ctx.Fail($"Failed to create a new world: {reason}");
                 return;
@@ -152,6 +135,27 @@ namespace IgniteSE1.Commands.Configs
         }
 
 
+        [Command("use", "Sets the world that loads when the server starts")]
+        public async Task UseWorld([Input("worldname", "Name of the world")] string worldname)
+        {
+            if (ManagedEnvironment.IsManaged)
+            {
+                ctx.Fail("Choose the world on the website. The manager decides which one this server starts with.");
+                return;
+            }
+
+            var world = _configs.Folder.GetWorldNames().Find(w => string.Equals(w, worldname, StringComparison.OrdinalIgnoreCase));
+            if (world == null)
+            {
+                ctx.Fail($"World '{worldname}' does not exist.");
+                return;
+            }
+
+            _configs.Config.ActiveWorld = world;
+            _configs.Config.Save();
+            ctx.RespondLine($"The server starts with '{world}' from now on.");
+        }
+
         [Command("delete", "Deletes the specified world")]
         public async Task DeleteWorld([Input("worldname", "Name of the world to delete")] string worldname)
         {
@@ -161,7 +165,7 @@ namespace IgniteSE1.Commands.Configs
                 return;
             }
 
-            if (!_InstanceManager.TryDeleteWorld(worldname, out string reason))
+            if (!_worlds.TryDeleteWorld(worldname, out string reason))
             {
                 ctx.Fail(reason);
                 return;
@@ -175,7 +179,7 @@ namespace IgniteSE1.Commands.Configs
             [Input("worldname", "Name of the world")] string worldname,
             [Input("modlistname", "Name of the mod list to link")] string modlistname)
         {
-            var world = _InstanceManager.GetAllWorlds()
+            var world = _worlds.GetAllWorlds()
                 .Find(w => string.Equals(w.Name, worldname, StringComparison.OrdinalIgnoreCase));
 
             if (world == null || string.IsNullOrEmpty(world.SessionDirectoryPath))
@@ -204,8 +208,8 @@ namespace IgniteSE1.Commands.Configs
 
             if (ctx is WebPanelContext)
             {
-                _InstanceManager.LoadAllWorlds();
-                _link.Send(ServerEvents.Worlds, _InstanceManager.GetAllWorlds());
+                _worlds.LoadAllWorlds();
+                _link.Send(ServerEvents.Worlds, _worlds.GetAllWorlds());
                 return;
             }
 

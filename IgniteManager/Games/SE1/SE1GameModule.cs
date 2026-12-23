@@ -1,5 +1,7 @@
+using System.Text.Json;
 using IgniteAPI.Games;
 using IgniteAPI.Links;
+using IgniteAPI.Models.SE1;
 using IgniteManager.Configs;
 using IgniteManager.Servers;
 using IgniteManager.Steam;
@@ -7,13 +9,24 @@ using IgniteManager.Steam;
 namespace IgniteManager.Games.SE1;
 
 /// <summary>Space Engineers. Each server is an IgniteSE1 process, which loads the game and talks back over the link.</summary>
-public class SE1GameModule : IGameModule
+public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade
 {
     private const int DedicatedServerAppId = 298740;
+    private const string World = "world";
+    private const string WorldTemplate = "worldTemplate";
     private const string Port = "port";
     private const string Branch = "branch";
     private const string BranchPassword = "branchPassword";
     private const string UpdateOnStart = "updateOnStart";
+
+    // The folders in the game's Content/CustomWorlds. Listed here because the first server is created before the
+    // game is downloaded.
+    private static readonly string[] WorldTemplates =
+    [
+        "Star System", "Home System", "Alien System", "Earth Planet", "Mars Planet", "Moon Base", "Alien Planet",
+        "Pertam Orbiter", "Distant Moons", "Empty World", "Asteroid Armory", "Crashed Red Ship", "Dead Drop Arena",
+        "Green Station", "Lone Survivor", "Red Ship", "Red Ship 2", "Rival Platforms"
+    ];
 
     private readonly ManagerConfig _config;
     private readonly SteamCmd _steam;
@@ -46,6 +59,17 @@ public class SE1GameModule : IGameModule
             [
                 new()
                 {
+                    Key = World, Label = "World", Type = SettingType.World, Required = true, Default = SettingValues.ToElement("My World"),
+                    Description = "The world that loads when the server starts"
+                },
+                new()
+                {
+                    Key = WorldTemplate, Label = "Start the world from", Type = SettingType.Choice, OnlyWhenCreating = true,
+                    Options = [.. WorldTemplates], Default = SettingValues.ToElement(WorldTemplates[0]),
+                    Description = "The world is created when the server starts for the first time"
+                },
+                new()
+                {
                     Key = Port, Label = "Game port", Type = SettingType.Port, Required = true,
                     Default = SettingValues.ToElement(27016), Description = "The port players connect to"
                 },
@@ -60,11 +84,24 @@ public class SE1GameModule : IGameModule
                     Key = Branch, Label = "Steam branch", Group = "Updates", Default = SettingValues.ToElement("public"),
                     Description = "Servers on the same branch share one copy of the game"
                 },
-                new() { Key = BranchPassword, Label = "Branch password", Type = SettingType.Secret, Group = "Updates" }
+                new() { Key = BranchPassword, Label = "Branch password", Type = SettingType.Secret, Group = "Updates" },
+                .. SE1Settings.Fields
             ],
             Features = Features.Select(f => f.Descriptor).ToList()
         };
     }
+
+    public IReadOnlyList<string>? GetOptions(ServerContext server, SettingField field) =>
+        field.Key == World ? new SE1ServerFolder(server.DataDirectory).GetWorldNames() : null;
+
+    public Dictionary<string, JsonElement> Read(ServerContext server) => SE1Settings.Read(new SE1ServerFolder(server.DataDirectory));
+
+    public void Check(IReadOnlyDictionary<string, JsonElement> changes) => SE1Settings.Check(changes);
+
+    public void Save(ServerContext server, IReadOnlyDictionary<string, JsonElement> changes) =>
+        SE1Settings.Save(new SE1ServerFolder(server.DataDirectory), changes);
+
+    public DataUpgrade Upgrade(ServerContext server) => SE1Upgrade.Create(server, World, Port);
 
     private string HostPath => ManagerConfig.Resolve(_config.SE1HostPath);
 
@@ -99,6 +136,8 @@ public class SE1GameModule : IGameModule
                 [LinkEnvironment.DataDirectory] = server.DataDirectory,
                 [LinkEnvironment.GameDirectory] = installFolder,
                 [LinkEnvironment.Port] = (server.Settings.GetInt(Port) ?? 27016).ToString(),
+                [LinkEnvironment.World] = server.Settings.GetString(World) ?? "",
+                [LinkEnvironment.WorldTemplate] = server.Settings.GetString(WorldTemplate) ?? "",
                 [LinkEnvironment.StartGame] = mode == LaunchMode.Normal ? "1" : "0"
             }
         };

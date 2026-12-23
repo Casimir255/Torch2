@@ -75,13 +75,6 @@ else
                         }
 
                         <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
-                            @if (!string.IsNullOrWhiteSpace(instance.ProfileName))
-                            {
-                                <MudText Typo="Typo.caption">
-                                    [<strong>Profile:</strong> @instance.ProfileName]
-                                </MudText>
-                            }
-
                             @if (!string.IsNullOrWhiteSpace(instance.TargetWorld))
                             {
                                 <MudText Typo="Typo.caption" Color="Color.Secondary">

@@ -4,7 +4,6 @@ using IgniteAPI.DTOs.Instances;
 using IgniteAPI.Machines;
 using IgniteAPI.Models.Configs;
 using IgniteAPI.Models.Schema;
-using IgniteAPI.Models.SE1;
 using IgniteWebUI.Services.Machines;
 
 namespace IgniteWebUI.Services.InstanceServices
@@ -14,8 +13,7 @@ namespace IgniteWebUI.Services.InstanceServices
     {
         public IReadOnlyList<string> HandledEvents { get; } =
         [
-            ServerEvents.Status, ServerEvents.Profiles, ServerEvents.Worlds,
-            ServerEvents.WorldTemplates, ServerEvents.DedicatedConfig, ServerEvents.Chat
+            ServerEvents.Status, ServerEvents.Worlds, ServerEvents.WorldTemplates, ServerEvents.Chat
         ];
 
         public void Handle(string instanceId, ServerEvent serverEvent)
@@ -25,17 +23,11 @@ namespace IgniteWebUI.Services.InstanceServices
                 case ServerEvents.Status when Read<TorchInstanceBase>(serverEvent) is { } status:
                     instances.UpdateStatus(instanceId, status);
                     break;
-                case ServerEvents.Profiles when Read<List<ProfileCfg>>(serverEvent) is { } profiles:
-                    instances.UpdateProfiles(instanceId, profiles);
-                    break;
                 case ServerEvents.Worlds when Read<List<WorldInfo>>(serverEvent) is { } worlds:
                     instances.UpdateWorlds(instanceId, worlds);
                     break;
                 case ServerEvents.WorldTemplates when Read<List<WorldInfo>>(serverEvent) is { } templates:
                     instances.UpdateWorlds(instanceId, templates, isCustomWorlds: true);
-                    break;
-                case ServerEvents.DedicatedConfig when Read<DedicatedConfigReport>(serverEvent) is { Config: { } config } report:
-                    instances.UpdateDedicatedConfig(instanceId, report.ProfileName, config);
                     break;
                 case ServerEvents.Chat when Read<ChatMessage>(serverEvent) is { } message:
                     chat.Append(instanceId, message, instances.GetInstanceName(instanceId));

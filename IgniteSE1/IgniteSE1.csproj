@@ -279,7 +279,7 @@
     </Reference>
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="Commands\Configs\ProfileCommands.cs" />
+    <Compile Include="Commands\Configs\GameSettingsCommands.cs" />
     <Compile Include="Commands\Configs\WorldCommands.cs" />
     <Compile Include="Commands\StateCommands.cs" />
     <Compile Include="Configs\IgniteSE1Cfg.cs" />
@@ -290,12 +290,11 @@
     <Compile Include="Services\GameChatService.cs" />
     <Compile Include="Services\GameService.cs" />
     <Compile Include="Services\Networking\NamedPipeCommandServer.cs" />
-    <Compile Include="Services\ProfileManager.cs" />
+    <Compile Include="Services\WorldManager.cs" />
     <Compile Include="Services\ManagerLinkService.cs" />
     <Compile Include="Services\ServiceManager.cs" />
     <Compile Include="Services\SteamService.cs" />
     <Compile Include="Services\ConfigService.cs" />
-    <Compile Include="Utilities\ModelTransfers\ConfigModelTransfer.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="App.config" />

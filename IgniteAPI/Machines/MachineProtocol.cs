@@ -10,7 +10,7 @@ namespace IgniteAPI.Machines
     public static class MachineProtocol
     {
         /// <summary>Raise this when a change means old managers can't work with a new website.</summary>
-        public const int Version = 1;
+        public const int Version = 2;
 
         public const string HubPath = "/hubs/machine";
         public const string EnrollPath = "/api/machines/enroll";
@@ -57,10 +57,8 @@ namespace IgniteAPI.Machines
         public const string LogHistory = "log.history";
         public const string Chat = "chat";
         public const string Status = "status";
-        public const string Profiles = "profiles";
         public const string Worlds = "worlds";
         public const string WorldTemplates = "worlds.templates";
-        public const string DedicatedConfig = "dedicated.config";
     }
 
     public class EnrollRequest
@@ -115,6 +113,10 @@ namespace IgniteAPI.Machines
         public string? Message { get; set; }
 
         public int? Port { get; set; }
+
+        /// <summary>The world the server is set to run, or null when its game has no worlds.</summary>
+        public string? World { get; set; }
+
         public bool AutoStart { get; set; }
         public bool RestartOnCrash { get; set; }
     }
@@ -163,10 +165,17 @@ namespace IgniteAPI.Machines
         public string Name { get; set; } = "";
         public bool AutoStart { get; set; }
         public bool RestartOnCrash { get; set; } = true;
+
+        /// <summary>For the people who manage the server. Players don't see it.</summary>
+        public string Notes { get; set; } = "";
+
         public Dictionary<string, JsonElement> Settings { get; set; } = new();
 
         /// <summary>Secrets that have a value. Their values are never sent to the website.</summary>
         public List<string> SavedSecrets { get; set; } = new();
+
+        /// <summary>The choices of fields whose choices differ per server, such as its worlds. By field key.</summary>
+        public Dictionary<string, List<string>> Options { get; set; } = new();
     }
 
     public class FeatureRequest

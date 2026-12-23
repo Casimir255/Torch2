@@ -34,7 +34,11 @@
             {
                 <MudTextField @bind-Value="_configuration.Name" Label="Server name" Variant="Variant.Outlined" MaxLength="100" Immediate="true" />
                 <ServerOptionsForm Configuration="_configuration" />
-                <SettingsForm Fields="_game.Settings" Values="_configuration.Settings" />
+                <SettingsForm Fields="_game.Settings" Values="_configuration.Settings" Creating="true" />
+                @if (_game.Settings.Any(f => f.StoredByGame))
+                {
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">The game's own settings are on the server's settings page afterwards.</MudText>
+                }
             }
 
             @if (_problem != null)

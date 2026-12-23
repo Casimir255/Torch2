@@ -59,7 +59,7 @@ namespace IgniteSE1
 
                 services.AddSingletonWithBase<GameService>();
                 services.AddSingletonWithBase<GameChatService>();
-                services.AddSingletonWithBase<ProfileManager>();
+                services.AddSingletonWithBase<WorldManager>();
 
                 services.AddHostedService<ManagerLinkService>();
 

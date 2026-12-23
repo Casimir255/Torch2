@@ -1,4 +1,7 @@
 @page "/instances/{InstanceId}/worlds"
+@using System.Text.Json
+@using IgniteAPI.Games
+@using IgniteAPI.Machines
 @using IgniteAPI.Models.Configs
 @using IgniteWebUI.Components.Dialogs
 @using IgniteWebUI.Models
@@ -7,6 +10,8 @@
 @inject InstanceManager InstanceManager
 @inject InstanceCommandService CommandService
 @inject IDialogService DialogService
+@inject MachineRegistry Machines
+@inject ISnackbar Snackbar
 
 <PageTitle>Instance Worlds</PageTitle>
 @if (_instance is null || _instance.WorldInfos is null)
@@ -35,7 +40,6 @@
             <MudTh>World</MudTh>
             <MudTh>Status</MudTh>
             <MudTh>Mod List</MudTh>
-            <MudTh>Used in Profiles</MudTh>
             <MudTh>Created</MudTh>
             <MudTh>Last Modified</MudTh>
             <MudTh></MudTh>
@@ -47,16 +51,14 @@
             </MudTd>
 
             <MudTd>
-                @if (context.Name == _instance.TargetWorld)
+                @if (Is(context, _instance.LoadedWorld))
                 {
-                    <MudChip T="string" Color="Color.Success" Variant="Variant.Filled">
-                        Active
-                    </MudChip>
+                    <MudChip T="string" Color="Color.Success" Variant="Variant.Filled">Running</MudChip>
                 }
-                else
+                @if (Is(context, _instance.TargetWorld) && !Is(context, _instance.LoadedWorld))
                 {
-                    <MudChip T="string" Variant="Variant.Outlined">
-                        Inactive
+                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Filled">
+                        @(_instance.LoadedWorld.Length > 0 ? "Loads after a restart" : "Active")
                     </MudChip>
                 }
             </MudTd>
@@ -87,35 +89,6 @@
             </MudTd>
 
             <MudTd>
-                @{
-                    var profilesUsingWorld = _instance.Profiles
-                    .Where(p => p.TargetWorld == context.Name)
-                    .ToList();
-                }
-
-                @if (profilesUsingWorld.Count == 0)
-                {
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">
-                        None
-                    </MudText>
-                }
-                else
-                {
-                    <MudStack Row Spacing="1" Wrap="Wrap.Wrap">
-                        @foreach (var profile in profilesUsingWorld)
-                        {
-                            <MudChip T="string"
-                                     Size="Size.Small"
-                                     Variant="Variant.Outlined"
-                                     Color="Color.Info">
-                                @profile.InstanceName
-                            </MudChip>
-                        }
-                    </MudStack>
-                }
-            </MudTd>
-
-            <MudTd>
                 <MudText Typo="Typo.caption">
                     @context.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
                 </MudText>
@@ -128,9 +101,13 @@
             </MudTd>
 
             <MudTd Style="text-align: right;">
+                @if (!Is(context, _instance.TargetWorld))
+                {
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="() => UseWorldAsync(context.Name)">Use this world</MudButton>
+                }
                 <MudButton Variant="Variant.Text"
                            Color="Color.Error"
-                           Disabled="@(context.Name == _instance.TargetWorld)"
+                           Disabled="@(Is(context, _instance.TargetWorld) || Is(context, _instance.LoadedWorld))"
                            StartIcon="@Icons.Material.Filled.Delete"
                            OnClick="() => DeleteWorld(context.Name)">
                     Delete
@@ -159,7 +136,6 @@
         InstanceManager.OnChange += OnInstanceUpdated;
 
         await CommandService.SendCommand(_instance, "Config/Worlds/List");
-        await CommandService.SendCommand(_instance, "Config/Profiles/List");
     }
 
     private void OnInstanceUpdated(string updatedId)
@@ -172,6 +148,25 @@
             _instance = InstanceManager.GetInstanceByID(InstanceId);
             StateHasChanged();
         });
+    }
+
+    private static bool Is(WorldInfo world, string? name) => string.Equals(world.Name, name, StringComparison.OrdinalIgnoreCase);
+
+    private async Task UseWorldAsync(string world)
+    {
+        var field = Machines.FindGame(_instance!.MachineId, _instance.GameId)?.Settings.FirstOrDefault(f => f.Type == SettingType.World);
+        if (field == null)
+            return;
+
+        var current = await CommandService.RunAsync(_instance, MachineOperations.GetSettings);
+        if (!current.Success)
+            return;
+
+        var configuration = current.Data!.Value.Deserialize<ServerConfiguration>(MachineProtocol.JsonOptions)!;
+        configuration.Settings = new() { [field.Key] = SettingValues.ToElement(world) };
+        var saved = await CommandService.RunAsync(_instance, MachineOperations.SaveSettings, configuration);
+        if (saved.Success)
+            Snackbar.Add(saved.Message ?? "Saved.", Severity.Success);
     }
 
     private async Task OpenLinkModListDialog(WorldInfo world)

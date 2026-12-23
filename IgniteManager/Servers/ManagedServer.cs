@@ -15,6 +15,7 @@ public sealed class ManagedServer(
     ServerStore store,
     InstallUsage installs,
     ServerOptions options,
+    Action<ManagedServer> upgrade,
     ILogger logger)
 {
     private const int LogHistorySize = 500;
@@ -69,6 +70,10 @@ public sealed class ManagedServer(
                 StateSince = _stateSince,
                 Message = _message,
                 Port = Ports().Select(p => (int?)p).FirstOrDefault(),
+                World = game.Descriptor.Settings
+                    .Where(field => field.Type == SettingType.World)
+                    .Select(field => definition.Settings.GetString(field.Key))
+                    .FirstOrDefault(),
                 AutoStart = definition.AutoStart,
                 RestartOnCrash = definition.RestartOnCrash
             };
@@ -106,6 +111,25 @@ public sealed class ManagedServer(
 
     public void NotifyChanged() => Changed?.Invoke(this);
 
+    /// <summary>Tells the website, and the server itself when it runs, that the settings changed.</summary>
+    public async Task OnSettingsSavedAsync()
+    {
+        NotifyChanged();
+        var context = CreateContext();
+        if (context.Link == null)
+            return;
+
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await context.Link.RequestAsync(LinkNames.Settings, game.CreateLaunch(context, _mode).Environment, timeout.Token);
+        }
+        catch (Exception ex)
+        {
+            logger.LogDebug("{Server} didn't take the new settings: {Reason}", definition.Name, ex.Message);
+        }
+    }
+
     /// <summary>Installs and starts the server. Failures end up in the server's state.</summary>
     public async Task StartAsync(LaunchMode mode, bool update = true, CancellationToken cancelled = default)
     {
@@ -133,6 +157,7 @@ public sealed class ManagedServer(
 
             try
             {
+                upgrade(this);
                 SetState(ServerState.Installing, "Checking game files");
                 var progress = new DirectProgress(text => SetState(ServerState.Installing, text));
                 await game.InstallAsync(CreateContext(), update, progress, ct);
@@ -258,7 +283,8 @@ public sealed class ManagedServer(
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            await CreateContext().Link!.RequestAsync(LinkNames.Start, null, timeout.Token);
+            var context = CreateContext();
+            await context.Link!.RequestAsync(LinkNames.Start, game.CreateLaunch(context, LaunchMode.Normal).Environment, timeout.Token);
             _mode = LaunchMode.Normal;
         }
         catch (Exception ex)
