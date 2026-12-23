@@ -107,7 +107,7 @@ Implement `IGameModule` from `IgniteAPI/Games` in the manager. It says which set
 
 Add a plugin's zip file once, on the website's Plugins page. Then choose it on the Plugins page of each server that should use it. A machine downloads each version once, into `Plugins` in the manager's data folder, and all its servers load that copy. Everything else about a plugin is separate for each server, in `PluginData` in the server's data folder: its settings, its files and its pages on the website.
 
-- For a plugin you are making, a zip file isn't needed: "Add from a folder" loads it from a folder on the server's machine, such as a build output.
+- For a plugin you are making, a zip file isn't needed: "Add from a folder", on the main Plugins page or a server's, loads it from a folder on that server's machine, such as a build output.
 - Changes to the list count from the server's next start. Settings that don't need a restart work right away.
 - When a plugin can't be loaded, the server starts without it and the website shows why. With "Required" on, the server doesn't start instead.
 - "Update automatically" uses every new version that you add to the website, from the server's next start.

@@ -209,7 +209,7 @@ else
 
     private async Task AddFolderAsync()
     {
-        var parameters = new DialogParameters<AddPluginFolderDialog> { { d => d.Server, _instance! } };
+        var parameters = new DialogParameters<AddPluginFolderDialog> { { d => d.Servers, [_instance!] } };
         var dialog = await Dialogs.ShowAsync<AddPluginFolderDialog>("Add a plugin from a folder", parameters, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
         if (await dialog.Result is not { Canceled: false })
             return;
