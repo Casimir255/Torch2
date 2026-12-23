@@ -11,7 +11,7 @@ using IgniteManager.Steam;
 namespace IgniteManager.Games.SE1;
 
 /// <summary>Space Engineers. Each server is an IgniteSE1 process, which loads the game and talks back over the link.</summary>
-public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGameMods, IWorldBackups, IServerRequests
+public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGameMods, IWorldBackups, IPlayerMessages, IServerRequests
 {
     private const int DedicatedServerAppId = 298740;
     private const string World = "world";

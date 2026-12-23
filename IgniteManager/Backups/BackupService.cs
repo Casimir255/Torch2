@@ -453,7 +453,11 @@ public sealed class BackupService(ServerSupervisor supervisor, BackupStore store
         else
         {
             if (server.State == ServerState.Running)
-                await WarnPlayersAsync(server, game, $"to go back to {when:g}");
+                {
+                    SetActivity(server, "Warning players");
+                    var countdown = new RestartCountdown(server, logger) { Why = $"to go back to {when:g}", SkipWhenEmpty = true };
+                    await countdown.WaitAsync(DateTime.UtcNow + options.PlayerWarning, options.PlayerWarning);
+                }
             SetActivity(server, "Stopping the server");
             await server.RunStoppedAsync(ReplaceAsync);
         }
@@ -480,32 +484,6 @@ public sealed class BackupService(ServerSupervisor supervisor, BackupStore store
         {
             logger.LogWarning(ex, "Couldn't restore the settings of {Server}", server.Definition.Name);
             return Explain(ex);
-        }
-    }
-
-    private async Task WarnPlayersAsync(ManagedServer server, IWorldBackups game, string why)
-    {
-        var left = options.PlayerWarning;
-        SetActivity(server, "Warning players");
-        while (left > TimeSpan.Zero && server.State == ServerState.Running)
-        {
-            try
-            {
-                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                if (await game.AnnounceAsync(server.CreateContext(), $"The server restarts in {left.TotalSeconds:0} seconds {why}.", timeout.Token) == 0)
-                    return;
-            }
-            catch (Exception ex) when (ex is GameOperationException or OperationCanceledException)
-            {
-                logger.LogWarning("Couldn't warn the players of {Server}: {Reason}", server.Definition.Name, ex.Message);
-                return;
-            }
-
-            var pause = left > TimeSpan.FromSeconds(30) ? left - TimeSpan.FromSeconds(30)
-                : left > TimeSpan.FromSeconds(10) ? left - TimeSpan.FromSeconds(10)
-                : left;
-            await Task.Delay(pause);
-            left -= pause;
         }
     }
 

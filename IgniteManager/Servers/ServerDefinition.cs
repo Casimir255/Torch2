@@ -1,5 +1,6 @@
 using System.Text.Json;
 using IgniteAPI.Games;
+using IgniteAPI.Machines;
 using IgniteAPI.Plugins;
 
 namespace IgniteManager.Servers;
@@ -13,6 +14,9 @@ public class ServerDefinition
     public bool AutoStart { get; set; }
     public bool RestartOnCrash { get; set; } = true;
     public string Notes { get; set; } = "";
+
+    /// <summary>Replaced as a whole when it changes, because others may be reading it.</summary>
+    public RestartSchedule Restarts { get; set; } = new();
 
     /// <summary>False for servers from before <see cref="IGameDataUpgrade"/>, whose files may need converting.</summary>
     public bool IsUpgraded { get; set; }

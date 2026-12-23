@@ -1,5 +1,6 @@
 using EmptyKeys.UserInterface.Generated.StoreBlockView_Bindings;
 using HarmonyLib;
+using IgniteAPI.Models;
 using IgniteSE1.Configs;
 using IgniteSE1.Patches;
 using InstanceUtils.Models;
@@ -323,6 +324,8 @@ namespace IgniteSE1.Services
                 dedicated.ServerPort = port;
             MySandboxGame.ConfigDedicated = dedicated;
             MySandboxGame.ConfigDedicated.ConsoleCompatibility = true;
+            if (ManagedEnvironment.IsManaged)
+                MySandboxGame.ConfigDedicated.AutoRestartEnabled = false; // The manager has its own schedule.
 
             MySandboxGame.Config = new MyConfig(MyPerServerSettings.GameDSName + ".cfg");
             MySandboxGame.Config.Load();
@@ -411,7 +414,32 @@ namespace IgniteSE1.Services
         {
             _plugins.Close();
             _serverStoppedTcs.TrySetResult(true);
+
+            // Nobody asked for this, so the game closed by itself. It does that to restart, for example for an update.
+            if (_serverState.CurrentServerStatus == ServerStatusEnum.Running)
+                _ = Task.Run(RestartAsync);
+
+            // Never returns. What the game would still clean up isn't needed, because the process ends after this.
             GameThread.Join();
+        }
+
+        private async Task RestartAsync()
+        {
+            _logger.Info("The game closed by itself, so the server restarts");
+            if (ManagedEnvironment.IsManaged)
+            {
+                try
+                {
+                    await _pluginGame.RestartAsync();
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    _logger.Error($"The manager couldn't be asked for a restart, so the server only stops: {ex.Message}");
+                }
+            }
+
+            _serverState.RequestServerStateChange(ServerStateCommand.Stop);
         }
 
         private void MySession_OnUnloading()

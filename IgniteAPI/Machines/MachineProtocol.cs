@@ -198,11 +198,25 @@ namespace IgniteAPI.Machines
         public ServerConfiguration Configuration { get; set; } = new();
     }
 
+    /// <summary>When the manager restarts a server by itself. Without an interval and times it never does.</summary>
+    public class RestartSchedule
+    {
+        /// <summary>Minutes from the server's start to its restart, or 0.</summary>
+        public int EveryMinutes { get; set; }
+
+        /// <summary>Times of the day like "04:00", in the machine's own time zone.</summary>
+        public List<string> Times { get; set; } = new();
+
+        /// <summary>How long before a restart the players are told.</summary>
+        public int WarnMinutes { get; set; } = 10;
+    }
+
     public class ServerConfiguration
     {
         public string Name { get; set; } = "";
         public bool AutoStart { get; set; }
         public bool RestartOnCrash { get; set; } = true;
+        public RestartSchedule Restarts { get; set; } = new();
 
         /// <summary>For the people who manage the server. Players don't see it.</summary>
         public string Notes { get; set; } = "";

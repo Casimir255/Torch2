@@ -124,6 +124,7 @@ public sealed class ServerSupervisor(
             Name = server.Definition.Name,
             AutoStart = server.Definition.AutoStart,
             RestartOnCrash = server.Definition.RestartOnCrash,
+            Restarts = server.Definition.Restarts,
             Notes = server.Definition.Notes,
             Settings = SettingValues.WithoutSecrets(fields, settings),
             SavedSecrets = fields
@@ -423,10 +424,12 @@ public sealed class ServerSupervisor(
                 throw new GameOperationException($"{other.Definition.Name} already uses port {port}. Choose another one.");
         }
 
+        var restarts = RestartTimes.Check(configuration.Restarts);
         var save = PrepareGameSettings(game, context, current, settings);
         definition.Name = name;
         definition.AutoStart = configuration.AutoStart;
         definition.RestartOnCrash = configuration.RestartOnCrash;
+        definition.Restarts = restarts;
         definition.Notes = configuration.Notes.Trim();
 
         var stored = fields.Where(f => f.StoredByGame).Select(f => f.Key).ToHashSet();

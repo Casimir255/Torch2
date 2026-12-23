@@ -81,6 +81,7 @@ public static class Program
         // Before the supervisor, which starts servers at once, and those starts may need a backup first.
         builder.Services.AddHostedService(services => services.GetRequiredService<BackupService>());
         builder.Services.AddHostedService(services => services.GetRequiredService<ServerSupervisor>());
+        builder.Services.AddHostedService<RestartScheduler>();
         builder.Services.AddSingleton(new PanelIdentitySource(identity));
         builder.Services.AddSingleton<OperationHandler>();
         builder.Services.AddHostedService<PanelConnection>();

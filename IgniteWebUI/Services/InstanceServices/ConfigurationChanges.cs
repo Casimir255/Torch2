@@ -26,6 +26,7 @@ namespace IgniteWebUI.Services.InstanceServices
         public static bool HasChanged(ServerConfiguration before, ServerConfiguration after) =>
             before.Name != after.Name || before.Notes != after.Notes
             || before.AutoStart != after.AutoStart || before.RestartOnCrash != after.RestartOnCrash
+            || JsonSerializer.Serialize(before.Restarts) != JsonSerializer.Serialize(after.Restarts)
             || ChangedSettings(before, after).Count > 0;
 
         /// <summary>

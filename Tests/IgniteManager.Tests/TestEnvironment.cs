@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace IgniteManager.Tests;
 
 /// <summary>A game with a link, run by the FakeGameHost process.</summary>
-internal class FakeGame : IGameModule, IWorldBackups, IServerRequests
+internal class FakeGame : IGameModule, IWorldBackups, IPlayerMessages, IServerRequests
 {
     public string? Version { get; set; }
     public bool HasNewMods { get; set; }

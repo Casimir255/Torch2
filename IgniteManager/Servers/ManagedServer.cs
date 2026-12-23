@@ -42,6 +42,7 @@ public sealed class ManagedServer(
     private List<PluginReport> _pluginReports = [];
     private bool _stopRequested;
     private bool _detached;
+    private DateTime _startedUtc;
     private int _failedStarts;
     private TaskCompletionSource _exited = Completed();
     private CancellationTokenSource _startCancellation = new();
@@ -59,6 +60,12 @@ public sealed class ManagedServer(
 
     /// <summary>True from the moment a start is accepted until the process is gone.</summary>
     public bool IsActive => State is not (ServerState.Stopped or ServerState.Crashed or ServerState.Failed) || HasProcess;
+
+    /// <summary>When the game started, for as long as its process runs.</summary>
+    public DateTime StartedUtc
+    {
+        get { lock (_sync) return _startedUtc; }
+    }
 
     private bool HasProcess
     {
@@ -226,7 +233,7 @@ public sealed class ManagedServer(
     private void TryAgainLater(LaunchMode mode, string reason, CancellationToken ct)
     {
         var delay = options.StartRetryDelays[Math.Min(_failedStarts++, options.StartRetryDelays.Length - 1)];
-        SetState(ServerState.Failed, $"{reason} Trying again in {Describe(delay)}.");
+        SetState(ServerState.Failed, $"{reason} Trying again in {RestartCountdown.Describe(delay)}.");
         StartLater(mode, delay, ct);
     }
 
@@ -242,9 +249,6 @@ public sealed class ManagedServer(
             // Someone stopped or started the server first.
         }
     });
-
-    private static string Describe(TimeSpan delay) =>
-        delay.TotalMinutes > 1 ? $"{delay.TotalMinutes:0} minutes" : $"{delay.TotalSeconds:0} seconds";
 
     public async Task StopAsync()
     {
@@ -325,10 +329,11 @@ public sealed class ManagedServer(
         await ExitedWithinAsync(TimeSpan.FromSeconds(10));
     }
 
-    public async Task RestartAsync()
+    /// <param name="keepTrying">For restarts that nobody is watching: a failed start is tried again later.</param>
+    public async Task RestartAsync(bool keepTrying = false)
     {
         await StopAsync();
-        await StartAsync(LaunchMode.Normal);
+        await StartAsync(LaunchMode.Normal, keepTrying: keepTrying);
     }
 
     /// <summary>Ends the process at once, even while another operation is waiting for it.</summary>
@@ -397,6 +402,7 @@ public sealed class ManagedServer(
             {
                 _mode = LaunchMode.Normal;
                 _runningWorld = ChosenWorld;
+                _startedUtc = DateTime.UtcNow;
             }
         }
         catch (Exception ex)
@@ -478,6 +484,7 @@ public sealed class ManagedServer(
             _process = process;
             _mode = saved.Mode;
             _runningWorld = saved.World;
+            _startedUtc = saved.StartedUtc;
             _exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             if (spec.UsesLink)
             {
@@ -566,7 +573,7 @@ public sealed class ManagedServer(
         }
 
         var delay = options.RestartDelays[recent - 1];
-        SetState(ServerState.Crashed, $"{reason} Restarting in {Describe(delay)}.");
+        SetState(ServerState.Crashed, $"{reason} Restarting in {RestartCountdown.Describe(delay)}.");
         StartLater(LaunchMode.Normal, delay, ct);
     }
 
@@ -598,7 +605,7 @@ public sealed class ManagedServer(
         if (name == LinkNames.Restart)
         {
             // Not waited for, because the server has to get its answer before it stops.
-            _ = Task.Run(RestartAsync, CancellationToken.None);
+            _ = Task.Run(() => RestartAsync(keepTrying: true), CancellationToken.None);
             return null;
         }
 
