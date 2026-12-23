@@ -62,6 +62,16 @@ Stop your servers, then update the website, the manager and the `IgniteSE1` copy
 - Every other profile becomes a server of its own, stopped, with a copy of its world and a free port.
 - The old profiles move to `Backups` in the server's data folder. No world is changed or removed.
 
+### Console commands
+
+`IgniteSE1.exe` can also send commands to a Space Engineers server that is already running, whether the manager or you started it. Run it on the same machine:
+
+- `IgniteSE1 --servers` lists the running servers.
+- `IgniteSE1 --server "My server" server status` runs one command. The server's ID works too.
+- `IgniteSE1 --server "My server" --interactive` lets you type commands until `exit`.
+
+Without `--server`, commands go to the server started by hand from the same folder. With arguments, `IgniteSE1` never starts a server. If the manager runs as a Windows service, use an administrator prompt.
+
 ### Adding a game
 
 Implement `IGameModule` from `IgniteAPI/Games` in the manager. It says which settings a server has, how to install it and how to start it, and the website builds its forms from that. Settings that live in the game's own files go through `IGameSettings`, and anything only one game can do is an `IGameFeature`. A game server that uses `LinkClient` from `IgniteAPI/Links` can also report its state and log and take commands. Programs that need none of this can be listed under `apps` in the manager's settings file instead.

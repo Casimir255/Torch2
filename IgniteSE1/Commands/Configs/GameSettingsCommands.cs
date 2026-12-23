@@ -13,7 +13,7 @@ using VRage.Game;
 namespace IgniteSE1.Commands
 {
     /// <summary>For the console. The website changes these settings through the manager.</summary>
-    [CommandGroup("config/game", "Commands to manage the game's settings", CommandTypeEnum.AdminOnly)]
+    [CommandGroup("config/game", "Commands to manage the game's settings", CommandTypeEnum.Console)]
     public class GameSettingsCommands
     {
         private readonly ICommandContext ctx;

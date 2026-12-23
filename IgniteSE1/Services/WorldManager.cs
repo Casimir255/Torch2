@@ -15,6 +15,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
+using VRage;
 using VRage.Game;
 using VRage.ObjectBuilders.Private;
 
@@ -309,7 +310,7 @@ namespace IgniteSE1.Services
         }
 
         private static bool IsTemplate(MyWorldInfo world, string template) =>
-            string.Equals(world.SessionName, template, StringComparison.OrdinalIgnoreCase)
+            string.Equals(MyTexts.GetString(world.SessionName), template, StringComparison.OrdinalIgnoreCase)
             || (string.IsNullOrEmpty(world.SessionPath) ? world.SessionDirectoryPath ?? "" : world.SessionPath).Split('\\', '/').SkipWhile(part => part != MyLocalCache.CustomWorlds).Skip(1)
                 .Take(1).Contains(template, StringComparer.OrdinalIgnoreCase);
 
