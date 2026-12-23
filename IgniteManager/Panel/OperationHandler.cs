@@ -2,6 +2,7 @@ using System.Text.Json;
 using IgniteAPI.Games;
 using IgniteAPI.Machines;
 using IgniteAPI.Plugins;
+using IgniteManager.AddOns;
 using IgniteManager.Backups;
 using IgniteManager.Configs;
 using IgniteManager.Performance;
@@ -15,7 +16,7 @@ namespace IgniteManager.Panel;
 /// </summary>
 public class OperationHandler(
     ServerSupervisor supervisor, ServerStore store, BackupService backups, PerformanceService performance,
-    MachineSettingsService machine, ILogger<OperationHandler> logger)
+    MachineSettingsService machine, AddOnService addOns, ILogger<OperationHandler> logger)
 {
     public async Task<OperationResult> HandleAsync(OperationRequest request, CancellationToken ct)
     {
@@ -145,6 +146,17 @@ public class OperationHandler(
 
             case MachineOperations.GetPerformance:
                 return OperationResult.Ok(performance.Report(request.ServerId, Payload<PerformanceRequest>(request)));
+
+            case MachineOperations.GetAddOns:
+                return OperationResult.Ok(await addOns.GetAsync(ct));
+
+            case MachineOperations.InstallAddOn:
+                await addOns.InstallAsync(Payload<AddOnRequest>(request), ct);
+                return OperationResult.Ok();
+
+            case MachineOperations.UninstallAddOn:
+                await addOns.UninstallAsync(Payload<AddOnRequest>(request), ct);
+                return OperationResult.Ok();
 
             case MachineOperations.GetLogFiles:
                 return OperationResult.Ok(LogFolder.List(LogDirectory(request.ServerId)));

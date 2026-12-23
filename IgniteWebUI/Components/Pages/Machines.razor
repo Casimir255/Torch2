@@ -65,9 +65,17 @@ else
             </MudTd>
             <MudTd DataLabel="Servers">@Instances.ActiveInstances.Values.Count(i => i.MachineId == context.Id)</MudTd>
             <MudTd Style="text-align: right">
-                <MudButton Color="Color.Primary" Size="Size.Small" Href="@($"/machines/{context.Id}/performance")">Performance</MudButton>
-                <MudButton Color="Color.Primary" Size="Size.Small" Href="@($"/machines/{context.Id}/settings")">Settings</MudButton>
-                <MudButton Color="Color.Error" Size="Size.Small" OnClick="() => RemoveAsync(context)">Remove</MudButton>
+                <div class="d-inline-flex align-center">
+                    <MudButton Color="Color.Primary" Size="Size.Small" Href="@($"/machines/{context.Id}/performance")">Performance</MudButton>
+                    <MudButton Color="Color.Primary" Size="Size.Small" Href="@($"/machines/{context.Id}/settings")">Settings</MudButton>
+                    <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" AriaLabel="@($"More for {context.Name}")">
+                        @if (connected?.Info.Games.Any(g => g.SupportsAddOns && g.IsAvailable) == true)
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.Extension" OnClick="() => ShowAddOnsAsync(connected)">Add-ons</MudMenuItem>
+                        }
+                        <MudMenuItem Icon="@Icons.Material.Filled.Delete" IconColor="Color.Error" OnClick="() => RemoveAsync(context)">Remove</MudMenuItem>
+                    </MudMenu>
+                </div>
             </MudTd>
         </RowTemplate>
     </MudTable>
@@ -94,6 +102,11 @@ else
         await dialog.Result;
         _machines = await Keys.ListAsync();
     }
+
+    private Task ShowAddOnsAsync(ConnectedMachine machine) =>
+        Dialogs.ShowAsync<AddOnsDialog>($"Add-ons on {machine.Info.MachineName}",
+            new DialogParameters<AddOnsDialog> { { d => d.MachineId, machine.Id } },
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
 
     private async Task RemoveAsync(Machine machine)
     {

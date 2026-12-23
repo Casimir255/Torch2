@@ -14,6 +14,9 @@
 
   <Target Name="CopyToInstallFolder" AfterTargets="Build">
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(InstallFolder)PluginFormats" />
+    <!-- Fails while these programs run and have an older one, which they keep until the next build. -->
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ManagerFolder)PluginFormats" Condition="Exists('$(ManagerFolder)')" SkipUnchangedFiles="true" Retries="0" ContinueOnError="true" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(WebsiteFolder)PluginFormats" Condition="Exists('$(WebsiteFolder)')" SkipUnchangedFiles="true" Retries="0" ContinueOnError="true" />
   </Target>
 
 </Project>
