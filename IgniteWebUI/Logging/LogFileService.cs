@@ -6,6 +6,7 @@ using IgniteAPI.Machines;
 using IgniteWebUI.Configs;
 using IgniteWebUI.Services.InstanceServices;
 using IgniteWebUI.Services.Machines;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Net.Http.Headers;
 
 namespace IgniteWebUI.Logging
@@ -142,6 +143,10 @@ namespace IgniteWebUI.Logging
 
                 var missing = lists.Where(l => l.Found.Problem != null).Select(l => $"{l.Place.Name}: {l.Found.Problem}").ToList();
                 SetHeaders(http.Response, MediaTypeNames.Application.Zip, $"{(server == null ? "Logs" : places[0].Name)} {day:yyyy-MM-dd}.zip");
+
+                // ZipArchive still ends each file with a few small writes that aren't asynchronous.
+                if (http.Features.Get<IHttpBodyControlFeature>() is { } body)
+                    body.AllowSynchronousIO = true;
 
                 var ct = http.RequestAborted;
                 await using var zip = await ZipArchive.CreateAsync(http.Response.Body, ZipArchiveMode.Create, leaveOpen: true, entryNameEncoding: null, ct);
