@@ -3,6 +3,7 @@ using IgniteAPI.DTOs.WebSockets;
 using IgniteAPI.Links;
 using IgniteAPI.Machines;
 using IgniteAPI.Models;
+using IgniteAPI.Models.SE1;
 using InstanceUtils.Logging;
 using InstanceUtils.Services;
 using InstanceUtils.Services.Commands.Contexts;
@@ -28,10 +29,11 @@ namespace IgniteSE1.Services
         private readonly ServerStateService _serverState;
         private readonly CommandService _commands;
         private readonly GameService _game;
+        private readonly WorldCopyService _copies;
         private readonly IServiceProvider _provider;
 
         public ManagerLinkService(ManagerLink link, ConfigService configs, WorldManager worlds, ServerStateService serverState,
-            CommandService commands, GameService game, GameChatService chat, IServiceProvider provider)
+            CommandService commands, GameService game, GameChatService chat, WorldCopyService copies, IServiceProvider provider)
         {
             _link = link;
             _configs = configs;
@@ -39,6 +41,7 @@ namespace IgniteSE1.Services
             _serverState = serverState;
             _commands = commands;
             _game = game;
+            _copies = copies;
             _provider = provider;
 
             if (_link.Client == null)
@@ -163,6 +166,13 @@ namespace IgniteSE1.Services
 
                 case LinkNames.Command:
                     return await RunCommandAsync(payload.Deserialize<LinkCommand>(MachineProtocol.JsonOptions));
+
+                case SE1Requests.CopyWorld:
+                    await _copies.CopyAsync(payload.Deserialize<WorldCopyRequest>(MachineProtocol.JsonOptions));
+                    return null;
+
+                case SE1Requests.Announce:
+                    return await _copies.AnnounceAsync(payload.GetString());
 
                 default:
                     throw new InvalidOperationException($"IgniteSE1 doesn't know the request '{name}'.");

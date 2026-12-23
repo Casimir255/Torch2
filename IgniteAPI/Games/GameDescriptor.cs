@@ -68,5 +68,8 @@ namespace IgniteAPI.Games
     {
         public const string Worlds = "worlds";
         public const string Chat = "chat";
+
+        /// <summary>Offered by modules that implement <see cref="IWorldBackups"/>.</summary>
+        public const string Backups = "backups";
     }
 }
