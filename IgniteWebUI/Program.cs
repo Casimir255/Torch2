@@ -11,6 +11,7 @@ using IgniteAPI.Machines;
 using IgniteAPI.Plugins;
 using IgniteWebUI.Services;
 using IgniteWebUI.Services.Accounts;
+using IgniteWebUI.Services.Files;
 using IgniteWebUI.Services.InstanceServices;
 using IgniteWebUI.Services.Machines;
 using IgniteWebUI.Services.Worlds;
@@ -138,6 +139,7 @@ namespace IgniteWebUI
             app.MapLogDownloads();
             app.MapBackupDownloads();
             app.MapWorldSettingsDownloads();
+            app.MapFileDownloads();
             app.MapHub<MachineHub>(MachineProtocol.HubPath);
 
             app.MapStaticAssets().AllowAnonymous();

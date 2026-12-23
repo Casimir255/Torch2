@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using IgniteAPI.Games;
 using IgniteAPI.Machines;
+using IgniteManager.Files;
 using IgniteManager.Servers;
 
 namespace IgniteManager.Backups;
@@ -13,7 +14,8 @@ namespace IgniteManager.Backups;
 /// <remarks>
 /// Work on a server's files takes the server's lifecycle first and the backup lock second, never the other way round.
 /// </remarks>
-public sealed class BackupService(ServerSupervisor supervisor, BackupStore store, ServerOptions options, ILogger<BackupService> logger)
+public sealed class BackupService(
+    ServerSupervisor supervisor, BackupStore store, ServerFiles files, ServerOptions options, ILogger<BackupService> logger)
     : BackgroundService, IServerHooks
 {
     private static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(20);
@@ -121,13 +123,13 @@ public sealed class BackupService(ServerSupervisor supervisor, BackupStore store
         Begin(server, "The backup didn't work.", () => CreateAsync(server, world, BackupReason.Manual, CancellationToken.None));
     }
 
-    public void BeginRestore(string serverId, string backupId, bool withSettings)
+    public void BeginRestore(string serverId, string backupId, bool withSettings, bool withServerFiles)
     {
         var server = Supported(serverId);
         var backup = store.Get(serverId, backupId);
         EnsureIdle(server);
         LiveOf(server).Activity = "Checking the backup";
-        Begin(server, "The restore didn't work.", () => RestoreAsync(server, backup, withSettings));
+        Begin(server, "The restore didn't work.", () => RestoreAsync(server, backup, withSettings, withServerFiles && backup.HasServerFiles));
     }
 
     /// <summary>Adds the backup as another world and returns its name. The current world isn't touched.</summary>
@@ -359,6 +361,8 @@ public sealed class BackupService(ServerSupervisor supervisor, BackupStore store
                 File.Copy(path, Path.Combine(work, BackupArchive.CompanionFolder, name));
             }
 
+            manifest.Backup.HasServerFiles = await Task.Run(() => files.CopyForBackup(server, Path.Combine(work, BackupArchive.ServerFolder)), timeout.Token);
+
             if (activity == null)
                 SetActivity(server, "Storing and checking the backup");
             await store.AddAsync(id, work, manifest, timeout.Token);
@@ -461,7 +465,7 @@ public sealed class BackupService(ServerSupervisor supervisor, BackupStore store
 
     #region Restoring
 
-    private async Task RestoreAsync(ManagedServer server, WorldBackup backup, bool withSettings)
+    private async Task RestoreAsync(ManagedServer server, WorldBackup backup, bool withSettings, bool withServerFiles)
     {
         var id = server.Definition.Id;
         var game = Game(server);
@@ -487,13 +491,17 @@ public sealed class BackupService(ServerSupervisor supervisor, BackupStore store
             {
                 SetActivity(server, "Putting the backup in place");
                 staging.Replace(folder, game.GetCompanionFiles(context, backup.World));
+                files.DropWaitingIn(server, folder); // Those changes were meant for the world as it was.
+                if (withServerFiles)
+                    files.RestoreFromBackup(server, Path.Combine(staging.Unpacked, BackupArchive.ServerFolder));
                 var state = store.LoadState(id);
                 state.LastRestore = new RestoreRecord
                 {
                     World = backup.World,
                     ToUtc = backup.CreatedUtc,
                     UndoId = before?.Id ?? "",
-                    WithSettings = withSettings
+                    WithSettings = withSettings,
+                    WithServerFiles = withServerFiles
                 };
                 store.SaveState(id, state);
             }
@@ -506,7 +514,7 @@ public sealed class BackupService(ServerSupervisor supervisor, BackupStore store
                 settingsProblem = await RestoreSettingsAsync(server, manifest);
         }
 
-        if (server.IsActive && !IsSame(backup.World, server.CurrentWorld))
+        if (server.IsActive && !withServerFiles && !IsSame(backup.World, server.CurrentWorld))
         {
             await ReplaceAsync();
             await RefreshWorldsAsync(server);

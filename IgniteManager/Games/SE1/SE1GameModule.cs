@@ -4,6 +4,7 @@ using IgniteAPI.Games;
 using IgniteAPI.Links;
 using IgniteAPI.Machines;
 using IgniteAPI.Models.SE1;
+using IgniteAPI.Plugins;
 using IgniteManager.Configs;
 using IgniteManager.Servers;
 using IgniteManager.Steam;
@@ -11,7 +12,7 @@ using IgniteManager.Steam;
 namespace IgniteManager.Games.SE1;
 
 /// <summary>Space Engineers. Each server is an IgniteSE1 process, which loads the game and talks back over the link.</summary>
-public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGameMods, IWorldBackups, IPlayerMessages, IServerRequests, IWorldSettings
+public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGameMods, IWorldBackups, IPlayerMessages, IServerRequests, IWorldSettings, IServerFiles
 {
     private const int DedicatedServerAppId = 298740;
     private const string World = "world";
@@ -64,6 +65,7 @@ public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGame
             SupportsMods = true,
             SupportsWorldSettings = true,
             SupportsPlugins = true,
+            SupportsFiles = true,
             Settings =
             [
                 new()
@@ -235,6 +237,8 @@ public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGame
             server.Id, payload.Deserialize<List<ModVersion>>(MachineProtocol.JsonOptions) ?? [], progress, server.WriteLog, ct),
         _ => throw new GameOperationException($"The manager doesn't know the request '{name}'.")
     };
+
+    public ServerFileRules GetFileRules(ServerContext server, string? world, IReadOnlyList<PluginChoice> plugins) => SE1Files.GetRules(server, world, plugins);
 
     public IReadOnlyList<string> GetWorlds(ServerContext server) => new SE1ServerFolder(server.DataDirectory).GetWorldNames();
 

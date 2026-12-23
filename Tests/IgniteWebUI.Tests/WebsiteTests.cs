@@ -14,6 +14,7 @@ using IgniteManager.Servers;
 using IgniteWebUI.Configs;
 using IgniteWebUI.Logging;
 using IgniteWebUI.Services.Accounts;
+using IgniteWebUI.Services.Files;
 using IgniteWebUI.Services.InstanceServices;
 using IgniteWebUI.Services.Machines;
 using IgniteWebUI.Services.ModServices;
@@ -598,6 +599,55 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         await manager.StopAsync();
         await WaitAsync(() => Get<MachineRegistry>().Machines.Count == 0, "the manager to go");
         Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync(link)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ServerFiles_GoBothWays()
+    {
+        using var manager = await StartManagerAsync();
+        await WaitAsync(() => Get<MachineRegistry>().Machines.Count == 1, "the manager to connect");
+        var created = await manager.Services.GetRequiredService<ServerSupervisor>().CreateAsync(new CreateServerRequest
+        {
+            GameId = "se1",
+            Configuration = new() { Name = "Space", Settings = { ["port"] = SettingValues.ToElement(1005) } }
+        });
+        var id = created.Definition.Id;
+        await WaitAsync(() => Get<InstanceManager>().GetInstanceByID(id) != null, "the server");
+        var server = Get<InstanceManager>().GetInstanceByID(id)!;
+        var data = Path.Combine(_folder, "manager", "Servers", id, "data");
+        Directory.CreateDirectory(data);
+
+        // One needs several parts, one ends exactly with a part and one is empty.
+        foreach (var size in new[] { FilePart.MaxSize * 2 + 12345, FilePart.MaxSize, 0 })
+        {
+            var content = new byte[size];
+            new Random(1).NextBytes(content);
+            var request = new PlaceFileRequest { Path = $"my file & {size}.dat" };
+            Assert.Null(await Get<MachineRegistry>().UploadAsync(server, new MemoryStream(content), request));
+            Assert.Equal(content, await File.ReadAllBytesAsync(Path.Combine(data, request.Path)));
+        }
+
+        Assert.Contains("Programs", await Get<MachineRegistry>().UploadAsync(server, new MemoryStream([1]), new PlaceFileRequest { Path = "bad.dll" }));
+
+        // The most text that can be edited, with letters that need more room on the way.
+        var text = new string('é', FileText.MaxBytes / 2);
+        await File.WriteAllTextAsync(Path.Combine(data, "big.txt"), "x");
+        var saved = await Get<MachineRegistry>().ExecuteAsync(server.MachineId, MachineOperations.SaveFile, id, new SaveFileRequest { Path = "big.txt", Text = text });
+        Assert.True(saved.Success, saved.Message);
+        var opened = await Get<MachineRegistry>().ExecuteAsync(server.MachineId, MachineOperations.OpenFile, id, new FileRequest { Path = "big.txt" });
+        Assert.Equal(text, opened.Data!.Value.Deserialize<FileText>(MachineProtocol.JsonOptions)!.Text);
+
+        await CreateUserAsync();
+        using var browser = Browser();
+        var link = FileTransfers.Link(id, $"my file & {FilePart.MaxSize * 2 + 12345}.dat");
+        Assert.Equal(HttpStatusCode.Redirect, (await browser.GetAsync(link)).StatusCode);
+        await SignInAsync(browser, Password);
+        Assert.Equal(FilePart.MaxSize * 2 + 12345, (await browser.GetByteArrayAsync(link)).Length);
+        Assert.Empty(await browser.GetByteArrayAsync(FileTransfers.Link(id, "my file & 0.dat")));
+        foreach (var name in new[] { "gone.txt", "cfg.yml", "../server.json", "" })
+            Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync(FileTransfers.Link(id, name))).StatusCode);
+
+        await manager.StopAsync();
     }
 
     [Fact]

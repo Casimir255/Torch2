@@ -4,6 +4,7 @@ using IgniteAPI.Machines;
 using IgniteAPI.Plugins;
 using IgniteManager.Backups;
 using IgniteManager.Configs;
+using IgniteManager.Files;
 using IgniteManager.Performance;
 using IgniteManager.Servers;
 
@@ -14,7 +15,8 @@ namespace IgniteManager.Panel;
 /// their outcome shows in the server's state.
 /// </summary>
 public class OperationHandler(
-    ServerSupervisor supervisor, ServerStore store, BackupService backups, PerformanceService performance, ILogger<OperationHandler> logger)
+    ServerSupervisor supervisor, ServerStore store, BackupService backups, ServerFiles files, PerformanceService performance,
+    ILogger<OperationHandler> logger)
 {
     public async Task<OperationResult> HandleAsync(OperationRequest request, CancellationToken ct)
     {
@@ -156,7 +158,7 @@ public class OperationHandler(
 
             case MachineOperations.RestoreBackup:
                 var restore = Payload<BackupRequest>(request);
-                backups.BeginRestore(request.ServerId, restore.BackupId, restore.WithSettings);
+                backups.BeginRestore(request.ServerId, restore.BackupId, restore.WithSettings, restore.WithServerFiles);
                 return OperationResult.Ok();
 
             case MachineOperations.OpenBackupAsWorld:
@@ -181,6 +183,45 @@ public class OperationHandler(
 
             case MachineOperations.DismissUndo:
                 backups.DismissUndo(request.ServerId);
+                return OperationResult.Ok();
+
+            case MachineOperations.ListFiles:
+                return OperationResult.Ok(files.List(supervisor.Get(request.ServerId), Payload<FileRequest>(request).Path));
+
+            case MachineOperations.OpenFile:
+                return OperationResult.Ok(files.Open(supervisor.Get(request.ServerId), Payload<FileRequest>(request).Path));
+
+            case MachineOperations.ReadFile:
+                var read = Payload<FileRequest>(request);
+                return OperationResult.Ok(files.Read(supervisor.Get(request.ServerId), read.Path, read.Offset));
+
+            case MachineOperations.SaveFile:
+                return OperationResult.Ok(files.Save(supervisor.Get(request.ServerId), Payload<SaveFileRequest>(request)));
+
+            case MachineOperations.UploadFile:
+                return OperationResult.Ok(message: files.Upload(supervisor.Get(request.ServerId), Payload<UploadPart>(request)));
+
+            case MachineOperations.PlaceFile:
+                files.PlaceUpload(supervisor.Get(request.ServerId), Payload<PlaceFileRequest>(request));
+                return OperationResult.Ok();
+
+            case MachineOperations.RenameFile:
+                files.Rename(supervisor.Get(request.ServerId), Payload<RenameFileRequest>(request));
+                return OperationResult.Ok();
+
+            case MachineOperations.DeleteFile:
+                files.Delete(supervisor.Get(request.ServerId), Payload<FileChangeRequest>(request));
+                return OperationResult.Ok();
+
+            case MachineOperations.CancelFile:
+                files.Cancel(supervisor.Get(request.ServerId), Payload<FileRequest>(request).Path);
+                return OperationResult.Ok();
+
+            case MachineOperations.GetFileChanges:
+                return OperationResult.Ok(files.GetChanges(supervisor.Get(request.ServerId)));
+
+            case MachineOperations.UndoFile:
+                files.Undo(supervisor.Get(request.ServerId), Payload<UndoFileRequest>(request));
                 return OperationResult.Ok();
 
             default:

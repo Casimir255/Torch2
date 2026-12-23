@@ -33,6 +33,9 @@ public static class ServerPages
         if (game?.SupportsPlugins == true)
             pages.Add(new("plugins", "Plugins", Icons.Material.Filled.Power));
 
+        if (game?.SupportsFiles == true)
+            pages.Add(new("files", "Files", Icons.Material.Filled.Folder));
+
         // Features without a page of their own get a generic one.
         foreach (var feature in game?.Features.Where(f => !HasOwnPage.Contains(f.Id)) ?? [])
             pages.Add(new($"features/{feature.Id}", feature.Name, Icons.Material.Filled.Tune));

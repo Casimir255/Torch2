@@ -6,6 +6,7 @@ using IgniteAPI.Games;
 using IgniteAPI.Machines;
 using IgniteAPI.Plugins;
 using IgniteManager.Configs;
+using IgniteManager.Files;
 using IgniteManager.Plugins;
 
 namespace IgniteManager.Servers;
@@ -16,6 +17,7 @@ public sealed class ServerSupervisor(
     ServerStore store,
     InstallUsage installs,
     ServerPlugins plugins,
+    ServerFiles files,
     ServerOptions options,
     ManagerConfig config,
     ILogger<ServerSupervisor> logger) : IHostedService
@@ -327,6 +329,7 @@ public sealed class ServerSupervisor(
 
             await server.StopAsync(); // Cancels a restart that is still waiting after a crash.
             store.Delete(serverId);
+            files.Forget(serverId);
             _servers.TryRemove(serverId, out _);
             ServersChanged?.Invoke();
         }
@@ -466,7 +469,7 @@ public sealed class ServerSupervisor(
 
     private ManagedServer Add(ServerDefinition definition, IGameModule game)
     {
-        var server = new ManagedServer(definition, game, store, installs, plugins, options, Upgrade, () => Hooks, logger);
+        var server = new ManagedServer(definition, game, store, installs, plugins, files, options, Upgrade, () => Hooks, logger);
         server.Changed += _ => ServersChanged?.Invoke();
         server.EventRaised += e => EventRaised?.Invoke(e);
         _servers[definition.Id] = server;

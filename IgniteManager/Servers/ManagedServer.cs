@@ -7,6 +7,7 @@ using IgniteAPI.Games;
 using IgniteAPI.Links;
 using IgniteAPI.Machines;
 using IgniteAPI.Plugins;
+using IgniteManager.Files;
 using IgniteManager.Plugins;
 
 namespace IgniteManager.Servers;
@@ -18,6 +19,7 @@ public sealed class ManagedServer(
     ServerStore store,
     InstallUsage installs,
     ServerPlugins plugins,
+    ServerFiles files,
     ServerOptions options,
     Action<ManagedServer> upgrade,
     Func<IServerHooks?> hooks,
@@ -230,6 +232,7 @@ public sealed class ManagedServer(
                 if (hooks() is { } after)
                     await after.BeforeLaunchAsync(this, progress, ct);
                 ct.ThrowIfCancellationRequested();
+                files.ApplyWaiting(this);
 
                 WarnAboutUsedPorts();
                 SetState(ServerState.Starting);
@@ -447,6 +450,7 @@ public sealed class ManagedServer(
             await PreparePluginsAsync(progress, CancellationToken.None);
             if (hooks() is { } before)
                 await before.BeforeLaunchAsync(this, progress, CancellationToken.None);
+            files.ApplyWaiting(this);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             var context = CreateContext();
             await context.Link!.RequestAsync(LinkNames.Start, game.CreateLaunch(context, LaunchMode.Normal).Environment, timeout.Token);

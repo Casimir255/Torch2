@@ -4,6 +4,7 @@ using IgniteAPI.Links;
 using IgniteAPI.Machines;
 using IgniteManager.Backups;
 using IgniteManager.Configs;
+using IgniteManager.Files;
 using IgniteManager.Games;
 using IgniteManager.Games.Apps;
 using IgniteManager.Games.SE1;
@@ -14,8 +15,18 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace IgniteManager.Tests;
 
 /// <summary>A game with a link, run by the FakeGameHost process.</summary>
-internal class FakeGame : IGameModule, IWorldBackups, IPlayerMessages, IServerRequests
+internal class FakeGame : IGameModule, IWorldBackups, IPlayerMessages, IServerRequests, IServerFiles
 {
+    public ServerFileRules GetFileRules(ServerContext server, string? world, IReadOnlyList<IgniteAPI.Plugins.PluginChoice> plugins) => new()
+    {
+        Hidden = { "secret.json", "Data/*/hidden.txt" },
+        Fixed = { "Worlds", "Worlds/*" },
+        InUse = { $"Worlds/{world}" },
+        NotInUse = { $"Worlds/{world}/Storage" },
+        BackupFolders = { "", "Config/Storage" },
+        IsBackedUp = path => path.EndsWith(".cfg")
+    };
+
     public string? Version { get; set; }
     public bool HasNewMods { get; set; }
     public bool FailCopy { get; set; }
@@ -133,6 +144,7 @@ internal sealed class TestEnvironment : IAsyncDisposable
     public ServerSupervisor Supervisor { get; private set; }
     public ServerStore Store { get; private set; } = null!;
     public ServerPlugins PluginService { get; private set; } = null!;
+    public ServerFiles Files { get; private set; } = null!;
     public List<ServerEvent> Events { get; } = [];
 
     public TestEnvironment()
@@ -155,6 +167,7 @@ internal sealed class TestEnvironment : IAsyncDisposable
             Store,
             installs,
             PluginService = new ServerPlugins(new PluginStore(Config, Plugins, Store, NullLogger<PluginStore>.Instance), NullLogger<ServerPlugins>.Instance),
+            Files = new ServerFiles(new FileHistory(Config), Store, NullLogger<ServerFiles>.Instance),
             new ServerOptions
             {
                 PlayerWarning = TimeSpan.FromMilliseconds(100),
@@ -178,7 +191,7 @@ internal sealed class TestEnvironment : IAsyncDisposable
     {
         BackupStore = new BackupStore(Config, NullLogger<BackupStore>.Instance);
         var options = new ServerOptions { PlayerWarning = TimeSpan.FromMilliseconds(100) };
-        var backups = new BackupService(Supervisor, BackupStore, options, NullLogger<BackupService>.Instance);
+        var backups = new BackupService(Supervisor, BackupStore, Files, options, NullLogger<BackupService>.Instance);
         Supervisor.Hooks = backups;
         return backups;
     }

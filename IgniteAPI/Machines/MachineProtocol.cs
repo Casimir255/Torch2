@@ -103,6 +103,39 @@ namespace IgniteAPI.Machines
         /// <summary>Takes a <see cref="BackupPartRequest"/> and returns a <see cref="FilePart"/> of the backup's zip.</summary>
         public const string ReadBackup = "backups.read";
         public const string DismissUndo = "backups.dismiss";
+
+        /// <summary>Takes a <see cref="FileRequest"/> and answers with a <see cref="FolderListing"/>.</summary>
+        public const string ListFiles = "files.list";
+
+        /// <summary>Takes a <see cref="FileRequest"/> and answers with a <see cref="FileText"/>.</summary>
+        public const string OpenFile = "files.open";
+
+        /// <summary>Takes a <see cref="FileRequest"/> and answers with a <see cref="FilePart"/>.</summary>
+        public const string ReadFile = "files.read";
+
+        /// <summary>Takes a <see cref="SaveFileRequest"/> and answers with a <see cref="SaveFileResult"/>.</summary>
+        public const string SaveFile = "files.save";
+
+        /// <summary>Takes an <see cref="UploadPart"/> and answers with the upload's id.</summary>
+        public const string UploadFile = "files.upload";
+
+        /// <summary>Takes a <see cref="PlaceFileRequest"/>.</summary>
+        public const string PlaceFile = "files.place";
+
+        /// <summary>Takes a <see cref="RenameFileRequest"/>.</summary>
+        public const string RenameFile = "files.rename";
+
+        /// <summary>Takes a <see cref="FileChangeRequest"/>.</summary>
+        public const string DeleteFile = "files.delete";
+
+        /// <summary>Takes a <see cref="FileRequest"/>. Forgets the version that waits for the next start.</summary>
+        public const string CancelFile = "files.cancel";
+
+        /// <summary>Answers with a list of <see cref="FileChange"/>, newest first.</summary>
+        public const string GetFileChanges = "files.changes";
+
+        /// <summary>Takes an <see cref="UndoFileRequest"/>.</summary>
+        public const string UndoFile = "files.undo";
     }
 
     /// <summary>Events a server can send. The website ignores names it doesn't know.</summary>

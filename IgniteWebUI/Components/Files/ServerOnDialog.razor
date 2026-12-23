@@ -1,0 +1,25 @@
+@* Asks when a file changes, because a mod or plugin on a running server can overwrite it. Closes with true for the next start. *@
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="2">
+            <MudText><b>Save at next start</b> is safest. The change waits and is made when the server starts again.</MudText>
+            <MudText><b>Save now</b> changes the file right away. Most mods and plugins only read it when they start, and some overwrite it when the server stops.</MudText>
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()">Cancel</MudButton>
+        <MudButton Variant="Variant.Outlined" OnClick="() => Dialog.Close(DialogResult.Ok(false))">Save now</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => Dialog.Close(DialogResult.Ok(true))">Save at next start</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+
+    /// <summary>Returns whether to wait for the next start, or null when the person changed their mind.</summary>
+    public static async Task<bool?> AskAsync(IDialogService dialogs)
+    {
+        var dialog = await dialogs.ShowAsync<ServerOnDialog>("The server is on", new DialogOptions { MaxWidth = MaxWidth.Small, CloseOnEscapeKey = true });
+        return await dialog.Result is { Canceled: false, Data: bool atNextStart } ? atNextStart : null;
+    }
+}
