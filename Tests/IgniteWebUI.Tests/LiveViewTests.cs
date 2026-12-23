@@ -47,33 +47,33 @@ public sealed class LiveViewTests : IAsyncLifetime
 
     private static List<string> Rows(IRenderedComponent<LogView> view) => [.. view.FindAll(".live-row .live-text").Select(r => r.TextContent.Trim())];
 
-    private static void Press(IRenderedComponent<LogView> view, string label) =>
-        view.FindAll("button").First(b => b.TextContent.Trim().StartsWith(label)).Click();
+    private static Task Press(IRenderedComponent<LogView> view, string label) =>
+        view.FindAll("button").First(b => b.TextContent.Trim().StartsWith(label)).ClickAsync();
 
     [Fact]
-    public void Levels_IncludeEverythingWorseWhateverTheGameCallsThem()
+    public async Task Levels_IncludeEverythingWorseWhateverTheGameCallsThem()
     {
         foreach (var level in new[] { "Trace", "Information", "Warning", "Error", "Critical" })
             Log(level, level);
         var view = _browser.Render<LogView>();
         Assert.Equal(5, Rows(view).Count);
 
-        Press(view, "Warnings and errors");
+        await Press(view, "Warnings and errors");
         Assert.Equal(["Warning", "Error", "Critical"], Rows(view));
-        Press(view, "Errors");
+        await Press(view, "Errors");
         Assert.Equal(["Error", "Critical"], Rows(view));
     }
 
     [Fact]
-    public void LongMessages_OpenWhenAsked()
+    public async Task LongMessages_OpenWhenAsked()
     {
         Log("It broke\r\n   at One()\r\n   at Two()", "Error");
         var view = _browser.Render<LogView>();
         Assert.DoesNotContain("Two()", view.Markup);
 
-        Press(view, "2 more lines");
+        await Press(view, "2 more lines");
         Assert.Contains("Two()", view.Markup);
-        Press(view, "Show less");
+        await Press(view, "Show less");
         Assert.DoesNotContain("Two()", view.Markup);
     }
 
@@ -101,18 +101,18 @@ public sealed class LiveViewTests : IAsyncLifetime
         view.WaitForAssertion(() => Assert.Contains("2 new", view.Markup));
         Assert.Equal(["first"], Rows(view));
 
-        Press(view, "2 new");
+        await Press(view, "2 new");
         view.WaitForAssertion(() => Assert.Equal(["first", "second", "third"], Rows(view)));
 
-        Press(view, "Pause");
+        await Press(view, "Pause");
         Log("fourth");
         view.WaitForAssertion(() => Assert.Contains("1 new", view.Markup));
-        Press(view, "Resume");
+        await Press(view, "Resume");
         view.WaitForAssertion(() => Assert.Equal(4, Rows(view).Count));
     }
 
     [Fact]
-    public void OlderLines_AreDrawnWhenAsked()
+    public async Task OlderLines_AreDrawnWhenAsked()
     {
         for (var i = 0; i < 650; i++)
             Log($"line {i}");
@@ -120,22 +120,22 @@ public sealed class LiveViewTests : IAsyncLifetime
         Assert.Equal(500, Rows(view).Count);
         Assert.Equal("line 649", Rows(view)[^1]);
 
-        Press(view, "Show older lines");
+        await Press(view, "Show older lines");
         Assert.Equal(650, Rows(view).Count);
     }
 
     [Fact]
-    public void Clear_OnlyEmptiesThePage()
+    public async Task Clear_OnlyEmptiesThePage()
     {
         Log("old");
         var view = _browser.Render<LogView>();
-        Press(view, "Clear");
+        await Press(view, "Clear");
         view.WaitForAssertion(() => Assert.Empty(Rows(view)));
         Assert.Single(_logs.GetHistory("One"));
 
         Log("new");
         view.WaitForAssertion(() => Assert.Equal(["new"], Rows(view)));
-        Press(view, "Show cleared lines");
+        await Press(view, "Show cleared lines");
         view.WaitForAssertion(() => Assert.Equal(["old", "new"], Rows(view)));
     }
 
@@ -151,14 +151,14 @@ public sealed class LiveViewTests : IAsyncLifetime
     }
 
     [Fact]
-    public void Chat_HasAButtonForEachChannelInUse()
+    public async Task Chat_HasAButtonForEachChannelInUse()
     {
         foreach (var (channel, text) in new[] { ("Global", "hello"), ("GlobalScripted", "restarting"), ("SomethingNew", "hm") })
             _chat.Append("One", new ChatMessage { DisplayName = "Mara", Channel = channel, Message = text, Timestamp = Start.AddSeconds(_count++) }, "One");
         var view = _browser.Render<ChatView>();
         Assert.Equal(["All 3", "Global 1", "Server 1", "SomethingNew 1"], view.FindAll(".live-filters button").Select(b => b.TextContent.Trim()));
 
-        view.FindAll(".live-filters button")[2].Click();
+        await view.FindAll(".live-filters button")[2].ClickAsync();
         Assert.Equal("Mara: restarting", view.Find(".live-text").TextContent.Trim());
     }
 

@@ -118,8 +118,8 @@ public sealed class DashboardTests : IAsyncLifetime
     private IRenderedComponent<DashboardGrid> Show(string id, params WidgetPlacement[] widgets) => _browser.Render<DashboardGrid>(p => p
         .Add(d => d.Id, id).Add(d => d.Title, "Test").Add(d => d.Default, widgets));
 
-    private static void Click(IRenderedComponent<DashboardGrid> page, string text) =>
-        page.FindAll("button").Single(b => b.TextContent.Trim() == text).Click();
+    private static Task Click(IRenderedComponent<DashboardGrid> page, string text) =>
+        page.FindAll("button").Single(b => b.TextContent.Trim() == text).ClickAsync();
 
     [Fact]
     public void EveryStandardWidget_Exists()
@@ -172,7 +172,7 @@ public sealed class DashboardTests : IAsyncLifetime
     public async Task ReadyWidget_KeepsItsSettingsAndTitle()
     {
         var page = Show("a");
-        Click(page, "Edit");
+        await Click(page, "Edit");
         await page.InvokeAsync(() => page.Instance.Drag("fakeplugin.votes/Alpha votes", 0, 0, false));
         await page.InvokeAsync(() => page.Instance.EndDrag(true));
         Assert.Contains("12 votes", page.Markup);
@@ -202,17 +202,17 @@ public sealed class DashboardTests : IAsyncLifetime
         await page.InvokeAsync(() => page.Instance.Drag(a.Id.ToString(), 8, 0, false));
         Assert.Contains("--x:1;", page.Find($"[data-id='{a.Id}']").GetAttribute("style"));
 
-        Click(page, "Edit");
+        await Click(page, "Edit");
         await page.InvokeAsync(() => page.Instance.Drag(a.Id.ToString(), 8, 0, false));
         await page.InvokeAsync(() => page.Instance.EndDrag(true));
         Assert.Contains("--x:9;", page.Find($"[data-id='{a.Id}']").GetAttribute("style"));
-        Click(page, "Cancel");
+        await Click(page, "Cancel");
         Assert.Contains("--x:1;", page.Find($"[data-id='{a.Id}']").GetAttribute("style"));
 
-        Click(page, "Edit");
+        await Click(page, "Edit");
         await page.InvokeAsync(() => page.Instance.Drag(a.Id.ToString(), 8, 0, false));
         await page.InvokeAsync(() => page.Instance.EndDrag(true));
-        Click(page, "Save");
+        await Click(page, "Save");
         other.WaitForAssertion(() => Assert.Contains("--x:9;", other.Find($"[data-id='{a.Id}']").GetAttribute("style")));
         Assert.Equal(8, new DashboardStore(_folder, NullLogger<DashboardStore>.Instance).Load("a")!.Single(w => w.Id == a.Id).X);
     }
@@ -221,7 +221,7 @@ public sealed class DashboardTests : IAsyncLifetime
     public async Task DroppedNewWidget_IsAddedAndACancelledOneIsNot()
     {
         var page = Show("a");
-        Click(page, "Edit");
+        await Click(page, "Edit");
         await page.InvokeAsync(() => page.Instance.Drag("core.note", 2, 0, false));
         await page.InvokeAsync(() => page.Instance.EndDrag(false));
         Assert.Empty(page.FindAll(".widget"));
@@ -235,7 +235,7 @@ public sealed class DashboardTests : IAsyncLifetime
     {
         var log = WidgetPlacement.At("core.log", 6, 0, 6, 4);
         var page = Show("a", log);
-        Click(page, "Edit");
+        await Click(page, "Edit");
         await page.InvokeAsync(() => page.Instance.Drag(log.Id.ToString(), 1, 1, true));
         Assert.Contains("--x:7;--y:1;--w:3;--h:2;", page.Find(".widget").GetAttribute("style"));
         await page.InvokeAsync(() => page.Instance.Drag(log.Id.ToString(), 20, 5, true));
