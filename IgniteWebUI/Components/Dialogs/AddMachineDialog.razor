@@ -23,5 +23,5 @@
 
     private string _command = "";
 
-    protected override void OnInitialized() => _command = $"IgniteManager enroll {Navigation.BaseUri.TrimEnd('/')} {Keys.CreateCode()}";
+    protected override void OnInitialized() => _command = EnrollCommand.Create("IgniteManager", Navigation.BaseUri, Keys.CreateCode());
 }
