@@ -22,7 +22,7 @@
     {
         @* Export and copy use what is saved, so unsaved changes would be missing without notice. *@
         var hint = HasChanges ? "Save or discard your changes first" : null;
-        <MudFileUpload T="IBrowserFile" @ref="_upload" Style="display: flex" Accept=".sbc,.cfg,.xml" FilesChanged="ImportAsync" Disabled="_busy">
+        <MudFileUpload T="IBrowserFile" @ref="_upload" Accept=".sbc,.cfg,.xml" FilesChanged="ImportAsync" Disabled="_busy">
             <CustomContent Context="upload">
                 <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.FileUpload" Disabled="_busy" OnClick="@upload.OpenFilePickerAsync">Import</MudButton>
             </CustomContent>

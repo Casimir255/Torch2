@@ -6,6 +6,8 @@
 .page-header h2 { font-size: 1.125rem; }
 .page-header p { max-width: 70ch; margin: 4px 0 0; font-size: .875rem; color: var(--mud-palette-text-secondary); }
 .page-header .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* An empty list of chosen files has a margin, which would push the button out of line with the others. */
+.page-header .mud-file-upload-files:empty { display: none; }
 
 /* Blazor moves the focus here after a page change, for screen readers. */
 h1:focus { outline: none; }
