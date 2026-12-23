@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net481</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <!-- The folder that has Torch2.PluginsAPI.dll. It is the one with IgniteSE1.exe: Hosts\SE1 in the manager's folder. -->
+    <Torch2Folder Condition="'$(Torch2Folder)' == ''">C:\Torch2\Manager\Hosts\SE1</Torch2Folder>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The server has this library itself, so it isn't copied to the plugin. -->
+    <Reference Include="Torch2.PluginsAPI" HintPath="$(Torch2Folder)\Torch2.PluginsAPI.dll" Private="false" />
+    <!-- Makes the build output a folder that a server can load. -->
+    <None Update="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Makes the package for the website: bin\RemindersPlugin.zip. -->
+  <Target Name="Package" AfterTargets="Build">
+    <PropertyGroup>
+      <PackageFolder>$(IntermediateOutputPath)package\</PackageFolder>
+    </PropertyGroup>
+    <ItemGroup>
+      <ServerFile Include="$(OutputPath)**\*" Exclude="$(OutputPath)plugin.json;$(OutputPath)**\*.pdb" />
+    </ItemGroup>
+    <RemoveDir Directories="$(PackageFolder)" />
+    <Copy SourceFiles="plugin.json" DestinationFolder="$(PackageFolder)" />
+    <Copy SourceFiles="@(ServerFile)" DestinationFolder="$(PackageFolder)server\%(RecursiveDir)" />
+    <ZipDirectory SourceDirectory="$(PackageFolder)" DestinationFile="$(BaseOutputPath)$(AssemblyName).zip" Overwrite="true" />
+  </Target>
+
+</Project>

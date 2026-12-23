@@ -1,0 +1,10 @@
+{
+  "id": "reminders",
+  "name": "Reminders",
+  "version": "1.0.0",
+  "description": "Says a message in the chat every so many minutes.",
+  "author": "Torch2",
+  "game": "se1",
+  "server": "RemindersPlugin.dll",
+  "apiVersion": 1
+}

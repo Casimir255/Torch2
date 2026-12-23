@@ -2,6 +2,8 @@
 
 A plugin is a .NET Framework 4.8.1 library that references `Torch2.PluginsAPI`. [`Examples/WelcomePlugin`](https://github.com/Casimir255/Torch2/tree/main/Examples/WelcomePlugin) uses everything on this page and is a good start.
 
+Working with an AI agent? Let it read the [plugin skill](https://github.com/Casimir255/Torch2/tree/main/skills/torch2-plugin) first. Copy that folder to where your tool looks for skills, or give the agent the link.
+
 ## A small plugin
 
 This one greets players who join:
