@@ -3,6 +3,8 @@
 @inject AccountService Accounts
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
+@inject AuthenticationStateProvider Login
+@inject NavigationManager Navigation
 
 <PageHeader Title="Users" Description="Everyone who can sign in. Every user can manage all machines and servers.">
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd" OnClick="() => EditAsync(null)">Add user</MudButton>
@@ -19,6 +21,7 @@ else
             <MudTd>@context.Name</MudTd>
             <MudTd Style="text-align: right">
                 <MudButton Size="Size.Small" OnClick="() => EditAsync(context)">Change password</MudButton>
+                <MudButton Size="Size.Small" OnClick="() => SignOutAsync(context)">Sign out everywhere</MudButton>
                 <MudTooltip Text="The last user can't be removed" Disabled="@(_users.Count > 1)">
                     <MudButton Size="Size.Small" Color="Color.Error" Disabled="@(_users.Count == 1)" OnClick="() => RemoveAsync(context)">Remove</MudButton>
                 </MudTooltip>
@@ -42,6 +45,19 @@ else
 
         Snackbar.Add(user == null ? "User added." : "Password changed. The user has to sign in again.", Severity.Success);
         _users = await Accounts.ListAsync();
+    }
+
+    private async Task SignOutAsync(User user)
+    {
+        if (!await Dialogs.ConfirmAsync($"Sign {user.Name} out everywhere?", "Every browser has to sign in again, with the same password.", "Sign out everywhere"))
+            return;
+
+        var isSelf = (await Login.GetAuthenticationStateAsync()).User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value == user.Id.ToString();
+        await Accounts.SignOutEverywhereAsync(user.Id);
+        if (isSelf)
+            Navigation.NavigateTo("/login", forceLoad: true);
+        else
+            Snackbar.Add($"{user.Name} was signed out everywhere.", Severity.Success);
     }
 
     private async Task RemoveAsync(User user)

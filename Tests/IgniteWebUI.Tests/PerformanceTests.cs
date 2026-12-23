@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using IgniteWebUI.Components;
 using Bunit;
 using IgniteAPI.Machines;
 using IgniteWebUI.Components.Performance;
@@ -10,6 +12,8 @@ public sealed class PerformanceTests : IAsyncLifetime
     private static readonly DateTime Start = new(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
 
     private readonly BunitContext _browser = new();
+
+    public PerformanceTests() => _browser.Services.AddScoped<VisitorTime>();
 
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;
     public ValueTask DisposeAsync() => _browser.DisposeAsync();

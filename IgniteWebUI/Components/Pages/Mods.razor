@@ -9,6 +9,7 @@
 @inject ISnackbar Snackbar
 @inject IDialogService Dialogs
 @inject NavigationManager Navigation
+@inject VisitorTime Times
 
 <PageHeader Title="Mod lists" Description="Make a list once and use it on as many servers as you like.">
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.CallMerge" OnClick="() => MergeAsync(0)" Disabled="@(_lists.Count < 2)">Merge lists</MudButton>
@@ -70,7 +71,7 @@ else
                     }
                 }
             </MudTd>
-            <MudTd DataLabel="Changed">@DateTime.SpecifyKind(context.UpdatedAt, DateTimeKind.Utc).ToLocalTime().ToString("g")</MudTd>
+            <MudTd DataLabel="Changed">@Times.Local(context.UpdatedAt).ToString("g")</MudTd>
             <MudTd Style="text-align: right">
                 <div @onclick:stopPropagation="true">
                     <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="@($"Actions for {context.Name}")" Dense="true">

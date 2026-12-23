@@ -5,6 +5,7 @@ using NLog;
 using NLog.Extensions.Logging;
 using NLog.Targets;
 using IgniteWebUI.Components;
+using Microsoft.AspNetCore.HttpsPolicy;
 using IgniteWebUI.Configs;
 using IgniteWebUI.Logging;
 using IgniteAPI.Machines;
@@ -16,6 +17,7 @@ using IgniteWebUI.Services.Machines;
 using IgniteWebUI.Services.Worlds;
 using IgniteWebUI.Services.Plugins;
 using IgniteWebUI.Services.Setup;
+using IgniteWebUI.Services.Website;
 using IgniteWebUI.Widgets;
 
 namespace IgniteWebUI
@@ -58,8 +60,13 @@ namespace IgniteWebUI
         internal static async Task<WebApplication> CreateAppAsync(string[] args, IgniteWebUICfg config, string dataDirectory, string? pluginDirectory = null)
         {
             var builder = WebApplication.CreateBuilder(args);
+            var certificate = new WebsiteCertificate(dataDirectory, new NLogLoggerFactory().CreateLogger<WebsiteCertificate>());
             if (!HasAddress(builder.Configuration))
-                builder.WebHost.UseUrls($"http://*:{config.Port}");
+                builder.WebHost.UseUrls([$"http://*:{config.Port}", .. certificate.TryOpen(config.Network.HttpsPort) ? [$"https://*:{config.Network.HttpsPort}"] : Array.Empty<string>()]);
+            if (certificate.Current != null)
+                builder.WebHost.ConfigureKestrel(options => options.ConfigureHttpsDefaults(certificate.Configure));
+            builder.Services.AddSingleton(certificate);
+            builder.Services.Configure<HttpsRedirectionOptions>(options => options.HttpsPort = certificate.OpenPort);
 
             builder.Services.AddControllers();
 
@@ -79,6 +86,9 @@ namespace IgniteWebUI
             builder.Services.AddSingleton<PlayerDirectory>();
             builder.Services.AddHostedService(s => s.GetRequiredService<PlayerDirectory>());
             builder.Services.AddSingleton<ThemeService>();
+            builder.Services.AddScoped<VisitorTime>();
+            builder.Services.AddSingleton(s => new WebsiteBackups(dataDirectory, config, s.GetRequiredService<TimeProvider>(), s.GetRequiredService<ILogger<WebsiteBackups>>()));
+            builder.Services.AddHostedService(s => s.GetRequiredService<WebsiteBackups>());
             builder.Services.AddSingleton<WidgetCatalog>();
             builder.Services.AddSingleton(s => new DashboardStore(dataDirectory, s.GetRequiredService<ILogger<DashboardStore>>()));
             builder.Services.AddSingleton(s => new PluginLibrary(dataDirectory, s.GetRequiredService<ILogger<PluginLibrary>>()));
@@ -112,11 +122,17 @@ namespace IgniteWebUI
             {
                 app.UseExceptionHandler("/Error", createScopeForErrors: true);
                 // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
-                app.UseHsts();
+                // Not with a certificate from the settings: browsers would refuse the plain address for a month, also after it was removed.
+                if (certificate.OpenPort == null)
+                    app.UseHsts();
             }
 
-            if (config.Network.UseHttpsRedirection)
-                app.UseHttpsRedirection();
+            // Machines keep the address they were linked with, because they leave out their key when they are sent on.
+            // This computer does too, so there is always a way in when something is wrong with the certificate.
+            app.UseWhen(
+                http => config.Network.UseHttpsRedirection && http.Request.Host.Host != "localhost"
+                    && !http.Request.Path.StartsWithSegments("/api") && !http.Request.Path.StartsWithSegments("/hubs"),
+                pages => pages.UseHttpsRedirection());
 
             await app.Services.MigrateDatabase();
 
@@ -138,6 +154,7 @@ namespace IgniteWebUI
             app.MapLogDownloads();
             app.MapBackupDownloads();
             app.MapWorldSettingsDownloads();
+            app.MapWebsiteBackupDownloads();
             app.MapHub<MachineHub>(MachineProtocol.HubPath);
 
             app.MapStaticAssets().AllowAnonymous();

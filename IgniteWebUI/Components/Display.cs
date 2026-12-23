@@ -2,7 +2,7 @@ using IgniteWebUI.Models;
 
 namespace IgniteWebUI.Components;
 
-/// <summary>Turns times into text for people.</summary>
+/// <summary>Turns values into text for people.</summary>
 public static class Display
 {
     /// <summary>A length of time in its two largest units, such as "2d 5h".</summary>
@@ -28,17 +28,4 @@ public static class Display
         < 0.9f => "warning",
         _ => ""
     };
-
-    /// <summary>How long ago something was, such as "5m ago", or the date when that was over a week ago.</summary>
-    public static string Ago(DateTime utc, DateTime now) => (now - utc) switch
-    {
-        { TotalDays: >= 7 } => Exact(utc),
-        { TotalMinutes: < 1 } => "just now",
-        var elapsed => $"{Duration(elapsed)} ago"
-    };
-
-    public static string Ago(DateTime utc) => Ago(utc, DateTime.UtcNow);
-
-    /// <summary>The date and time on this machine's clock.</summary>
-    public static string Exact(DateTime utc) => DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm");
 }

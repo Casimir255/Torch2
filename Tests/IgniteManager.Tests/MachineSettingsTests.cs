@@ -53,6 +53,15 @@ public sealed class MachineSettingsTests : IDisposable
         Assert.Equal("Elsewhere/IgniteSE1.exe", saved.SE1HostPath);
     }
 
+    [Fact]
+    public void NoLimit_AlsoLetsTheManagerWait()
+    {
+        _service.Save(new MachineSettings { StopTimeoutSeconds = 0 });
+        Assert.Equal(Timeout.InfiniteTimeSpan, _servers.StopTimeout);
+        Assert.Equal(Timeout.InfiniteTimeSpan, _host.ShutdownTimeout);
+        Assert.Equal(Timeout.InfiniteTimeSpan, ManagerConfig.LoadYaml(File).StopTimeout);
+    }
+
     [Theory]
     [InlineData("Box", 5, 10)]
     [InlineData("Box", 4000, 10)]

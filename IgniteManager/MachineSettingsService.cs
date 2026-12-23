@@ -65,8 +65,8 @@ public sealed class MachineSettingsService(
         var name = (settings.Name ?? "").Trim();
         if (name.Length > 100 || name.Any(char.IsControl))
             throw new GameOperationException("The name can have up to 100 characters, on one line.");
-        if (settings.StopTimeoutSeconds is < ShortestStop or > LongestStop)
-            throw new GameOperationException("The time to shut down has to be between 30 seconds and 1 hour.");
+        if (settings.StopTimeoutSeconds is not 0 and (< ShortestStop or > LongestStop))
+            throw new GameOperationException("The time to shut down has to be between 30 seconds and 1 hour, or 0 for no limit.");
         if (settings.LowDiskGigabytes is < 0 or > 100_000)
             throw new GameOperationException("The free disk space to warn at has to be between 0 and 100,000 GB.");
 
@@ -95,18 +95,12 @@ public sealed class MachineSettingsService(
             }
 
             Apply(config);
-            UseStopTimeout(servers, host.Value, config);
+            servers.StopTimeout = config.StopTimeout;
+            host.Value.ShutdownTimeout = servers.ManagerTimeout;
         }
 
         logger.LogInformation("The machine's settings were changed on the website");
         CheckDisk();
-    }
-
-    /// <summary>The manager itself has to wait longer than its servers get.</summary>
-    internal static void UseStopTimeout(ServerOptions servers, HostOptions host, ManagerConfig config)
-    {
-        servers.StopTimeout = TimeSpan.FromSeconds(config.StopTimeoutSeconds);
-        host.ShutdownTimeout = servers.StopTimeout + TimeSpan.FromSeconds(30);
     }
 
     private void CheckDisk()

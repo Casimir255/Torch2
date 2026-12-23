@@ -92,6 +92,13 @@ namespace IgniteWebUI.Services.Accounts
             return null;
         }
 
+        /// <summary>Ends every login of a user. The password stays the same.</summary>
+        public async Task SignOutEverywhereAsync(int id)
+        {
+            using var scope = scopes.CreateScope();
+            await Database(scope).Users.Where(u => u.Id == id).ExecuteUpdateAsync(u => u.SetProperty(x => x.SecurityStamp, NewStamp()));
+        }
+
         public async Task<string?> DeleteAsync(int id)
         {
             await _changes.WaitAsync();
@@ -119,8 +126,10 @@ namespace IgniteWebUI.Services.Accounts
         private static void SetPassword(User user, string password)
         {
             user.PasswordHash = Hasher.HashPassword(user, password);
-            user.SecurityStamp = Guid.NewGuid().ToString("N");
+            user.SecurityStamp = NewStamp();
         }
+
+        private static string NewStamp() => Guid.NewGuid().ToString("N");
 
         private static AppDbContext Database(IServiceScope scope) => scope.ServiceProvider.GetRequiredService<AppDbContext>();
     }
