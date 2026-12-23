@@ -473,6 +473,24 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         foreach (var name in new[] { "secret.log", "../secret.log", "..\\\\secret.log" })
             Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync(place.Link(new LogFileInfo { Name = name }))).StatusCode);
 
+        // A day's files come together, whenever they were last written, and only those.
+        await File.WriteAllTextAsync(Path.Combine(data, "Logs", "ignite-2026-01-01.log"), "hello");
+        await File.WriteAllTextAsync(Path.Combine(data, "Logs", "ignite-2026-01-02.log"), "other day");
+        var day = new DateOnly(2026, 1, 1);
+        foreach (var link in new[] { LogDownloads.DayLink(day, id), LogDownloads.DayLink(day, null) })
+        {
+            using var zip = new ZipArchive(new MemoryStream(await browser.GetByteArrayAsync(link)));
+            Assert.Equal(["Echo_ one/Keen-2026-01-01.log", "Echo_ one/ignite-2026-01-01.log"], zip.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal));
+            var copy = new MemoryStream();
+            await using (var entry = zip.GetEntry("Echo_ one/Keen-2026-01-01.log")!.Open())
+                await entry.CopyToAsync(copy);
+            Assert.Equal(content, copy.ToArray());
+        }
+
+        using (var stranger = Browser())
+            Assert.Equal(HttpStatusCode.Redirect, (await stranger.GetAsync(LogDownloads.DayLink(day, id))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync(LogDownloads.DayLink(day.AddDays(5), id))).StatusCode);
+
         // The machine's own files and the website's can be asked for too.
         Assert.Equal([LogPlaceKind.Server, LogPlaceKind.Machine, LogPlaceKind.Website], files.GetPlaces().Select(p => p.Kind));
         foreach (var other in files.GetPlaces())

@@ -2,49 +2,54 @@
 @using IgniteWebUI.Logging
 @inject LogFileService Files
 
-@* Lists the log files of one server, or of everything, to save them. *@
+@* Lists the log files of one server, or of everything, day by day, to save them. *@
 <MudDialog>
     <DialogContent>
         @if (_places.Count == 0)
         {
             <EmptyState Title="This server no longer exists" />
         }
-        @foreach (var place in _places)
+        @foreach (var (place, problem) in _problems)
         {
-            <section class="log-files">
-                @if (_places.Count > 1)
+            <p class="log-problem">@place.Name: @problem</p>
+        }
+        @foreach (var day in _files.GroupBy(f => f.Day).OrderByDescending(d => d.Key))
+        {
+            <details class="log-day" @key="day.Key" open="@(day.Key == _open)">
+                <summary>
+                    <span class="name">@DayName(day.Key)</span>
+                    <span class="muted">@(day.Count() == 1 ? "1 file" : $"{day.Count()} files"), @Readable(day.Sum(f => f.File.Size))</span>
+                    <a href="@LogDownloads.DayLink(day.Key, ServerId)" download aria-label="@($"Download all, {DayName(day.Key)}")">Download all</a>
+                </summary>
+                @foreach (var place in day.GroupBy(f => f.Place).OrderBy(p => _places.IndexOf(p.Key)))
                 {
-                    <h3>@place.Name</h3>
-                }
-                @if (!_found.TryGetValue(place, out var found))
-                {
-                    <MudProgressLinear Indeterminate="true" aria-label="Loading" />
-                }
-                else if (found.Problem != null)
-                {
-                    <p class="problem">@found.Problem</p>
-                }
-                else if (found.Files.Count == 0)
-                {
-                    <p>No log files yet.</p>
-                }
-                else
-                {
+                    if (_places.Count > 1)
+                    {
+                        <h3>@place.Key.Name</h3>
+                    }
                     <ul>
-                        @foreach (var file in found.Files)
+                        @foreach (var (_, file) in place.OrderBy(f => f.File.Name, StringComparer.OrdinalIgnoreCase))
                         {
                             <li>
-                                <a href="@place.Link(file)" download>
+                                <a href="@place.Key.Link(file)" download>
                                     <MudIcon Icon="@Icons.Material.Filled.Download" Size="Size.Small" />
                                     <span class="name">@file.Name</span>
-                                    <span class="muted">@file.ChangedUtc.ToLocalTime().ToString("d MMM, HH:mm")</span>
+                                    <span class="muted">@file.ChangedUtc.ToLocalTime().ToString("HH:mm")</span>
                                     <span class="muted size">@Readable(file.Size)</span>
                                 </a>
                             </li>
                         }
                     </ul>
                 }
-            </section>
+            </details>
+        }
+        @if (_loading > 0)
+        {
+            <MudProgressLinear Indeterminate="true" aria-label="Loading" />
+        }
+        else if (_places.Count > 0 && _files.Count == 0 && _problems.Count == 0)
+        {
+            <p>No log files yet.</p>
         }
     </DialogContent>
     <DialogActions>
@@ -58,12 +63,18 @@
     /// <summary>The server whose files to list, or null for the files of every server, machine and the website.</summary>
     [Parameter] public string? ServerId { get; set; }
 
-    private readonly Dictionary<LogPlace, (List<LogFileInfo> Files, string? Problem)> _found = [];
+    private readonly List<PlacedLogFile> _files = [];
+    private readonly List<(LogPlace Place, string Problem)> _problems = [];
     private List<LogPlace> _places = [];
+    private int _loading;
+
+    // Only today starts open. A server that was off today shows its newest day instead.
+    private DateOnly? _open;
 
     protected override Task OnInitializedAsync()
     {
-        _places = ServerId == null ? Files.GetPlaces() : Files.FindServer(ServerId) is { } server ? [server] : [];
+        _places = Files.GetPlaces(ServerId);
+        _loading = _places.Count;
 
         // Each shows as soon as it answers, because one slow machine shouldn't hold up the others.
         return Task.WhenAll(_places.Select(LoadAsync));
@@ -71,9 +82,21 @@
 
     private async Task LoadAsync(LogPlace place)
     {
-        _found[place] = await Files.ListAsync(place);
+        var (files, problem) = await Files.ListAsync(place);
+        _files.AddRange(files.Select(f => new PlacedLogFile(place, f)));
+        if (problem != null)
+            _problems.Add((place, problem));
+        _open = _files.Count > 0 ? _files.Max(f => f.Day) : null;
+        _loading--;
         StateHasChanged();
     }
+
+    private static string DayName(DateOnly day) => (DateOnly.FromDateTime(DateTime.Today).DayNumber - day.DayNumber) switch
+    {
+        0 => "Today",
+        1 => "Yesterday",
+        _ => day.ToString("dddd d MMMM yyyy")
+    };
 
     private static string Readable(long bytes) => bytes switch
     {
