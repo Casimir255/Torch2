@@ -11,7 +11,7 @@
 @inject NavigationManager Navigation
 @inject VisitorTime Times
 
-<PageHeader Title="Mod lists" Description="Make a list once and use it on as many servers as you like.">
+<PageHeader Title="Mod lists" Description="Make a list once and use it on as many servers as you like." Help="@HelpTexts.ModLists">
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.CallMerge" OnClick="() => MergeAsync(0)" Disabled="@(_lists.Count < 2)">Merge lists</MudButton>
     <MudMenu Label="New list" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" EndIcon="@Icons.Material.Filled.ArrowDropDown">
         <MudMenuItem Icon="@Icons.Material.Filled.PlaylistAdd" OnClick="CreateAsync">Empty list</MudMenuItem>

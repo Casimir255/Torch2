@@ -582,7 +582,7 @@ public sealed partial class WebsiteTests : IAsyncLifetime
 
         await manager.StopAsync();
         await WaitAsync(() => Get<MachineRegistry>().Machines.Count == 0, "the manager to go");
-        Assert.Equal("The machine isn't connected.", (await files.ListAsync(place)).Problem);
+        Assert.StartsWith("The machine isn't connected.", (await files.ListAsync(place)).Problem);
     }
 
     [Fact]

@@ -21,7 +21,7 @@
 }
 else if (_list == null)
 {
-    <EmptyState Title="This mod list doesn't exist" Description="It may have been deleted." Icon="@Icons.Material.Outlined.SearchOff" />
+    <EmptyState Title="This mod list doesn't exist" Description="It may have been deleted. Worlds that used it keep their mods." Icon="@Icons.Material.Outlined.SearchOff" />
 }
 else
 {
@@ -35,7 +35,7 @@ else
 
     <MudPaper Elevation="0" Class="panel pa-4 mb-4">
         <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
-            <MudText Typo="Typo.h6">Used by</MudText>
+            <MudText Typo="Typo.h6">Used by <Hint About="Used by" Text="@HelpTexts.UsedBy" /></MudText>
             <MudSpacer />
             @if (Behind.Count > 0)
             {
@@ -52,7 +52,7 @@ else
         }
         else if (Users.Count == 0)
         {
-            <MudText Class="mud-text-secondary" Typo="Typo.body2">No server uses this list yet.</MudText>
+            <MudText Class="mud-text-secondary" Typo="Typo.body2">No world uses this list yet. Add your mods first, then press "Use on more servers".</MudText>
         }
         else
         {
@@ -96,7 +96,7 @@ else
                 }
             </ToolBarContent>
             <HeaderContent>
-                <MudTh>Load order</MudTh>
+                <MudTh>Load order <Hint About="Load order" Text="@HelpTexts.LoadOrder" /></MudTh>
                 <MudTh>Mod</MudTh>
                 <MudTh>Size</MudTh>
                 <MudTh>Updated</MudTh>

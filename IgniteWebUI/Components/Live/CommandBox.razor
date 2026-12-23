@@ -14,6 +14,7 @@
                   Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="_busy" autocomplete="off" spellcheck="false" />
     @* Never disabled while there is no text yet, because Enter does nothing in a form with a disabled button. *@
     <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Disabled="_busy">Run</MudButton>
+    <Hint About="Commands" Text="@HelpTexts.Commands" />
 </form>
 
 @code {

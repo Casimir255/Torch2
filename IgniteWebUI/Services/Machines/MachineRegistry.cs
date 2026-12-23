@@ -14,6 +14,8 @@ namespace IgniteWebUI.Services.Machines
 
         private readonly ConcurrentDictionary<string, ConnectedMachine> _machines = new();
         private readonly ConcurrentDictionary<string, GameDescriptor> _games = new();
+        private const string NotConnected = "The machine isn't connected. Check that it is on, and that the Ignite Manager runs on it.";
+
         private readonly ConcurrentDictionary<string, PendingOperation> _pending = new();
 
         /// <summary>Raised when a machine connects or disconnects, or something about it changes.</summary>
@@ -30,7 +32,7 @@ namespace IgniteWebUI.Services.Machines
         public async Task<OperationResult> ExecuteAsync(string? machineId, string operation, string serverId = "", object? payload = null)
         {
             if (Find(machineId) is not { } machine)
-                return OperationResult.Fail("The machine isn't connected.");
+                return OperationResult.Fail(NotConnected);
 
             var request = new OperationRequest
             {
@@ -45,14 +47,14 @@ namespace IgniteWebUI.Services.Machines
             {
                 // It may have disconnected before the operation was added, and then nothing would end the wait.
                 if (Find(machineId)?.ConnectionId != machine.ConnectionId)
-                    return OperationResult.Fail("The machine isn't connected.");
+                    return OperationResult.Fail(NotConnected);
 
                 await hub.Clients.Client(machine.ConnectionId).SendAsync(MachineProtocol.Execute, request);
                 return await pending.Result.Task.WaitAsync(OperationTimeout);
             }
             catch (TimeoutException)
             {
-                return OperationResult.Fail("The machine didn't answer in time.");
+                return OperationResult.Fail("The machine didn't answer in time. It may still be working on it, so look again in a moment.");
             }
             finally
             {

@@ -9,11 +9,20 @@
 <MudDialog>
 
     <DialogContent>
-        @if (Instance?.CustomWorlds == null || Instance.CustomWorlds.Count == 0)
+        @if (Instance?.ServerStatus is not (ServerStatusEnum.Running or ServerStatusEnum.Idle))
         {
-            <MudText Color="Color.Secondary">
-                No world templates available.
-            </MudText>
+            <EmptyState Title="The server is off" Description="Only the server itself can make a world. Close this and press Open for setup at the top of the page. That starts it without the game. Then choose New world again." />
+        }
+        else if (Instance.CustomWorlds == null || Instance.CustomWorlds.Count == 0)
+        {
+            @if (_asked)
+            {
+                <EmptyState Title="No world templates" Description="The server found none in the game's files. The Console page may say why." />
+            }
+            else
+            {
+                <Loading Text="Loading the world templates..." />
+            }
         }
         else
         {
@@ -91,6 +100,7 @@
 
                             <MudTextField @bind-Value="_worldName"
                                           Label="World name"
+                                          HelperText="The world is added next to the others. Choose 'Use this world' to play it."
                                           Variant="Variant.Outlined"
                                           Immediate="true" />
                         </MudPaper>
@@ -121,6 +131,7 @@
     private WorldInfo? Selected;
 
     private string _worldName = string.Empty;
+    private bool _asked;
 
     private bool CanCreate =>
         Selected is not null &&
@@ -132,7 +143,9 @@
     protected override async Task OnInitializedAsync()
     {
         InstanceManager.OnChange += OnInstanceUpdated;
-        await CommandService.SendCommand(Instance, "Config/Worlds/Custom");
+        if (Instance?.ServerStatus is ServerStatusEnum.Running or ServerStatusEnum.Idle)
+            await CommandService.SendCommand(Instance, "Config/Worlds/Custom");
+        _asked = true;
     }
 
     public void Dispose() => InstanceManager.OnChange -= OnInstanceUpdated;

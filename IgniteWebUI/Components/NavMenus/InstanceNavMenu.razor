@@ -1,50 +1,119 @@
 @using IgniteWebUI.Models
+@using Microsoft.AspNetCore.Components.Routing
 @inject MachineRegistry Machines
+@inject NavigationManager Navigation
 @implements IDisposable
 
+@* A row of tabs that continues on the next line when it is full. On a phone that would take half the screen, so there a
+   button with the name of the current page opens the same links as a list. *@
+@{
+    var tabs = ServerPages.For(Machines.FindGame(Server.MachineId, Server.GameId)).ToList();
+    var current = tabs.Where(t => IsCurrent(t.Path)).MaxBy(t => t.Path.Length);
+}
 <nav class="server-tabs" aria-label="Server pages">
-    @foreach (var tab in ServerPages.For(Machines.FindGame(Server.MachineId, Server.GameId)))
+    @foreach (var tab in tabs)
     {
-        <NavLink @key="tab.Path"
-                 href="@($"/instances/{ServerId}/{tab.Path}".TrimEnd('/'))"
-                 Match="@(tab.Path.Length == 0 ? NavLinkMatch.All : NavLinkMatch.Prefix)">
-            <MudIcon Icon="@tab.Icon" Size="Size.Small" />
-            @tab.Title
-        </NavLink>
+        @Link(tab.Path, tab.Title, tab.Icon)
     }
 </nav>
+
+<div class="server-pages">
+    <button type="button" popovertarget="server-pages" aria-label="@($"Server pages, now {current?.Title ?? "another page"}")">
+        @if (current != null)
+        {
+            <MudIcon Icon="@current.Icon" Size="Size.Small" />
+        }
+        <span>@(current?.Title ?? "Pages")</span>
+        <MudIcon Icon="@Icons.Material.Filled.ExpandMore" />
+    </button>
+    @* Another page makes this a new element, and that one starts closed. *@
+    <nav id="server-pages" popover @key="Navigation.Uri" aria-label="Server pages">
+        @foreach (var tab in tabs)
+        {
+            @Link(tab.Path, tab.Title, tab.Icon)
+        }
+    </nav>
+</div>
 
 <style>
     .server-tabs {
         display: flex;
-        overflow-x: auto;
+        flex-wrap: wrap;
         margin-bottom: 24px;
         border-bottom: 1px solid var(--mud-palette-lines-default);
     }
 
-    .server-tabs a {
+    :is(.server-tabs, .server-pages) a {
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding: 10px 16px;
+        gap: 6px;
+        padding: 10px 12px;
         white-space: nowrap;
         font-weight: 500;
         color: var(--mud-palette-text-primary);
         border-bottom: 2px solid transparent;
     }
 
-    .server-tabs a:hover {
+    :is(.server-tabs, .server-pages) a:hover {
         background: var(--mud-palette-action-default-hover);
     }
 
-    .server-tabs a:focus-visible {
+    :is(.server-tabs, .server-pages) :is(a, button):focus-visible {
         outline: 2px solid var(--mud-palette-primary);
         outline-offset: -2px;
     }
 
-    .server-tabs a.active {
+    :is(.server-tabs, .server-pages) a.active {
         color: var(--mud-palette-primary);
         border-bottom-color: var(--mud-palette-primary);
+    }
+
+    .server-pages {
+        display: none;
+        margin-bottom: 24px;
+    }
+
+    .server-pages button {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        padding: 10px 12px;
+        font-weight: 500;
+        color: var(--mud-palette-text-primary);
+        border: 1px solid var(--mud-palette-lines-inputs);
+        border-radius: 8px;
+    }
+
+    .server-pages button span {
+        flex: 1;
+        text-align: left;
+    }
+
+    .server-pages nav {
+        width: calc(100vw - 32px);
+        max-height: 70vh;
+        padding: 8px 0;
+        overflow-y: auto;
+        background: var(--mud-palette-surface);
+        border: 1px solid var(--mud-palette-lines-inputs);
+        border-radius: 8px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+    }
+
+    .server-pages nav a {
+        padding: 12px 16px;
+        gap: 12px;
+        border: 0;
+    }
+
+    @@supports (position-area: bottom) {
+        .server-pages nav { inset: auto; margin: 4px 0; max-height: calc(100% - 12px); position-area: bottom; }
+    }
+
+    @@media (max-width: 699.98px) {
+        .server-tabs { display: none; }
+        .server-pages { display: block; }
     }
 </style>
 
@@ -54,9 +123,33 @@
 
     [Parameter, EditorRequired] public TorchInstance Server { get; set; } = default!;
 
-    protected override void OnInitialized() => Machines.Changed += OnMachinesChanged;
+    private RenderFragment Link(string path, string title, string icon) =>
+        @<NavLink @key="path" href="@($"/instances/{ServerId}/{path}".TrimEnd('/'))" Match="@(path.Length == 0 ? NavLinkMatch.All : NavLinkMatch.Prefix)">
+            <MudIcon Icon="@icon" Size="Size.Small" />
+            @title
+        </NavLink>;
 
-    private void OnMachinesChanged() => InvokeAsync(StateHasChanged);
+    /// <summary>True for the page itself and the pages below it, such as the settings of one plugin.</summary>
+    private bool IsCurrent(string path)
+    {
+        var parts = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/').Split('/', 3);
+        var here = parts.Length > 2 ? parts[2] : "";
+        return path.Length == 0 ? here.Length == 0 : here.Equals(path, StringComparison.OrdinalIgnoreCase) || here.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase);
+    }
 
-    public void Dispose() => Machines.Changed -= OnMachinesChanged;
+    protected override void OnInitialized()
+    {
+        Machines.Changed += Refresh;
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => Refresh();
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Machines.Changed -= Refresh;
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
 }

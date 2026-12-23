@@ -4,9 +4,8 @@
 @if (State != WorldModState.None)
 {
     var (text, color, help) = Describe();
-    <MudTooltip Text="@help">
-        <StatusBadge Color="color" Text="@text" />
-    </MudTooltip>
+    <StatusBadge Color="color" Text="@text" />
+    <Hint About="@text" Text="@help" />
 }
 
 @code {
@@ -16,14 +15,14 @@
 
     private (string, Color, string) Describe() => State switch
     {
-        WorldModState.UpToDate => ("Up to date", Color.Success, "This world has the mods of its list"),
+        WorldModState.UpToDate => ("Up to date", Color.Success, "This world has the mods of its list."),
         WorldModState.Waiting => Server.ServerStatus is ServerStatusEnum.Running or ServerStatusEnum.Starting
-            ? ("After a restart", Color.Info, "The chosen mods load when the server restarts")
-            : ("At the next start", Color.Info, "The chosen mods load when the server starts"),
-        WorldModState.ListChanged => ("List has changed", Color.Warning, "The list was edited after this world got its mods. Update the world to use the changes"),
-        WorldModState.NeverApplied => ("Not in the game yet", Color.Warning, "This link is from an older version, which never loaded the mods. Update the world to load them"),
-        WorldModState.WorldChanged => ("World differs", Color.Warning, "The world has other mods than its list, for example after a backup was restored"),
-        WorldModState.ListDeleted => ("List deleted", Color.Default, "The world keeps the mods it had"),
+            ? ("After a restart", Color.Info, "The chosen mods load when the server restarts.")
+            : ("At the next start", Color.Info, "The chosen mods load when the server starts."),
+        WorldModState.ListChanged => ("List has changed", Color.Warning, "The list was edited after this world got its mods. To use the changes, open the list and press Update."),
+        WorldModState.NeverApplied => ("Not in the game yet", Color.Warning, "This link is from an older version, which never loaded the mods. To load them, open the list and press Update."),
+        WorldModState.WorldChanged => ("World differs", Color.Warning, "The world has other mods than its list, for example after a backup was restored. To give it the list's mods again, open the list and press Update."),
+        WorldModState.ListDeleted => ("List deleted", Color.Default, "The world keeps the mods it had. Press Change on the server's Worlds page to choose another list."),
         _ => ("", Color.Default, "")
     };
 }

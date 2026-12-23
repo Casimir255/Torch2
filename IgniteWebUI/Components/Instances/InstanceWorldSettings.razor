@@ -17,7 +17,7 @@
 
 <NavigationLock ConfirmExternalNavigation="HasChanges" OnBeforeInternalNavigation="ConfirmLeavingAsync" />
 
-<PageHeader Title="@($"Settings of '{World}'")" Description="@Description">
+<PageHeader Title="@($"Settings of '{World}'")" Description="@Description" Help="@HelpTexts.WorldSettings">
     @if (_world != null)
     {
         @* Export and copy use what is saved, so unsaved changes would be missing without notice. *@

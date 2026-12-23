@@ -5,7 +5,7 @@
 @inject MachineRegistry Machines
 @inject InstanceManager Instances
 
-<PageHeader Title="@($"Performance of {Name}")" Description="What each server uses, next to the whole machine.">
+<PageHeader Title="@($"Performance of {Name}")" Description="What each server uses, next to the whole machine." Help="@HelpTexts.Performance">
     <RangeButtons Minutes="Minutes" MinutesChanged="ShowAsync" />
 </PageHeader>
 
