@@ -7,7 +7,7 @@
 @inject MyAccess Access
 
 @* The website's own record of who plays where, so it also has the players of servers that aren't running. *@
-<PageHeader Title="Players" Description="Everyone who has been on your servers. Choose one to see all their servers." />
+<PageHeader Title="Players" Description="Everyone who has been on your servers. Choose one to see all their servers." Help="@HelpTexts.AllPlayers" />
 
 @if (_players == null)
 {

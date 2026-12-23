@@ -1,0 +1,19 @@
+@* The roles from high to low, as links to the same page with another role chosen. *@
+<nav class="panel role-list" aria-label="Roles">
+    @foreach (var role in Rules.Ordered)
+    {
+        <a @key="role.Id" href="@($"{Address}?role={role.Id}")" aria-current="@(role.Id == Chosen ? "true" : null)">
+            <RoleDot Color="@role.Color" />
+            <span>@role.Name</span>
+            <span class="muted small">@(role.IsEveryone ? Rules.People.Count : Rules.People.Values.Count(p => p.Roles.Contains(role.Id)))</span>
+        </a>
+    }
+    @ChildContent
+</nav>
+
+@code {
+    [Parameter, EditorRequired] public AccessRules Rules { get; set; } = default!;
+    [Parameter, EditorRequired] public string Address { get; set; } = "";
+    [Parameter] public int? Chosen { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

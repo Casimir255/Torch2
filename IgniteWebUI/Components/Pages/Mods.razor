@@ -13,7 +13,7 @@
 @inject VisitorTime Times
 @inject MyAccess Access
 
-<PageHeader Title="Mod lists" Description="Make a list once and use it on as many servers as you like.">
+<PageHeader Title="Mod lists" Description="Make a list once and use it on as many servers as you like." Help="@HelpTexts.ModLists">
     @if (MayManage)
     {
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.CallMerge" OnClick="() => MergeAsync(0)" Disabled="@(_lists.Count < 2)">Merge lists</MudButton>

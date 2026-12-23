@@ -23,7 +23,7 @@
 @inject MyAccess Access
 
 
-<PageHeader Title="Worlds" Description="The worlds saved on this server. One of them loads when it starts.">
+<PageHeader Title="Worlds" Description="The worlds saved on this server. One of them loads when it starts." Help="@HelpTexts.Worlds">
     @if (MayManage)
     {
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateWorldDialog">New world</MudButton>
@@ -40,7 +40,7 @@
         <HeaderContent>
             <MudTh>World</MudTh>
             <MudTh>Status</MudTh>
-            <MudTh>Mods</MudTh>
+            <MudTh>Mods <Hint About="Mods of a world" Text="@HelpTexts.WorldMods" /></MudTh>
             <MudTh>Created</MudTh>
             <MudTh>Last changed</MudTh>
             <MudTh></MudTh>
@@ -122,15 +122,19 @@
             @if (HasSettings && _mods.Count > 0)
             {
                 @* Only a running server sends the list above, but the machine knows the names and settings without it. *@
-                <MudText Typo="Typo.body2" Class="mb-2">The server isn't running. You can still change the settings of its worlds.</MudText>
+                <MudText Typo="Typo.body2" Class="mb-2">@(IsOn ? "The server hasn't sent its list of worlds yet." : "The server is off. Press Start or Open for setup to manage its worlds.") You can already change their settings.</MudText>
                 @foreach (var world in _mods)
                 {
                     <MudButton @key="world.Mods.World" Variant="Variant.Outlined" Class="ma-1" StartIcon="@Icons.Material.Filled.Tune" Href="@SettingsPage(world.Mods.World)">@world.Mods.World</MudButton>
                 }
             }
-            else
+            else if (IsOn)
             {
                 @(MayManage ? "No worlds yet. Choose \"New world\" to make one." : "No worlds to show. A stopped server doesn't list them.")
+            }
+            else
+            {
+                @:No worlds to show while the server is off. A new server makes its first world when it starts for the first time.
             }
         </NoRecordsContent>
 </MudTable>
@@ -187,6 +191,8 @@
     private bool MayManage => Access.Can(Permissions.ManageWorlds, _instance);
 
     private bool HasSettings => Access.Can(Permissions.ChangeWorldSettings, _instance) && Machines.FindGame(_instance!.MachineId, _instance.GameId)?.SupportsWorldSettings == true;
+
+    private bool IsOn => _instance!.ServerStatus is ServerStatusEnum.Running or ServerStatusEnum.Idle;
 
     private string SettingsPage(string world) => $"/instances/{InstanceId}/worlds/settings?world={Uri.EscapeDataString(world)}";
 

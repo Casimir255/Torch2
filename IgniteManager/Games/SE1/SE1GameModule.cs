@@ -83,7 +83,7 @@ public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGame
                 new()
                 {
                     Key = Port, Label = "Game port", Type = SettingType.Port, Required = true,
-                    Default = SettingValues.ToElement(27016), Description = "The port players connect to"
+                    Default = SettingValues.ToElement(27016), Description = "The port players connect to. Every server on a machine needs its own. For players outside your network, open it for UDP in your router and firewall"
                 },
                 new()
                 {
@@ -94,9 +94,9 @@ public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGame
                 new()
                 {
                     Key = Branch, Label = "Steam branch", Group = SE1Settings.UpdateGroup, Default = SettingValues.ToElement("public"),
-                    Description = "Servers on the same branch share one copy of the game"
+                    Description = "The version of the game. Keep \"public\" unless you want a test version. Servers on the same branch share one copy of the game"
                 },
-                new() { Key = BranchPassword, Label = "Branch password", Type = SettingType.Secret, Group = SE1Settings.UpdateGroup },
+                new() { Key = BranchPassword, Label = "Branch password", Type = SettingType.Secret, Group = SE1Settings.UpdateGroup, Description = "Only for a branch that asks for one" },
                 .. SE1Settings.Fields
             ]),
             Features = Features.Select(f => f.Descriptor).ToList()

@@ -6,7 +6,7 @@
 @inherits PerformancePage
 @inject InstanceManager Instances
 
-<PageHeader Title="Performance" Description="What this server uses of its machine.">
+<PageHeader Title="Performance" Description="What this server uses of its machine." Help="@HelpTexts.Performance">
     <RangeButtons Minutes="Minutes" MinutesChanged="ShowAsync" />
 </PageHeader>
 
@@ -31,7 +31,7 @@
 
     <div class="figures">
         <Figure Name="Processor" Text="@(server.Now.Cpu is { } cpu ? PerformanceText.Percent(cpu) : server.IsOn ? "..." : "Off")"
-                Detail="@(server.Now.Cpu is { } share ? $"{(share * Report.Cores / 100).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} of {Report.Cores} cores" : "")" />
+                Detail="@(server.Now.Cpu is { } share ? $"{(share * Report.Cores / 100).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} of {Report.Cores} cores" : "")" Help="@HelpTexts.Processor" />
         <Figure Name="Memory" Text="@(server.Now.Memory is { } memory ? PerformanceText.Size(memory) : server.IsOn ? "..." : "Off")"
                 Detail="@(Report.TotalMemory > 0 ? $"of {PerformanceText.Size(Report.TotalMemory)} on the machine" : "")">
             @if (server.Now.Memory != null)
@@ -48,7 +48,7 @@
         </Figure>
         @if (server.Now.SimSpeed is { } sim)
         {
-            <Figure Name="Sim speed" Text="@PerformanceText.Speed(sim)" Detail="1.00 is full speed" />
+            <Figure Name="Sim speed" Text="@PerformanceText.Speed(sim)" Detail="1.00 is full speed" Help="@HelpTexts.SimSpeed" />
         }
     </div>
 

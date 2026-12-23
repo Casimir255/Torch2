@@ -13,7 +13,7 @@ namespace IgniteWebUI.Services.Accounts;
 /// Knows who may do what, and changes it. The answers come from memory, so they can be asked for each action, and a
 /// change counts at once for everybody.
 /// </summary>
-public class AccessService(IServiceScopeFactory scopes, InstanceManager servers)
+public class AccessService(IServiceScopeFactory scopes, InstanceManager servers, HistoryService history, PermissionCatalog permissions)
 {
     public const string Refused = "You don't have permission to do that.";
     public const string OnlyLooking = "You are only looking at how someone else sees the website. Stop that first.";
@@ -229,6 +229,7 @@ public class AccessService(IServiceScopeFactory scopes, InstanceManager servers)
     public async Task<string?> HandOverAsync(Caller caller, int userId)
     {
         string? problem = null;
+        string? name = null;
         await ChangeAsync(async database =>
         {
             var users = await database.Users.ToListAsync();
@@ -249,8 +250,11 @@ public class AccessService(IServiceScopeFactory scopes, InstanceManager servers)
                 }
 
                 await database.SaveChangesAsync();
+                name = next.Name;
             }
         });
+        if (name != null)
+            await history.AddAsync(caller, $"made {name} the owner");
         return problem;
     }
 
@@ -290,6 +294,7 @@ public class AccessService(IServiceScopeFactory scopes, InstanceManager servers)
 
     private async Task<string?> ChangeRulesAsync(Caller caller, Func<AccessRules, Person, (AccessRules? Rules, string? Problem)> change)
     {
+        List<(string Action, string ServerId)> done;
         await _changes.WaitAsync();
         try
         {
@@ -303,10 +308,11 @@ public class AccessService(IServiceScopeFactory scopes, InstanceManager servers)
             if (after == null)
                 return problem;
             if (before.FindTooMuch(after, actor, ServerIds) is { } extra)
-                return $"That gives \"{Permissions.All.FirstOrDefault(p => p.Id == extra)?.Name ?? extra}\", which you don't have yourself everywhere it would count.";
+                return $"That gives \"{NameOf(extra)}\", which you don't have yourself everywhere it would count.";
 
             await SaveAsync(after);
             _rules = after;
+            done = [.. AccessChanges.Describe(before, after, NameOf)];
         }
         finally
         {
@@ -314,8 +320,12 @@ public class AccessService(IServiceScopeFactory scopes, InstanceManager servers)
         }
 
         Changed?.Invoke();
+        foreach (var (action, serverId) in done)
+            await history.AddAsync(caller, action, serverId);
         return null;
     }
+
+    private string NameOf(string permission) => permissions.All.FirstOrDefault(p => p.Id == permission)?.Name ?? permission;
 
     // There are only a few of them, so all are written again.
     private async Task SaveAsync(AccessRules rules)

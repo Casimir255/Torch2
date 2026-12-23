@@ -1,6 +1,9 @@
 # Only what the images in Docker are built from. The game's files must never get into an image.
 *
 !Directory.*
+!LICENSE
+!THIRD-PARTY-NOTICES.md
+!LGPL-2.1.txt
 !IgniteAPI
 !IgniteManager
 !IgniteWebUI

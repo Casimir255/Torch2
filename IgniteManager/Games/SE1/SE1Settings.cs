@@ -38,9 +38,9 @@ internal static class SE1Settings
         Field("", "PauseGameWhenEmpty", "Pause while nobody is playing", false, "The world stands still until a player joins"),
 
         Field("Players and access", Password, "Server password", SettingType.Secret, "Players need it to join"),
-        Field("Players and access", "Administrators", "Administrators", SettingType.MultilineText, "One Steam ID per line"),
+        Field("Players and access", "Administrators", "Administrators", SettingType.MultilineText, "They can do almost everything in the game. One Steam ID per line, which is the 17 digit number of a Steam account"),
         Field("Players and access", "Reserved", "Reserved players", SettingType.MultilineText, "One Steam ID per line. They can join even when the server is full"),
-        Field("Players and access", "Banned", "Banned players", SettingType.MultilineText, "One Steam ID per line"),
+        Field("Players and access", "Banned", "Banned players", SettingType.MultilineText, "They can't join. One Steam ID per line. The Players page is an easier way to ban somebody"),
         Field("Players and access", GroupId, "Steam group ID", SettingType.Text, "Only members of this group can join. Leave empty for everyone"),
 
         Field("Welcome message", "MessageOfTheDay", "Message", SettingType.MultilineText, "Shown to players when they join"),

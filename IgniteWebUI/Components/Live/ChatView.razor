@@ -4,7 +4,7 @@
 @inject InstanceManager Servers
 @inject MyAccess Access
 
-<LiveList @ref="_list" TItem="ChatMessage" Title="@Title" Noun="messages" Empty="Nobody has said anything yet." ShowServers="@(ServerId == null)"
+<LiveList @ref="_list" TItem="ChatMessage" Title="@Title" Noun="messages" Help="@HelpTexts.Chat" HelpTitle="Chat" Empty="Nobody has said anything yet." ShowServers="@(ServerId == null)"
           Read="Read" TimeOf="m => m.Timestamp" ServerOf="m => m.InstanceName" Matches="Matches" Filters="Channels">
     <Row>
         @{ var (message, search) = context; }

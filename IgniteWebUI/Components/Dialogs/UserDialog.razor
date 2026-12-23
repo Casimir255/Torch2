@@ -1,11 +1,10 @@
-@using IgniteWebUI.Models.Database
 @inject AccountService Accounts
 @inject MyAccess Access
 
 <MudDialog>
     <DialogContent>
         <MudStack Spacing="3">
-            @if (User == null)
+            @if (Person == null)
             {
                 <MudTextField @bind-Value="_name" Label="Name" Variant="Variant.Outlined" MaxLength="50" />
             }
@@ -28,7 +27,7 @@
 
 @code {
     [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
-    [Parameter] public User? User { get; set; }
+    [Parameter] public Person? Person { get; set; }
 
     private string _name = "";
     private string _password = "";
@@ -38,8 +37,8 @@
     private async Task SaveAsync()
     {
         _problem = _password != _repeat ? "The passwords are different."
-            : User == null ? (await Accounts.CreateAsync(Access.Caller, _name, _password)).Error
-            : await Accounts.ChangePasswordAsync(Access.Caller, User.Id, _password);
+            : Person == null ? (await Accounts.CreateAsync(Access.Caller, _name, _password)).Error
+            : await Accounts.ChangePasswordAsync(Access.Caller, Person.Id, _password);
         if (_problem == null)
             Dialog.Close();
     }

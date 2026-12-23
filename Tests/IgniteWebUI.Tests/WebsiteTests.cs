@@ -586,7 +586,7 @@ public sealed partial class WebsiteTests : IAsyncLifetime
 
         await manager.StopAsync();
         await WaitAsync(() => Get<MachineRegistry>().Machines.Count == 0, "the manager to go");
-        Assert.Equal("The machine isn't connected.", (await files.ListAsync(Caller.Website, place)).Problem);
+        Assert.StartsWith("The machine isn't connected.", (await files.ListAsync(Caller.Website, place)).Problem);
     }
 
     [Fact]
@@ -715,7 +715,7 @@ public sealed partial class WebsiteTests : IAsyncLifetime
     public async Task ModLists_WorkOnTheRealDatabase()
     {
         using var scope = _app.Services.CreateScope();
-        var lists = scope.ServiceProvider.GetRequiredService<IModsService>();
+        var lists = scope.ServiceProvider.GetRequiredService<ModsService>();
         var list = await lists.CreateFromModsAsync("With & mods", [new() { Id = "abc", Source = ModSources.ModIO }, new() { Id = "7", Source = ModSources.ModIO }]);
         Assert.Equal("7", Assert.Single(list.Mods).ModId);
 

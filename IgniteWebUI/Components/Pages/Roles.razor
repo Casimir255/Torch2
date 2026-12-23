@@ -1,0 +1,251 @@
+@page "/roles"
+@attribute [Needs(Permissions.ManageRoles)]
+@using System.Collections.Immutable
+@using IgniteWebUI.Components.Access
+@using IgniteWebUI.Services.Plugins
+@inject AccessService Store
+@inject PermissionCatalog Catalog
+@inject ServerPluginService ServerPlugins
+@inject InstanceManager Servers
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+@inject MyAccess Access
+@implements IDisposable
+
+<NavigationLock ConfirmExternalNavigation="HasChanges" OnBeforeInternalNavigation="ConfirmLeavingAsync" />
+
+<PageHeader Title="Roles" Description="A role says what people may do. Somebody with several roles may do everything that any of them allows." Help="@HelpTexts.Roles">
+    @if (_role is { Id: > 0 } shown)
+    {
+        <MudButton StartIcon="@Icons.Material.Filled.Visibility" OnClick="() => ViewAs(shown)">View as this role</MudButton>
+    }
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Href="/roles?role=0">Add role</MudButton>
+</PageHeader>
+
+<div class="roles-page">
+    <RoleList Rules="Store.Rules" Address="/roles" Chosen="_role?.Id">
+        @if (_role?.Id == 0)
+        {
+            <a href="/roles?role=0" aria-current="true"><RoleDot Color="@_role.Color" /><span>@(_role.Name.Length > 0 ? _role.Name : "New role")</span></a>
+        }
+    </RoleList>
+
+    @if (_role == null)
+    {
+        <EmptyState Title="That role was deleted" Description="Choose another one in the list." />
+    }
+    else
+    {
+        <div class="role-editor">
+            @if (!MayChange)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true">You can look at this role, but only change roles below your own highest one.</MudAlert>
+            }
+
+            <section class="panel pa-4">
+                @if (_role.IsEveryone)
+                {
+                    <h3>Everyone</h3>
+                    <p class="muted small ma-0">Everybody who can sign in has this role, on all servers. Allow things here that no one should need another role for.</p>
+                }
+                else
+                {
+                    <div class="d-flex flex-wrap align-center" style="gap: 12px 24px">
+                        <MudTextField Value="_role.Name" ValueChanged="@((string v) => Change(_role with { Name = v ?? "" }))" Label="Name" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                      MaxLength="50" Immediate="true" Disabled="!MayChange" Style="flex: 1 1 220px" />
+                        <div class="role-colors" role="group" aria-label="Colour">
+                            @foreach (var (color, name) in Colors)
+                            {
+                                <button type="button" style="background: @color" title="@name" aria-label="@name" aria-pressed="@(_role.Color == color ? "true" : "false")"
+                                        disabled="@(!MayChange)" @onclick="() => Change(_role with { Color = color })"></button>
+                            }
+                        </div>
+                        @if (_role.Id > 0 && MayChange)
+                        {
+                            <div>
+                                <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small" Disabled="@(HasChanges || !CanMove(true))" OnClick="() => MoveAsync(true)" title="Move up" aria-label="Move up" />
+                                <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small" Disabled="@(HasChanges || !CanMove(false))" OnClick="() => MoveAsync(false)" title="Move down" aria-label="Move down" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="DeleteAsync" title="Delete role" aria-label="Delete role" />
+                            </div>
+                        }
+                    </div>
+
+                    <h3 class="mt-4">Where it counts</h3>
+                    <MudRadioGroup T="bool" Value="_role.OnAllServers" ValueChanged="v => Change(_role with { OnAllServers = v })" Disabled="!MayChange">
+                        <MudRadio T="bool" Value="true" Color="Color.Primary">All servers, also new ones</MudRadio>
+                        <MudRadio T="bool" Value="false" Color="Color.Primary">Only chosen servers</MudRadio>
+                    </MudRadioGroup>
+                    @if (!_role.OnAllServers)
+                    {
+                        <div class="d-flex flex-wrap" style="gap: 0 16px">
+                            @foreach (var server in Access.Servers.OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase))
+                            {
+                                <MudCheckBox @key="server.InstanceID" T="bool" Label="@server.Name" Color="Color.Primary" Disabled="!MayChange" Value="_role.Servers.Contains(server.InstanceID)"
+                                             ValueChanged="v => Change(_role with { Servers = v ? _role.Servers.Add(server.InstanceID) : _role.Servers.Remove(server.InstanceID) })" />
+                            }
+                        </div>
+                    }
+                }
+            </section>
+
+            @if (IsFull)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true">This role has Administrator, so it allows everything on this page and every server.</MudAlert>
+            }
+
+            @foreach (var group in Shown.GroupBy(p => p.Group))
+            {
+                <section class="panel" @key="group.Key">
+                    <h3 class="pa-4 pb-2">@group.Key</h3>
+                    @foreach (var permission in group)
+                    {
+                        <div class="permission-row" @key="permission.Id">
+                            <PermissionText Permission="permission" />
+                            <MudSwitch T="bool" Color="Color.Primary" UserAttributes="@(new() { ["aria-label"] = permission.Name })"
+                                       Disabled="@(!MayChange || (IsFull && permission.Id != Permissions.Administrator))"
+                                       Value="@(IsFull || _role.Permissions.Contains(permission.Id))"
+                                       ValueChanged="v => Change(_role with { Permissions = v ? _role.Permissions.Add(permission.Id) : _role.Permissions.Remove(permission.Id) })" />
+                        </div>
+                    }
+                </section>
+            }
+            @if (!_role.OnAllServers)
+            {
+                <p class="muted small ma-0">Permissions for the whole website, such as creating servers, need a role that counts on all servers.</p>
+            }
+
+            @if (MayChange)
+            {
+                <MudPaper Class="panel pa-3 save" Elevation="4">
+                    <MudStack Row="true" AlignItems="AlignItems.Center">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(_busy || !HasChanges)">Save</MudButton>
+                        @if (HasChanges && _role.Id > 0)
+                        {
+                            <MudButton OnClick="Load" Disabled="_busy">Discard</MudButton>
+                            <MudText Typo="Typo.body2" Color="Color.Warning">You have unsaved changes.</MudText>
+                        }
+                    </MudStack>
+                </MudPaper>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private static readonly (string Color, string Name)[] Colors =
+    [
+        ("#e8736f", "Red"), ("#f0935c", "Orange"), ("#f0c25c", "Yellow"), ("#7dbf6b", "Green"), ("#5fb8a5", "Teal"),
+        ("#6aa5f0", "Blue"), ("#9b86ec", "Purple"), ("#e07fb8", "Pink"), ("#a5a4b3", "Grey")
+    ];
+
+    /// <summary>The id of the role to show, 0 for a new one, or null for the first one that this person may change.</summary>
+    [SupplyParameterFromQuery(Name = "role")] public int? RoleId { get; set; }
+
+    private Role? _role;
+    private Role? _saved;
+    private int? _loaded;
+    private bool _busy;
+
+    // Sets have no equality of their own.
+    private bool HasChanges => _role != null && _saved != null && (_role.Name != _saved.Name || _role.Color != _saved.Color || _role.OnAllServers != _saved.OnAllServers
+        || !_role.Servers.SetEquals(_saved.Servers) || !_role.Permissions.SetEquals(_saved.Permissions));
+
+    private bool MayChange => _role != null && Access.Preview == null && (_role.Id == 0 || Store.IsBelow(Access.Caller, _role));
+
+    private bool IsFull => _role!.OnAllServers && _role.Permissions.Contains(Permissions.Administrator);
+
+    private IEnumerable<Permission> Shown => Catalog.All.Where(p => p.OnServers || _role!.OnAllServers);
+
+    protected override void OnInitialized() => Store.Changed += OnRulesChanged;
+
+    protected override async Task OnInitializedAsync() => await ServerPlugins.LearnPermissionsAsync();
+
+    protected override void OnParametersSet()
+    {
+        var wanted = RoleId ?? Store.Rules.Ordered.FirstOrDefault(r => Store.IsBelow(Access.Caller, r))?.Id ?? Store.Rules.Ordered.Last().Id;
+        if (_loaded == wanted)
+            return;
+        _loaded = wanted;
+        Load();
+    }
+
+    private void Load() => _saved = _role = _loaded == 0
+        ? new Role(0, "", "#6aa5f0", 1, false, true, [], [Permissions.ViewServer])
+        : Store.Rules.Find(_loaded!.Value);
+
+    private void Change(Role role) => _role = role;
+
+    // Somebody else may have changed the role that is shown. What this person is changing stays.
+    private void OnRulesChanged() => InvokeAsync(() =>
+    {
+        if (!_busy && !HasChanges)
+            Load();
+        StateHasChanged();
+    });
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        var role = _role!;
+        var problem = await Store.SaveRoleAsync(Access.Caller, role);
+        _busy = false;
+        if (problem != null)
+        {
+            Snackbar.Add(problem, Severity.Error);
+            return;
+        }
+
+        Snackbar.Add(role.Id == 0 ? $"Added {role.Name.Trim()}. Give it to people on the Users page." : "Saved. It counts at once.", Severity.Success);
+        _saved = _role;
+        if (role.Id == 0 && Store.Rules.Roles.Find(r => r.Name == role.Name.Trim()) is { } added)
+            Navigation.NavigateTo($"/roles?role={added.Id}", replace: true);
+        else
+            Load();
+    }
+
+    private bool CanMove(bool up)
+    {
+        var order = Store.Rules.Ordered.Where(r => !r.IsEveryone).ToList();
+        var other = order.ElementAtOrDefault(order.FindIndex(r => r.Id == _role!.Id) + (up ? -1 : 1) is var i && i >= 0 ? i : int.MaxValue);
+        return other != null && Store.IsBelow(Access.Caller, other);
+    }
+
+    private async Task MoveAsync(bool up)
+    {
+        if (await Store.MoveRoleAsync(Access.Caller, _role!.Id, up) is { } problem)
+            Snackbar.Add(problem, Severity.Error);
+    }
+
+    private async Task DeleteAsync()
+    {
+        var people = Store.Rules.People.Values.Count(p => p.Roles.Contains(_role!.Id));
+        if (!await Dialogs.ConfirmAsync($"Delete {_role!.Name}?", people switch
+        {
+            0 => "Nobody has this role now.",
+            1 => "One person loses what this role allows.",
+            _ => $"{people} people lose what this role allows."
+        }, "Delete role", destructive: true))
+            return;
+
+        _saved = _role;
+        if (await Store.DeleteRoleAsync(Access.Caller, _role.Id) is { } problem)
+            Snackbar.Add(problem, Severity.Error);
+        else
+            Navigation.NavigateTo("/roles");
+    }
+
+    private void ViewAs(Role role)
+    {
+        Navigation.NavigateTo("/");
+        Access.Show(new Preview(role.Name, null, role.Id));
+    }
+
+    private async Task ConfirmLeavingAsync(LocationChangingContext context)
+    {
+        if (HasChanges && !await Dialogs.ConfirmAsync("Leave without saving?", "Your changes to this role are lost.", "Leave", cancelText: "Stay"))
+            context.PreventNavigation();
+    }
+
+    public void Dispose() => Store.Changed -= OnRulesChanged;
+}

@@ -1,0 +1,46 @@
+@using System.Collections.Immutable
+@inject AccessService Store
+@inject MyAccess Access
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="0">
+            @foreach (var role in Store.Rules.Ordered.Where(r => !r.IsEveryone))
+            {
+                <MudCheckBox @key="role.Id" T="bool" Color="Color.Primary" Value="_roles.Contains(role.Id)" Disabled="@(!Store.IsBelow(Access.Caller, role))"
+                             ValueChanged="v => _roles = v ? _roles.Add(role.Id) : _roles.Remove(role.Id)">
+                    <RoleDot Color="@role.Color" /> <span class="ml-2">@role.Name</span>
+                    @if (!role.OnAllServers)
+                    {
+                        <span class="muted small ml-2">on @(role.Servers.Count == 1 ? "1 server" : $"{role.Servers.Count} servers")</span>
+                    }
+                </MudCheckBox>
+            }
+        </MudStack>
+        @if (_problem != null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-3">@_problem</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public Person Person { get; set; } = default!;
+
+    private ImmutableHashSet<int> _roles = [];
+    private string? _problem;
+
+    protected override void OnInitialized() => _roles = Person.Roles;
+
+    private async Task SaveAsync()
+    {
+        _problem = await Store.SetRolesAsync(Access.Caller, Person.Id, _roles);
+        if (_problem == null)
+            Dialog.Close();
+    }
+}

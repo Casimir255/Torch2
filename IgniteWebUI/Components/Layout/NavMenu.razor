@@ -102,7 +102,7 @@
             <div class="nav-heading">@heading</div>
             @foreach (var page in shown)
             {
-                <MudNavLink @key="page.Path" Href="@page.Path" Match="NavLinkMatch.Prefix" Icon="@page.Icon">@page.Title</MudNavLink>
+                <MudNavLink @key="page.Path" Href="@(page.Path)" Match="NavLinkMatch.Prefix" Icon="@(page.Icon)">@(page.Title)</MudNavLink>
             }
         }
     </text>;

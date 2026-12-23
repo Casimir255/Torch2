@@ -55,9 +55,12 @@ public static class ServerPages
     {
         return [.. For(game).Where(p => access.MayOpen(p.Page, server) && (p.Page != typeof(InstanceFeature) || HasActions(p)))];
 
-        // The page of a feature is only worth opening for its actions, and each of those has its own permission.
-        bool HasActions(ServerPage page) => game!.Features.First(f => FeaturePath(f) == page.Path).Actions
-            .Any(a => access.Can(OperationRules.PermissionOf(page.Path.Split('/')[1], a.Id, game), server));
+        // Each action of a feature has its own permission. Without any of them the page is only worth opening when it has no actions at all.
+        bool HasActions(ServerPage page)
+        {
+            var feature = game!.Features.First(f => FeaturePath(f) == page.Path);
+            return feature.Actions.Count == 0 || feature.Actions.Any(a => access.Can(OperationRules.PermissionOf(feature.Id, a.Id, game), server));
+        }
     }
 
     private static string FeaturePath(FeatureDescriptor feature) => $"features/{feature.Id}";

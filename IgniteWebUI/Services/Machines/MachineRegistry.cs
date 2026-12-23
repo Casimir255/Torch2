@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using IgniteAPI.Games;
 using IgniteAPI.Machines;
+using IgniteAPI.Plugins;
 using IgniteWebUI.Services.Accounts;
 using Microsoft.AspNetCore.SignalR;
 
@@ -15,6 +16,8 @@ namespace IgniteWebUI.Services.Machines
 
         private readonly ConcurrentDictionary<string, ConnectedMachine> _machines = new();
         private readonly ConcurrentDictionary<string, GameDescriptor> _games = new();
+        private const string NotConnected = "The machine isn't connected. Check that it is on, and that the Ignite Manager runs on it.";
+
         private readonly ConcurrentDictionary<string, PendingOperation> _pending = new();
 
         /// <summary>Raised when a machine connects or disconnects, or something about it changes.</summary>
@@ -43,7 +46,7 @@ namespace IgniteWebUI.Services.Machines
             }
 
             if (Find(machineId) is not { } machine)
-                return OperationResult.Fail("The machine isn't connected.");
+                return OperationResult.Fail(NotConnected);
 
             // The machine shows this name, so it has to be the real one.
             if (caller.UserId != null)
@@ -88,7 +91,6 @@ namespace IgniteWebUI.Services.Machines
 
         private async Task<OperationResult> SendAsync(ConnectedMachine machine, string operation, string serverId, object? payload)
         {
-
             var request = new OperationRequest
             {
                 Id = Guid.NewGuid().ToString("N"),
@@ -102,14 +104,14 @@ namespace IgniteWebUI.Services.Machines
             {
                 // It may have disconnected before the operation was added, and then nothing would end the wait.
                 if (Find(machine.Id)?.ConnectionId != machine.ConnectionId)
-                    return OperationResult.Fail("The machine isn't connected.");
+                    return OperationResult.Fail(NotConnected);
 
                 await hub.Clients.Client(machine.ConnectionId).SendAsync(MachineProtocol.Execute, request);
                 return await pending.Result.Task.WaitAsync(OperationTimeout);
             }
             catch (TimeoutException)
             {
-                return OperationResult.Fail("The machine didn't answer in time.");
+                return OperationResult.Fail("The machine didn't answer in time. It may still be working on it, so look again in a moment.");
             }
             finally
             {

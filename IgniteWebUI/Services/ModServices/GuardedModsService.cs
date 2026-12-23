@@ -1,3 +1,4 @@
+using IgniteAPI.Games;
 using IgniteWebUI.Models.Database;
 using IgniteWebUI.Models.DTOs;
 using IgniteWebUI.Services.Accounts;

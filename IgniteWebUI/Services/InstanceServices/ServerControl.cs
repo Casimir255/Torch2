@@ -57,6 +57,6 @@ public class ServerControl(InstanceCommandService commands, MachineRegistry mach
             return true;
 
         var players = server.PlayersOnline == 1 ? "1 player is" : $"{server.PlayersOnline} players are";
-        return await dialogs.ConfirmAsync($"{action} {server.Name}?", $"{players} online and will be disconnected.", action);
+        return await dialogs.ConfirmAsync($"{action} {server.Name}?", $"{players} online and will be disconnected. The world is saved first.", action);
     }
 }

@@ -16,7 +16,7 @@
     var mayCreate = Access.Can(Permissions.CreateServers);
 }
 
-<PageHeader Title="Servers" Description="@(servers.Count > 0 ? Summary([.. Access.Servers]) : "Every game server on your machines.")">
+<PageHeader Title="Servers" Description="@(servers.Count > 0 ? Summary([.. Access.Servers]) : "Every game server on your machines.")" Help="@HelpTexts.Servers">
     @if (servers.Count > 0 && mayCreate)
     {
         <MudTooltip Text="No machine is connected" Disabled="hasMachine">

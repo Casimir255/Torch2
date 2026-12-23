@@ -8,7 +8,7 @@
 @implements IAsyncDisposable
 
 <section class="dashboard" aria-label="@Title">
-    <PageHeader Title="@Title">
+    <PageHeader Title="@Title" Help="@HelpTexts.Dashboard">
         @if (_editing)
         {
             <MudButton Size="Size.Small" OnClick="Reset">Use the standard layout</MudButton>

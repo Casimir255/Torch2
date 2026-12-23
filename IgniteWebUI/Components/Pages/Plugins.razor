@@ -14,7 +14,7 @@
 @inject VisitorTime Times
 @inject MyAccess Access
 
-<PageHeader Title="Plugins" Description="Add a plugin once and use it on as many servers as you like.">
+<PageHeader Title="Plugins" Description="Add a plugin once and use it on as many servers as you like." Help="@HelpTexts.Plugins">
     @if (Library.All.Count > 0)
     {
         <MudButton Disabled="_busy" OnClick="AddFolderAsync">Add from a folder</MudButton>
@@ -70,7 +70,7 @@ else
                     var approved = WebParts.FindApproved(newest.Id);
                     var isNew = newest.Manifest.Web.Length > 0 && approved?.Hash != newest.Hash;
                     <div class="d-flex flex-wrap align-center mt-3" style="gap: 8px 16px">
-                        <MudText Typo="Typo.body2">@WebPartState(newest)</MudText>
+                        <MudText Typo="Typo.body2" HtmlTag="div">@WebPartState(newest) <Hint About="Part for the website" Text="@HelpTexts.WebPart" /></MudText>
                         @if (isNew)
                         {
                             <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" Disabled="_busy" OnClick="() => TurnOnAsync(newest)">
@@ -86,7 +86,7 @@ else
 
                 @if (used.Count == 0)
                 {
-                    <MudText Typo="Typo.body2" Class="mud-text-secondary mt-3">No connected server uses it.</MudText>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary mt-3">No connected server uses it. Choose it on a server's Plugins page.</MudText>
                 }
                 else
                 {

@@ -273,6 +273,7 @@ public sealed partial class WebsiteSettingsTests : IAsyncLifetime
         config.Network.UseHttpsRedirection = true; // Old settings files have it on, without an address to send people to.
         var store = new WebsiteCertificate(Data, NullLogger.Instance);
         using var good = Certificate();
+        var app = await StartAsync(Config());
 
         await UseAsync(store, "http://panel.example.com/", async page =>
         {
@@ -305,6 +306,7 @@ public sealed partial class WebsiteSettingsTests : IAsyncLifetime
             browser.JSInterop.Mode = JSRuntimeMode.Loose;
             browser.Services.AddMudServices();
             browser.Services.AddSingleton(certificate).AddSingleton(config);
+            await browser.SignInAsync(app);
             browser.Services.GetRequiredService<Bunit.TestDoubles.BunitNavigationManager>().NavigateTo(address);
             browser.Render<MudPopoverProvider>();
             await use(browser.Render<HttpsPanel>());

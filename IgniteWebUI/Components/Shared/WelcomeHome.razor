@@ -24,9 +24,9 @@ else
         OnRemoved(() => Servers.OnChange -= OnServerChanged);
     }
 
-    private void OnServerChanged(string _)
+    private void OnServerChanged(string id)
     {
         if (Access.HasAnything)
-            _ = InvokeAsync(Ready.InvokeAsync);
+            _ = InvokeAsync(() => Ready.InvokeAsync());
     }
 }
