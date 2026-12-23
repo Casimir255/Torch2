@@ -50,6 +50,12 @@ namespace IgniteAPI.Games
         /// <summary>Only asked when a server is created, for example what its first world should look like.</summary>
         public bool OnlyWhenCreating { get; set; }
 
+        /// <summary>
+        /// The value shapes what the game generates in a world, such as its asteroids. Another world has its own, so it
+        /// isn't copied from one to the other.
+        /// </summary>
+        public bool ShapesWorld { get; set; }
+
         /// <summary>The value lives in the game's own files, and goes through <see cref="IGameSettings"/>.</summary>
         public bool StoredByGame { get; set; }
     }

@@ -71,6 +71,8 @@ Everything that has to be kept is in the `/data` volume (`C:\data` on Windows), 
 
 ### Servers and worlds
 
+Each world also has its own game settings, such as the number of players and the inventory size. **Settings** next to a world on the **Worlds** page shows them all, with search and a list of what differs from the default. They can be exported, imported from a file (also the game's own `Sandbox_config.sbc`, `Sandbox.sbc` or `SpaceEngineers-Dedicated.cfg`) and copied to other worlds. Changes count from the world's next start.
+
 A server has one set of settings and one active world, which you choose on its **Settings** page. A new server creates its first world when it starts. For a second setup, add another server: servers on the same Steam branch share one copy of the game.
 
 Settings of the game itself, such as the administrators or the message of the day, are used from the next start. The game keeps them in `Config/SpaceEngineers-Dedicated.cfg` in the server's data folder.

@@ -18,6 +18,12 @@ namespace IgniteAPI.Models.SE1
         public static XDocument Load(string file)
         {
             using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return Load(stream);
+        }
+
+        /// <summary>The stream must be able to go back to its start.</summary>
+        public static XDocument Load(Stream stream)
+        {
             var isCompressed = stream.ReadByte() == 0x1f && stream.ReadByte() == 0x8b;
             stream.Position = 0;
             if (!isCompressed)

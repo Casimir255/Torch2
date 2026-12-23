@@ -152,6 +152,15 @@ public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGame
         new SE1WorldSettings(folder).Change(name, settings, values);
     }
 
+    public Task<WorldSettingsFile> ExportWorldSettingsAsync(ServerContext server, string world, CancellationToken ct)
+    {
+        var (folder, name) = FindWorld(server, world);
+        return Task.FromResult(new WorldSettingsFile { Name = $"{name} settings.sbc", Data = new SE1WorldSettings(folder).Export(name) });
+    }
+
+    public async Task<WorldSettings> ReadWorldSettingsFileAsync(ServerContext server, WorldSettingsFile file, CancellationToken ct) =>
+        SE1WorldSettings.ReadFile(file.Data, await _worldSettings.GetAsync(InstallFolder(server), ct));
+
     private static (SE1ServerFolder Folder, string World) FindWorld(ServerContext server, string world)
     {
         var folder = new SE1ServerFolder(server.DataDirectory);

@@ -132,6 +132,38 @@ public sealed class WorldSettingsTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ExportedFile_HasEverythingAndCanBeRead()
+    {
+        await CreateAsync();
+        await SaveAsync(new { MaxPlayers = 10 });
+        var ct = TestContext.Current.CancellationToken;
+        var file = await _env.Supervisor.ExportWorldSettingsAsync(_server.Definition.Id, "Earth", ct);
+
+        Assert.Equal("Earth settings.sbc", file.Name);
+        Assert.Contains("<FromAnotherVersion>7</FromAnotherVersion>", System.Text.Encoding.UTF8.GetString(file.Data));
+        var read = await _env.Supervisor.ReadWorldSettingsFileAsync(_server.Definition.Id, file, ct);
+        Assert.Equal(JsonSerializer.Serialize((await GetAsync()).Values), JsonSerializer.Serialize(read.Values));
+        Assert.Equal("10", read.Values["MaxPlayers"].ToString());
+    }
+
+    [Theory]
+    [InlineData("<MyConfigDedicated><SessionSettings><MaxPlayers>9</MaxPlayers></SessionSettings></MyConfigDedicated>", true)]
+    [InlineData("<MyObjectBuilder_Checkpoint><Settings><MaxPlayers>9</MaxPlayers></Settings></MyObjectBuilder_Checkpoint>", true)]
+    [InlineData("<Settings><MaxPlayers>9</MaxPlayers></Settings>", false)]
+    [InlineData("not xml", false)]
+    [InlineData("", false)]
+    public async Task GameFiles_CanBeRead(string content, bool works)
+    {
+        await CreateAsync();
+        var read = _env.Supervisor.ReadWorldSettingsFileAsync(_server.Definition.Id,
+            new WorldSettingsFile { Data = System.Text.Encoding.UTF8.GetBytes(content) }, TestContext.Current.CancellationToken);
+        if (works)
+            Assert.Equal("""{"MaxPlayers":9}""", JsonSerializer.Serialize((await read).Values));
+        else
+            Assert.Contains("no world settings", (await Assert.ThrowsAsync<GameOperationException>(() => read)).Message);
+    }
+
+    [Fact]
     public async Task GameUpdate_ChangesTheSettings()
     {
         await CreateAsync(withGame: false);

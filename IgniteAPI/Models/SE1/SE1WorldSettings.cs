@@ -44,17 +44,47 @@ namespace IgniteAPI.Models.SE1
 
         public WorldSettings Read(string world, IReadOnlyList<SE1WorldSetting> settings)
         {
-            var elements = ReadElements(world);
             var pending = ReadPending(world);
-            foreach (var change in pending)
-                elements[change.Key] = change.Value;
+            var result = ToSettings(settings, ReadWithPending(world));
+            result.World = world;
+            result.Pending = settings.Select(s => s.Field.Key).Where(pending.ContainsKey).ToList();
+            return result;
+        }
 
-            var result = new WorldSettings
+        /// <summary>
+        /// The settings in the game's own format, with the changes that still wait. It also has the settings that the
+        /// installed version of the game doesn't know.
+        /// </summary>
+        public byte[] Export(string world)
+        {
+            using var stream = new MemoryStream();
+            new XDocument(new XElement("MyObjectBuilder_WorldConfiguration", new XElement("Settings", ReadWithPending(world).Values))).Save(stream);
+            return stream.ToArray();
+        }
+
+        /// <summary>Reads an exported file, or a Sandbox_config.sbc, Sandbox.sbc or SpaceEngineers-Dedicated.cfg.</summary>
+        public static WorldSettings ReadFile(byte[] data, IReadOnlyList<SE1WorldSetting> settings)
+        {
+            XElement? found;
+            try
             {
-                World = world,
-                Fields = settings.Select(s => s.Field).ToList(),
-                Pending = settings.Select(s => s.Field.Key).Where(pending.ContainsKey).ToList()
-            };
+                using var stream = new MemoryStream(data);
+                var root = SE1WorldFile.Load(stream).Root!;
+                found = root.Element("Settings") ?? root.Element("SessionSettings");
+            }
+            catch (Exception ex) when (ex is XmlException or InvalidDataException)
+            {
+                found = null;
+            }
+
+            var result = ToSettings(settings, ByName(found?.Elements()));
+            return result.Values.Count > 0 ? result : throw new GameOperationException(
+                "There are no world settings in that file. Choose an exported file, or the game's Sandbox_config.sbc, Sandbox.sbc or SpaceEngineers-Dedicated.cfg.");
+        }
+
+        private static WorldSettings ToSettings(IReadOnlyList<SE1WorldSetting> settings, Dictionary<string, XElement> elements)
+        {
+            var result = new WorldSettings { Fields = settings.Select(s => s.Field).ToList() };
             foreach (var setting in settings)
             {
                 if (elements.TryGetValue(setting.Field.Key, out var element) && FromXml(setting, element) is { } value)
@@ -67,9 +97,7 @@ namespace IgniteAPI.Models.SE1
         /// <summary>Writes down what should change. The changes must have been checked.</summary>
         public void Change(string world, IReadOnlyList<SE1WorldSetting> settings, IReadOnlyDictionary<string, JsonElement> changes)
         {
-            var elements = ReadElements(world);
-            foreach (var change in ReadPending(world))
-                elements[change.Key] = change.Value;
+            var elements = ReadWithPending(world);
 
             // Only what IgniteSE1 hasn't taken over yet.
             var waiting = ReadChanges(PendingFile(world));
@@ -129,14 +157,27 @@ namespace IgniteAPI.Models.SE1
 
         private string WorldFolder(string world) => Path.Combine(_server.Worlds, world);
 
+        private Dictionary<string, XElement> ReadWithPending(string world)
+        {
+            var elements = ReadElements(world);
+            foreach (var change in ReadPending(world))
+                elements[change.Key] = change.Value;
+            return elements;
+        }
+
+        private static Dictionary<string, XElement> ByName(IEnumerable<XElement>? settings)
+        {
+            var elements = new Dictionary<string, XElement>();
+            foreach (var element in settings ?? Enumerable.Empty<XElement>())
+                elements[element.Name.LocalName] = element;
+            return elements;
+        }
+
         private Dictionary<string, XElement> ReadElements(string world)
         {
             try
             {
-                var elements = new Dictionary<string, XElement>();
-                foreach (var element in SE1WorldFile.Load(SE1WorldFile.Find(WorldFolder(world))).Root!.Element("Settings")?.Elements() ?? Enumerable.Empty<XElement>())
-                    elements[element.Name.LocalName] = element;
-                return elements;
+                return ByName(SE1WorldFile.Load(SE1WorldFile.Find(WorldFolder(world))).Root!.Element("Settings")?.Elements());
             }
             catch (Exception ex) when (ex is IOException or XmlException or UnauthorizedAccessException)
             {

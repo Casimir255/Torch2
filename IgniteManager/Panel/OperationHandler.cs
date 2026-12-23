@@ -76,6 +76,12 @@ public class OperationHandler(
             case MachineOperations.GetWorldSettings:
                 return OperationResult.Ok(await supervisor.GetWorldSettingsAsync(request.ServerId, Payload<WorldSettingsRequest>(request).World, ct));
 
+            case MachineOperations.ExportWorldSettings:
+                return OperationResult.Ok(await supervisor.ExportWorldSettingsAsync(request.ServerId, Payload<WorldSettingsRequest>(request).World, ct));
+
+            case MachineOperations.ReadWorldSettingsFile:
+                return OperationResult.Ok(await supervisor.ReadWorldSettingsFileAsync(request.ServerId, Payload<WorldSettingsFile>(request), ct));
+
             case MachineOperations.SaveWorldSettings:
                 var change = Payload<WorldSettingsChange>(request);
                 await supervisor.SaveWorldSettingsAsync(request.ServerId, change, ct);
