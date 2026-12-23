@@ -19,57 +19,44 @@
 @inject IModsService ModLists
 @inject WorldModsService Worlds
 
-<PageTitle>Instance Worlds</PageTitle>
+
+<PageHeader Title="Worlds" Description="The worlds saved on this server. One of them loads when it starts.">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateWorldDialog" Disabled="@(_instance == null)">New world</MudButton>
+</PageHeader>
+
 @if (_instance is null || _instance.WorldInfos is null)
 {
-    <MudProgressCircular Indeterminate />
+    <Loading Text="Loading the worlds..." />
     return;
 }
 
-<MudStack Spacing="3">
-    <MudPaper Elevation="1" Class="pa-4">
-        <MudStack Row StretchItems="StretchItems.Start">
-            <MudText Typo="Typo.h5">Saved Worlds</MudText>
-
-            <MudButton Variant="Variant.Filled"
-                       Color="Color.Primary"
-                       StartIcon="@Icons.Material.Filled.Add"
-                       OnClick="OpenCreateWorldDialog">
-                New World
-            </MudButton>
-        </MudStack>
-    </MudPaper>
-
-
-    <MudTable T="WorldInfo" Items="@_instance.WorldInfos" Elevation="1" Class="pa-4">
+<MudTable T="WorldInfo" Items="@_instance.WorldInfos" Elevation="0" Class="panel" Breakpoint="Breakpoint.Sm">
         <HeaderContent>
             <MudTh>World</MudTh>
             <MudTh>Status</MudTh>
             <MudTh>Mods</MudTh>
             <MudTh>Created</MudTh>
-            <MudTh>Last Modified</MudTh>
+            <MudTh>Last changed</MudTh>
             <MudTh></MudTh>
         </HeaderContent>
 
         <RowTemplate>
-            <MudTd>
+            <MudTd DataLabel="World">
                 <MudText>@context.Name</MudText>
             </MudTd>
 
-            <MudTd>
+            <MudTd DataLabel="Status">
                 @if (Is(context, _instance.LoadedWorld))
                 {
-                    <MudChip T="string" Color="Color.Success" Variant="Variant.Filled">Running</MudChip>
+                    <StatusBadge Color="Color.Success" Text="Running" />
                 }
                 @if (Is(context, _instance.TargetWorld) && !Is(context, _instance.LoadedWorld))
                 {
-                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Filled">
-                        @(_instance.LoadedWorld.Length > 0 ? "Loads after a restart" : "Active")
-                    </MudChip>
+                    <StatusBadge Color="Color.Info" Text="@(_instance.LoadedWorld.Length > 0 ? "Loads after a restart" : "Active")" />
                 }
             </MudTd>
 
-            <MudTd>
+            <MudTd DataLabel="Mods">
                 <MudStack Row Spacing="1" AlignItems="AlignItems.Center">
                     @if (Mods(context) is { } world)
                     {
@@ -90,14 +77,14 @@
                 </MudStack>
             </MudTd>
 
-            <MudTd>
-                <MudText Typo="Typo.caption">
+            <MudTd DataLabel="Created">
+                <MudText Typo="Typo.body2">
                     @context.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
                 </MudText>
             </MudTd>
 
-            <MudTd>
-                <MudText Typo="Typo.caption">
+            <MudTd DataLabel="Last changed">
+                <MudText Typo="Typo.body2">
                     @context.LastUpdatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
                 </MudText>
             </MudTd>
@@ -110,22 +97,13 @@
                 <MudButton Variant="Variant.Text"
                            Color="Color.Error"
                            Disabled="@(Is(context, _instance.TargetWorld) || Is(context, _instance.LoadedWorld))"
-                           StartIcon="@Icons.Material.Filled.Delete"
                            OnClick="() => DeleteWorld(context.Name)">
                     Delete
                 </MudButton>
             </MudTd>
         </RowTemplate>
-    </MudTable>
-
-
-</MudStack>
-
-
-
-
-
-    
+        <NoRecordsContent>No worlds yet. Choose "New world" to make one.</NoRecordsContent>
+</MudTable>
 
 @code {
 
@@ -213,7 +191,7 @@
             return;
 
         var dialogRef = await DialogService.ShowAsync<CreateWorldDialog>(
-            "Create New World",
+            "New world",
             new DialogParameters
             {
                 ["Instance"] = _instance
@@ -250,22 +228,7 @@
         if (_instance is null)
             return;
 
-        var dialogParams = new DialogParameters
-        {
-
-            ["Message"] = $"The world '{worldName}' is backed up first, so you can bring it back from the Backups page.",
-            ["ConfirmText"] = "Delete",
-            ["CancelText"] = "Cancel",
-            ["ShowCancel"] = true,
-            ["ButtonIcon"] = Icons.Material.Filled.Delete
-        };
-
-        var options = new DialogOptions { CloseOnEscapeKey = true };
-
-        var dialogRef = await DialogService.ShowAsync<ConfirmDialog>($"Delete World '{worldName}'?", dialogParams, options);
-        var result = await dialogRef.Result;
-
-        if (result is { Canceled: false })
+        if (await DialogService.ConfirmAsync($"Delete the world '{worldName}'?", "It is backed up first, so you can bring it back from the Backups page.", "Delete world", destructive: true))
         {
             await CommandService.SendCommand(
                 _instance,

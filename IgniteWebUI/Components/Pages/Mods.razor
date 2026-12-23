@@ -10,30 +10,28 @@
 @inject IDialogService Dialogs
 @inject NavigationManager Navigation
 
-<PageTitle>Mod lists</PageTitle>
-
-<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1">
-    <MudText Typo="Typo.h3">Mod lists</MudText>
-    <MudSpacer />
+<PageHeader Title="Mod lists" Description="Make a list once and use it on as many servers as you like.">
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.CallMerge" OnClick="() => MergeAsync(0)" Disabled="@(_lists.Count < 2)">Merge lists</MudButton>
     <MudMenu Label="New list" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" EndIcon="@Icons.Material.Filled.ArrowDropDown">
         <MudMenuItem Icon="@Icons.Material.Filled.PlaylistAdd" OnClick="CreateAsync">Empty list</MudMenuItem>
         <MudMenuItem Icon="@Icons.Material.Filled.Public" OnClick="ImportAsync">From a server's world</MudMenuItem>
     </MudMenu>
-</MudStack>
-<MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">Make a list once and use it on as many servers as you like.</MudText>
+</PageHeader>
 
 @if (_loading)
 {
-    <MudProgressLinear Indeterminate="true" />
+    <Loading Text="Loading the mod lists..." />
 }
 else if (_lists.Count == 0)
 {
-    <MudAlert Severity="Severity.Info">There are no mod lists yet. Make an empty one, or start from the mods a server already has.</MudAlert>
+    <EmptyState Title="No mod lists yet" Description="Make an empty one, or start from the mods a server already has." Icon="@Icons.Material.Outlined.Extension">
+        <MudButton Variant="Variant.Outlined" OnClick="ImportAsync">From a server's world</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateAsync">Empty list</MudButton>
+    </EmptyState>
 }
 else
 {
-    <MudTable Items="Shown" Elevation="1" Hover="true" Breakpoint="Breakpoint.Sm" T="ModListDto" OnRowClick="e => Open(e.Item!.Id)" RowStyle="cursor: pointer">
+    <MudTable Items="Shown" Class="panel" Elevation="0" Hover="true" Breakpoint="Breakpoint.Sm" T="ModListDto" OnRowClick="e => Open(e.Item!.Id)" RowStyle="cursor: pointer">
         <ToolBarContent>
             <MudTextField @bind-Value="_search" Placeholder="Search lists and mods" Immediate="true" Clearable="true" Adornment="Adornment.Start"
                           AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Text" Style="max-width: 360px" />
@@ -68,7 +66,7 @@ else
                     </MudTooltip>
                     @if (behind > 0)
                     {
-                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning">@behind to update</MudChip>
+                        <span class="ml-2"><StatusBadge Color="Color.Warning" Text="@($"{behind} to update")" /></span>
                     }
                 }
             </MudTd>
@@ -195,8 +193,8 @@ else
     private async Task DeleteAsync(ModListDto list)
     {
         var used = _usage?.Worlds.Count(w => w.Uses(list)) ?? 0;
-        var message = $"Delete '{list.Name}'? This can't be undone." + (used > 0 ? $" {Count(used, "world")} using it will keep the mods they have." : "");
-        if (await ShowAsync<ConfirmDialog>("Delete mod list", new() { ["Message"] = message }) == null)
+        var message = "This can't be undone." + (used > 0 ? $" {Count(used, "world")} using it will keep the mods they have." : "");
+        if (!await Dialogs.ConfirmAsync($"Delete '{list.Name}'?", message, "Delete list", destructive: true))
             return;
 
         await ModsService.DeleteModListAsync(list.Id);

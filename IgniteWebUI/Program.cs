@@ -27,7 +27,8 @@ namespace IgniteWebUI
             // Configure NLog from nlog.config
             Target.Register<LogViewerTarget>("LogViewer");
             LogManager.LoadConfiguration(Path.Combine(AppContext.BaseDirectory, "nlog.config"));
-            LogManager.GlobalThreshold = NLog.LogLevel.FromString(config.Logging.LogLevel);
+            var level = config.Logging.LogLevel;
+            LogManager.GlobalThreshold = NLog.LogLevel.FromString(level.Equals("Critical", StringComparison.OrdinalIgnoreCase) ? "Fatal" : level);
 
             Console.WriteLine("Starting Torch2 Web UI...");
             var app = await CreateAppAsync(args, config, Path.Combine(AppContext.BaseDirectory, "Data"), Path.Combine(AppContext.BaseDirectory, "Plugins"));

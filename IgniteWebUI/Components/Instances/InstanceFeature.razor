@@ -10,21 +10,18 @@
 @inject IDialogService Dialogs
 
 @* The page for any feature that has no page of its own. It shows the actions the game describes. *@
-<PageTitle>@(_feature?.Name ?? "Feature")</PageTitle>
-
 @if (_feature == null)
 {
-    <MudAlert Severity="Severity.Info">This server doesn't have that feature, or its machine isn't connected.</MudAlert>
+    <EmptyState Title="This page isn't available" Description="The server doesn't have this feature, or its machine isn't connected." />
 }
 else
 {
-    <MudText Typo="Typo.h5">@_feature.Name</MudText>
-    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">@_feature.Description</MudText>
+    <PageHeader Title="@_feature.Name" Description="@_feature.Description" />
 
     <MudStack Spacing="3" Style="max-width: 640px">
         @foreach (var action in _feature.Actions)
         {
-            <MudPaper Class="pa-4" Elevation="1" @key="action.Id">
+            <MudPaper Class="panel pa-4" Elevation="0" @key="action.Id">
                 <MudStack Spacing="3">
                     @if (action.Description.Length > 0)
                     {
@@ -65,13 +62,8 @@ else
 
     private async Task RunAsync(ActionDescriptor action)
     {
-        if (action.IsDestructive)
-        {
-            var parameters = new DialogParameters { ["Message"] = $"{action.Name}? This cannot be undone.", ["ConfirmText"] = action.Name };
-            var dialog = await Dialogs.ShowAsync<ConfirmDialog>(action.Name, parameters);
-            if (await dialog.Result is not { Canceled: false })
-                return;
-        }
+        if (action.IsDestructive && !await Dialogs.ConfirmAsync($"{action.Name}?", "This can't be undone.", action.Name, destructive: true))
+            return;
 
         // Fields the user didn't touch still show their default, so it has to be sent.
         var values = action.Inputs.Where(i => i.Default != null).ToDictionary(i => i.Key, i => i.Default!.Value);

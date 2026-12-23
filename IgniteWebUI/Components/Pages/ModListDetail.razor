@@ -12,35 +12,27 @@
 @inject IDialogService Dialogs
 @inject NavigationManager Navigation
 
-<PageTitle>@(_list?.Name ?? "Mod list")</PageTitle>
-
 <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.ArrowBack" Href="/mods" Class="mb-2">Mod lists</MudButton>
 
 @if (_loading)
 {
-    <MudProgressLinear Indeterminate="true" />
+    <Loading Text="Loading the mod list..." />
 }
 else if (_list == null)
 {
-    <MudAlert Severity="Severity.Error">This mod list doesn't exist.</MudAlert>
+    <EmptyState Title="This mod list doesn't exist" Description="It may have been deleted." Icon="@Icons.Material.Outlined.SearchOff" />
 }
 else
 {
-    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
-        <MudText Typo="Typo.h3">@_list.Name</MudText>
-        <MudSpacer />
+    <PageHeader Title="@_list.Name" Description="@_list.Description">
         <MudTooltip Text="Get the latest titles, pictures and sizes from Steam">
             <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh" OnClick="RefreshAsync"
                        Disabled="@(_refreshing || _list.Mods.All(m => m.Source != ModSources.SteamWorkshop))">@(_refreshing ? "Refreshing" : "Refresh details")</MudButton>
         </MudTooltip>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddAsync">Add mods</MudButton>
-    </MudStack>
-    @if (!string.IsNullOrEmpty(_list.Description))
-    {
-        <MudText Class="mud-text-secondary" Typo="Typo.body2">@_list.Description</MudText>
-    }
+    </PageHeader>
 
-    <MudPaper Elevation="1" Class="pa-4 my-4">
+    <MudPaper Elevation="0" Class="panel pa-4 mb-4">
         <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
             <MudText Typo="Typo.h6">Used by</MudText>
             <MudSpacer />
@@ -80,11 +72,13 @@ else
 
     @if (_list.Mods.Count == 0)
     {
-        <MudAlert Severity="Severity.Info">This list is empty. Choose "Add mods" and paste workshop links, IDs or a whole collection.</MudAlert>
+        <EmptyState Title="This list is empty" Description="Add workshop links, IDs or a whole collection." Icon="@Icons.Material.Outlined.Extension">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddAsync">Add mods</MudButton>
+        </EmptyState>
     }
     else
     {
-        <MudTable T="ModDto" Items="Shown" Elevation="1" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm" MultiSelection="true" @bind-SelectedItems="_selected" Comparer="ById">
+        <MudTable T="ModDto" Items="Shown" Class="panel" Elevation="0" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm" MultiSelection="true" @bind-SelectedItems="_selected" Comparer="ById">
             <ToolBarContent>
                 @if (_selected.Count > 0)
                 {
@@ -235,12 +229,8 @@ else
     private async Task RemoveAsync(IReadOnlyCollection<ModDto> mods)
     {
         var what = mods.Count == 1 ? $"'{mods.First().DisplayName}'" : $"{mods.Count} mods";
-        var parameters = new DialogParameters
-        {
-            ["Message"] = $"Remove {what} from this list?" + (Users.Count > 0 ? " Worlds that use the list keep it until you update them." : ""),
-            ["ConfirmText"] = "Remove"
-        };
-        if (await ShowAsync<ConfirmDialog>("Remove from list", parameters) == null)
+        var message = Users.Count > 0 ? "Worlds that use the list keep it until you update them." : "You can add it again later.";
+        if (!await Dialogs.ConfirmAsync($"Remove {what} from this list?", message, "Remove"))
             return;
 
         await ModsService.RemoveModsAsync([.. mods.Select(m => m.Id)]);

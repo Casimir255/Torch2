@@ -5,7 +5,7 @@
 {
     var (text, color, help) = Describe();
     <MudTooltip Text="@help">
-        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="color">@text</MudChip>
+        <StatusBadge Color="color" Text="@text" />
     </MudTooltip>
 }
 

@@ -12,17 +12,17 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 
-<PageTitle>Backups</PageTitle>
+<PageHeader Title="Backups" Description="Go back to an earlier moment when something goes wrong." />
 
 @if (_status == null)
 {
     @if (_offline != null)
     {
-        <MudAlert Severity="Severity.Error">@_offline</MudAlert>
+        <EmptyState Title="The backups can't be shown" Description="@_offline" IsProblem="true" />
     }
     else
     {
-        <MudProgressCircular Indeterminate="true" />
+        <Loading Text="Loading the backups..." />
     }
     return;
 }
@@ -46,7 +46,7 @@
         </MudAlert>
     }
 
-    <MudPaper Class="pa-4" Elevation="1">
+    <MudPaper Class="panel pa-4" Elevation="0">
         <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="4" Wrap="Wrap.Wrap">
             <MudIcon Icon="@Summary.Icon" Color="Summary.Color" Style="font-size: 3rem" />
             <div style="flex: 1 1 260px">
@@ -68,7 +68,7 @@
         var shown = _opened.Contains(group.Key) ? group.ToList() : group.Take(ShownAtFirst).ToList();
         <div>
             <MudText Typo="Typo.h6" Class="mb-2">@group.Key</MudText>
-            <MudPaper Elevation="1">
+            <MudPaper Class="panel" Elevation="0">
                 @foreach (var backup in shown)
                 {
                     <div @key="backup.Id" class="d-flex flex-wrap align-center px-4 py-2" style="gap: 4px 16px; border-bottom: 1px solid var(--mud-palette-divider)">
@@ -82,7 +82,7 @@
                         </div>
                         @if (backup.Kept)
                         {
-                            <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">Kept forever</MudChip>
+                            <StatusBadge Color="Color.Info" Text="Kept forever" />
                         }
                         <MudText Typo="Typo.body2" Class="mud-text-secondary">@ReadableSize(backup.SizeBytes)</MudText>
                         <MudButton Variant="Variant.Text" Color="Color.Primary" Disabled="IsBusy" OnClick="() => RestoreAsync(backup)">Restore</MudButton>
@@ -101,7 +101,7 @@
         </div>
     }
 
-    <MudPaper Class="pa-4" Elevation="1">
+    <MudPaper Class="panel pa-4" Elevation="0">
         <MudText Typo="Typo.h6" Class="mb-2">How far back do you want to be able to go?</MudText>
         <MudRadioGroup T="BackupHistory" Value="_status.Options.History" ValueChanged="SetHistoryAsync">
             @foreach (var (history, text) in Histories)
@@ -266,7 +266,7 @@
 
     private async Task UndoAsync(RestoreRecord restore)
     {
-        if (await ConfirmAsync("Undo the restore?", $"{restore.World} goes back to how it was just before you restored it."
+        if (await Dialogs.ConfirmAsync("Undo the restore?", $"{restore.World} goes back to how it was just before you restored it."
                 + (IsRunning ? " Players online get a one minute warning, then the server restarts." : ""), "Undo"))
             await SendAsync(MachineOperations.RestoreBackup, new BackupRequest { BackupId = restore.UndoId, WithSettings = restore.WithSettings });
     }
@@ -287,15 +287,8 @@
 
     private async Task DeleteAsync(WorldBackup backup)
     {
-        if (await ConfirmAsync($"Delete the backup from {When(backup.CreatedUtc)}?", "This can't be undone.", "Delete"))
+        if (await Dialogs.ConfirmAsync($"Delete the backup from {When(backup.CreatedUtc)}?", "This can't be undone.", "Delete backup", destructive: true))
             await SendAsync(MachineOperations.DeleteBackup, new BackupRequest { BackupId = backup.Id });
-    }
-
-    private async Task<bool> ConfirmAsync(string title, string message, string confirm)
-    {
-        var parameters = new DialogParameters<ConfirmDialog> { { d => d.Message, message }, { d => d.ConfirmText, confirm }, { d => d.ButtonIcon, null } };
-        var dialog = await Dialogs.ShowAsync<ConfirmDialog>(title, parameters);
-        return await dialog.Result is { Canceled: false };
     }
 
     private Task SetHistoryAsync(BackupHistory history) => ChangeAsync(options =>

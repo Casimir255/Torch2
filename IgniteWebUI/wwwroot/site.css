@@ -60,3 +60,15 @@ h1:focus { outline: none; }
 
 /* Room around the buttons of a dialog */
 .mud-dialog .mud-dialog-actions { padding: 8px 16px 16px; }
+
+/* The live pages space their own parts. */
+.live > .page-header { margin-bottom: 0; }
+
+/* The colour choices on the website settings page */
+.themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: 12px; }
+.themes button { display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 8px; text-align: left; color: inherit; border: 1px solid var(--mud-palette-lines-inputs); border-radius: 8px; }
+.themes button:hover { background: var(--mud-palette-action-default-hover); }
+.themes button[aria-pressed=true] { border-color: var(--mud-palette-primary); box-shadow: 0 0 0 1px var(--mud-palette-primary); }
+.themes button:focus-visible { outline: 2px solid var(--mud-palette-primary); outline-offset: 2px; }
+.themes .sample { display: flex; justify-content: flex-start; gap: 6px; padding: 12px; margin-bottom: 6px; border-radius: 4px; }
+.themes .sample i { width: 24px; height: 24px; border-radius: 50%; border: 1px solid #8886; }
