@@ -25,6 +25,9 @@ public static class BackupArchive
 {
     public const string WorldFolder = "World";
     public const string CompanionFolder = "Extra";
+
+    /// <summary>The files that belong to the whole server and not to the world.</summary>
+    public const string ServerFolder = "Server";
     private const string ManifestFile = "backup.json";
 
     private static readonly JsonSerializerOptions Options = new(MachineProtocol.JsonOptions) { WriteIndented = true };

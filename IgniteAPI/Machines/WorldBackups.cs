@@ -35,6 +35,9 @@ namespace IgniteAPI.Machines
 
         public string? GameVersion { get; set; }
 
+        /// <summary>It also has files that belong to the whole server, such as the settings of its plugins.</summary>
+        public bool HasServerFiles { get; set; }
+
         /// <summary>The backup it was made for, when it was made before a restore.</summary>
         public DateTime? RestoringUtc { get; set; }
     }
@@ -101,6 +104,9 @@ namespace IgniteAPI.Machines
 
         /// <summary>True when the server's settings went back too, so undoing it brings those back as well.</summary>
         public bool WithSettings { get; set; }
+
+        /// <summary>True when the files of the whole server went back too.</summary>
+        public bool WithServerFiles { get; set; }
     }
 
     public class BackupRequest
@@ -109,6 +115,9 @@ namespace IgniteAPI.Machines
 
         /// <summary>For a restore: also bring back the server's settings.</summary>
         public bool WithSettings { get; set; }
+
+        /// <summary>For a restore: also bring back the files that belong to the whole server.</summary>
+        public bool WithServerFiles { get; set; }
 
         /// <summary>For <see cref="MachineOperations.KeepBackup"/>.</summary>
         public bool Keep { get; set; }

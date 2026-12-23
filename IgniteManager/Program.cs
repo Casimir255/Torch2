@@ -3,6 +3,7 @@ using IgniteAPI.Plugins;
 using IgniteManager.AddOns;
 using IgniteManager.Backups;
 using IgniteManager.Configs;
+using IgniteManager.Files;
 using IgniteManager.Games.Apps;
 using IgniteManager.Games.SE1;
 using IgniteManager.Panel;
@@ -74,6 +75,8 @@ public static class Program
         builder.Services.AddSingleton<IPluginSource, PanelPluginSource>();
         builder.Services.AddSingleton<PluginStore>();
         builder.Services.AddSingleton<ServerPlugins>();
+        builder.Services.AddSingleton<FileHistory>();
+        builder.Services.AddSingleton<ServerFiles>();
 
         // A new game is one more line here.
         builder.Services.AddSingleton<IGameModule, SE1GameModule>();

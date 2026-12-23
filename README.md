@@ -125,9 +125,17 @@ The manager also restarts a server after a crash, and when the game stops respon
 
 ### Backups
 
-The manager backs up the active world while the server runs, and before game updates and mod changes. The **Backups** page goes back to one of them. **Download** in a backup's menu saves it as a zip file. Its `World` folder is the whole world.
+The manager backs up the active world while the server runs, and before game updates and mod changes. The **Backups** page goes back to one of them. **Download** in a backup's menu saves it as a zip file. Its `World` folder is the whole world. Its `Server` folder has the settings of mods and older plugins that belong to the whole server. They only go back when you tick that box.
 
 Set a second backup folder there to get a copy of each backup on another drive or computer. If the manager runs as a Windows service, its account needs access to that folder. To use the copies after losing the first folder, copy the zip files to `Backups/<server's id>` in the manager's data folder.
+
+### Files
+
+The **Files** page of a server shows its folder, with shortcuts to the settings of its mods and plugins. You can edit, download, upload, rename and delete files there. **Recent changes** undoes any of that.
+
+While the server is on you can choose **Save at next start**, because many mods and plugins overwrite their files when the server stops. The files of the world it runs can't be changed until it is off, apart from the mod settings in `Storage`. Files that Torch2 manages itself aren't shown, and programs can't be uploaded.
+
+Everyone who can sign in can open these files, and some have passwords in them.
 
 ### Console commands
 

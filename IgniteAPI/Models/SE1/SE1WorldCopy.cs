@@ -39,7 +39,7 @@ namespace IgniteAPI.Models.SE1
         }
 
         /// <summary>Mods can write their files at any moment, so a file that changed during its copy is copied again.</summary>
-        private static void CopyFile(string from, string to)
+        public static void CopyFile(string from, string to)
         {
             for (var attempt = 1; ; attempt++)
             {

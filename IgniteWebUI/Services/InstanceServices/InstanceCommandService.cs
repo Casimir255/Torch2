@@ -51,8 +51,16 @@ namespace IgniteWebUI.Services.InstanceServices
         /// <summary>Runs any operation on the instance and shows the reason when it fails.</summary>
         public async Task<OperationResult> RunAsync(TorchInstanceBase? instance, string operation, object? payload = null)
         {
-            if (payload is FeatureRequest request)
-                request.User = (await login.GetAuthenticationStateAsync()).User.Identity?.Name;
+            if (payload is FeatureRequest or FileChangeRequest or UndoFileRequest)
+            {
+                var user = (await login.GetAuthenticationStateAsync()).User.Identity?.Name;
+                if (payload is FeatureRequest feature)
+                    feature.User = user;
+                else if (payload is FileChangeRequest change)
+                    change.User = user;
+                else if (payload is UndoFileRequest undo)
+                    undo.User = user;
+            }
 
             var result = instance == null
                 ? OperationResult.Fail("That instance no longer exists.")

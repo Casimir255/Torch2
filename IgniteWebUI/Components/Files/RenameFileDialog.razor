@@ -1,0 +1,28 @@
+<MudDialog>
+    <DialogContent>
+        <MudTextField @bind-Value="_name" Label="New name" Variant="Variant.Outlined" Immediate="true" AutoFocus="true" MaxLength="150" OnKeyDown="OnKey" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="!IsReady" OnClick="Close">Rename</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+
+    private string? _name;
+
+    private bool IsReady => !string.IsNullOrWhiteSpace(_name) && _name.Trim() != Name;
+
+    protected override void OnInitialized() => _name = Name;
+
+    private void OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && IsReady)
+            Close();
+    }
+
+    private void Close() => Dialog.Close(DialogResult.Ok(_name!.Trim()));
+}
