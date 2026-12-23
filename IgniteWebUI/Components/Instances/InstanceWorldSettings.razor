@@ -54,7 +54,7 @@ else
                 <EmptyState Title="@(IsSearching ? "No setting matches your search" : "Every setting has its default value")"
                             Description="@(IsSearching ? "Try fewer or other words. The search looks at names and descriptions." : null)" />
             }
-            @foreach (var group in Shown.GroupBy(f => f.Group))
+            @foreach (var group in Shown.GroupBy(f => f.Group).OrderBy(g => Groups.ToList().IndexOf(g.Key)))
             {
                 <section class="panel" @key="group.Key">
                     <h3>@group.Key</h3>
