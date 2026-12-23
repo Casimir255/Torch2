@@ -1,105 +1,115 @@
-@using IgniteWebUI.Services
-@using IgniteWebUI.Services.InstanceServices
+@using IgniteAPI.Models
+@using IgniteWebUI.Components.NavMenus
+@using IgniteWebUI.Models
 @inject InstanceManager InstanceManager
+@inject MachineRegistry Machines
+@inject NavigationManager Navigation
 @implements IDisposable
 
+@{
+    var currentPage = ServerPages.CurrentPage(Navigation.ToBaseRelativePath(Navigation.Uri));
+    var machines = InstanceManager.ActiveInstances.Values
+        .GroupBy(i => i.MachineId)
+        .OrderBy(g => g.First().MachineName, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+}
+
 <MudNavMenu>
-    <MudNavLink Href="" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Home">Home</MudNavLink>
+    <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Home">Home</MudNavLink>
 
-    <MudNavLink Href="Logs" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Terminal">Logs</MudNavLink>
-
-    <MudNavLink Href="GameChat" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Chat">Game Chat</MudNavLink>
-
-    <MudNavLink Href="players" Icon="@Icons.Material.Filled.Groups">Players</MudNavLink>
-
-    <MudNavLink Href="Mods" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Extension">Mod Lists</MudNavLink>
-
-    <MudNavGroup Title="Instances"
-                 Icon="@Icons.Material.Filled.ViewList"
-                 Expanded="true">
-
-        <!-- All Instances / Overview -->
-        <MudNavLink Href="/instances"
-                    Match="NavLinkMatch.Prefix"
-                    Icon="@Icons.Material.Filled.Dashboard">
-            Overview
-        </MudNavLink>
-
-        @foreach (var instance in InstanceManager.ActiveInstances)
+    <div class="nav-heading">Servers</div>
+    <MudNavLink Href="/instances" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dns">All servers</MudNavLink>
+    @foreach (var machine in machines)
+    {
+        @* With one machine its name would only be noise. *@
+        @if (machines.Count > 1)
         {
-            <MudNavLink Href="@($"/instances/{instance.Value.GetShortId()}")"
-                        IconColor="@(instance.Value.IsOnline? Color.Success: Color.Error)"
-                        Icon="@Icons.Material.Filled.Dns">
-               
-                <MudBadge Content="3"
-                          Color="Color.Error"
-                          Origin="@(RightToLeft ? Origin.CenterLeft : Origin.CenterRight)"
-                          BadgeClass="mx-2">
-                    @instance.Value.Name
-                </MudBadge>
-
+            <div class="nav-machine" @key="@($"machine-{machine.Key}")">@machine.First().MachineName</div>
+        }
+        @foreach (var server in machine.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            <MudNavLink @key="server.InstanceID"
+                        Href="@ServerPages.Link(server.GetShortId(), Machines.FindGame(server.MachineId, server.GameId), currentPage)"
+                        Match="NavLinkMatch.Prefix"
+                        Icon="@Icons.Material.Filled.Circle"
+                        IconColor="@GetStatusColor(server.ServerStatus)"
+                        Class="nav-server">
+                <span title="@($"{server.Name}: {server.ServerStatus}")">@server.Name</span>
             </MudNavLink>
         }
+    }
 
-    </MudNavGroup>
+    <div class="nav-heading">Across servers</div>
+    <MudNavLink Href="/gamechat" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Chat">Chat</MudNavLink>
+    <MudNavLink Href="/logs" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Terminal">Logs</MudNavLink>
+    <MudNavLink Href="/mods" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Extension">Mod lists</MudNavLink>
 
-    <MudNavLink Href="machines" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Computer">Machines</MudNavLink>
-
-    <MudNavLink Href="Configs" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.SettingsApplications">Config Groups</MudNavLink>
-
-    <MudNavLink Href="plugins" Icon="@Icons.Material.Filled.Extension">Plugins</MudNavLink>
-
-    <MudDivider Class="mt-4" />
-
-    <MudNavGroup Title="Administration"
-                 Icon="@Icons.Material.Filled.Security"
-                 Expanded="false">
-
-        <MudNavLink Href="users" Match="NavLinkMatch.Prefix"
-                    Icon="@Icons.Material.Filled.AdminPanelSettings">
-            Users
-        </MudNavLink>
-
-        <MudNavLink Href="roles" Match="NavLinkMatch.Prefix"
-                    Icon="@Icons.Material.Filled.Rule">
-            Roles
-        </MudNavLink>
-
-        <MudNavLink Href="audit" Match="NavLinkMatch.Prefix"
-                    Icon="@Icons.Material.Filled.History">
-            Audit Log
-        </MudNavLink>
-
-        <MudNavLink Href="settings" Match="NavLinkMatch.Prefix"
-                    Icon="@Icons.Material.Filled.Settings">
-            Settings
-        </MudNavLink>
-
-    </MudNavGroup>
-
-
+    <div class="nav-heading">Administration</div>
+    <MudNavLink Href="/machines" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Computer">Machines</MudNavLink>
+    <MudNavLink Href="/users" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Group">Users</MudNavLink>
+    <MudNavLink Href="/settings" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Settings">Website settings</MudNavLink>
 </MudNavMenu>
 
+<style>
+    .nav-heading {
+        padding: 20px 16px 6px;
+        font-size: .75rem;
+        font-weight: 500;
+        color: var(--mud-palette-text-primary);
+        opacity: .7;
+    }
+
+    .nav-machine {
+        padding: 8px 16px 2px 24px;
+        font-size: .75rem;
+        color: var(--mud-palette-text-primary);
+        opacity: .7;
+    }
+
+    .nav-server .mud-nav-link {
+        padding-left: 24px;
+        align-items: center;
+    }
+
+    .nav-server .mud-nav-link-icon {
+        font-size: .75rem;
+    }
+
+    .nav-server .mud-nav-link-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+</style>
+
 @code {
-    [CascadingParameter(Name = "RightToLeft")] public bool RightToLeft { get; set; }
-
-    private Action<string>? _onChangeHandler;
-
     protected override void OnInitialized()
     {
-        _onChangeHandler = (s) => InvokeAsync(StateHasChanged);
-        InstanceManager.OnChange += _onChangeHandler;
-        base.OnInitialized();
+        InstanceManager.OnChange += OnServerChanged;
+        Machines.Changed += Refresh;
+        Navigation.LocationChanged += OnLocationChanged;
     }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    private void OnServerChanged(string _) => Refresh();
+
+    // The server links keep the open page, so they change with it.
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => Refresh();
+
+    private static Color GetStatusColor(ServerStatusEnum status) => status switch
+    {
+        ServerStatusEnum.Running => Color.Success,
+        ServerStatusEnum.Starting or ServerStatusEnum.Stopping => Color.Warning,
+        ServerStatusEnum.Initializing or ServerStatusEnum.Installing or ServerStatusEnum.Idle => Color.Info,
+        ServerStatusEnum.Error => Color.Error,
+        _ => Color.Default
+    };
 
     public void Dispose()
     {
-        if (_onChangeHandler is not null)
-            InstanceManager.OnChange -= _onChangeHandler;
-
-
+        InstanceManager.OnChange -= OnServerChanged;
+        Machines.Changed -= Refresh;
+        Navigation.LocationChanged -= OnLocationChanged;
     }
-
 }
-
-

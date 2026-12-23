@@ -11,9 +11,9 @@
 @inject IDialogService DialogService
 @implements IDisposable
 
-<PageTitle>Instance Dashboard</PageTitle>
+<PageTitle>Servers</PageTitle>
 
-<MudText Typo="Typo.h3" GutterBottom="true">Instance Dashboard</MudText>
+<MudText Typo="Typo.h3" GutterBottom="true">Servers</MudText>
 
 <MudButton Variant="Variant.Filled"
            Color="Color.Primary"
@@ -163,7 +163,7 @@ else
         var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, BackdropClick = false };
         var dialog = await DialogService.ShowAsync<CreateServerDialog>("New server", options);
         if (await dialog.Result is { Canceled: false, Data: string id })
-            NavigateToInstance(id);
+            NavigateToInstance(InstanceManager.GetInstanceByID(id)?.GetShortId() ?? id);
     }
 
     Color GetStatusColor(ServerStatusEnum status) => status switch

@@ -5,29 +5,19 @@
 @using IgniteWebUI.Services.InstanceServices
 @using IgniteAPI.Models
 @inherits LayoutComponentBase
-@inject ThemeService Theme
+@layout MainLayout
 @inject NavigationManager Nav
 @inject InstanceManager InstanceManager
 @inject InstanceCommandService CommandService
 @inject MachineRegistry Machines
 @implements IDisposable
 
-<MudThemeProvider Theme="@Theme.CurrentTheme" IsDarkMode="@Theme.IsDarkMode" />
-<MudPopoverProvider />
-<MudDialogProvider />
-<MudSnackbarProvider />
-
-<CascadingValue Value="new InstanceContext { InstanceId = InstanceId }">
-    <MudLayout>
-
-        <MudAppBar Elevation="1">
-            <MudIconButton Icon="@Icons.Material.Filled.Menu"
-                           Color="Color.Inherit"
-                           Edge="Edge.Start"
-                           OnClick="@DrawerToggle" />
-
-            <MudText Typo="Typo.h5" Class="ml-3">
-                @(_instance?.Name ?? InstanceId)
+@* The server's name, state and pages. The menu around it stays the same as on every other page. *@
+<CascadingValue Value="_context">
+    <div style="--page-top: 232px" @key="_context.InstanceId">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="0" Wrap="Wrap.Wrap" Class="mb-2" Style="row-gap: 8px">
+            <MudText Typo="Typo.h5">
+                @(_instance?.Name ?? _context.InstanceId)
             </MudText>
 
             @if (_instance is not null)
@@ -72,7 +62,7 @@
                 @if (_instance.ServerStatus is ServerStatusEnum.Stopped or ServerStatusEnum.Error &&
                      Machines.FindGame(_instance.MachineId, _instance.GameId)?.SupportsSetupMode == true)
                 {
-                    <MudTooltip Text="Change worlds and profiles without starting the game">
+                    <MudTooltip Text="Change worlds and settings without starting the game">
                         <MudButton StartIcon="@Icons.Material.Filled.Build"
                                    Color="Color.Inherit"
                                    Variant="Variant.Outlined"
@@ -111,45 +101,27 @@
                 </MudStack>
             }
 
-            <MudIconButton Icon="@(DarkLightModeButtonIcon)"
-                           Color="Color.Inherit"
-                           OnClick="@DarkModeToggle" />
-            <UserMenu />
-        </MudAppBar>
+        </MudStack>
 
-        <!-- INSTANCE NAV DRAWER -->
-        <MudDrawer @bind-Open="_drawerOpen"
-                   ClipMode="DrawerClipMode.Always"
-                   Elevation="2">
+        @if (_instance is not null)
+        {
+            <InstanceNavMenu ServerId="@_context.InstanceId" Server="_instance" />
+        }
 
-            <MudDrawerHeader>
-                <MudText Typo="Typo.h6" Class="mt-1">
-                    @(_instance?.Name ?? InstanceId)
-                </MudText>
-            </MudDrawerHeader>
-
-            <InstanceNavMenu />
-
-        </MudDrawer>
-
-        <MudMainContent Class="pt-20 pa-8">
-            @Body
-        </MudMainContent>
-
-    </MudLayout>
+        @Body
+    </div>
 </CascadingValue>
-
-
 
 @code {
 
+    // The server in the address. Rendering uses the context instead, which only changes together with the page.
     private string InstanceId =>
         Nav.ToBaseRelativePath(Nav.Uri)
             .Split('/', StringSplitOptions.RemoveEmptyEntries)
             .ElementAtOrDefault(1) ?? "";
 
     private TorchInstance? _instance;
-    private bool _drawerOpen = true;
+    private InstanceContext _context = new() { InstanceId = "" };
 
     // Uptime tracking: snapshot from last server report + local elapsed time
     private TimeSpan _baseUptime;
@@ -158,14 +130,23 @@
 
     protected override void OnInitialized()
     {
-        _instance = InstanceManager.GetInstanceByID(InstanceId);
-        SnapshotUptime();
         InstanceManager.OnChange += OnInstanceUpdated;
 
         _uptimeTick = new System.Timers.Timer(1000);
         _uptimeTick.AutoReset = true;
         _uptimeTick.Elapsed += (_, _) => InvokeAsync(StateHasChanged);
         _uptimeTick.Start();
+    }
+
+    // This layout stays when the user goes from one server to another.
+    protected override void OnParametersSet()
+    {
+        if (_context.InstanceId == InstanceId)
+            return;
+
+        _context = new InstanceContext { InstanceId = InstanceId };
+        _instance = InstanceManager.GetInstanceByID(InstanceId);
+        SnapshotUptime();
     }
 
     private void SnapshotUptime()
@@ -191,7 +172,7 @@
 
         InvokeAsync(() =>
         {
-            _instance = InstanceManager.GetInstanceByID(InstanceId);
+            _instance = InstanceManager.GetInstanceByID(_context.InstanceId);
             SnapshotUptime();
             StateHasChanged();
         });
@@ -222,19 +203,6 @@
         ServerStatusEnum.Offline    => Color.Default,
         _                           => Color.Secondary
     };
-
-    private void DrawerToggle()
-        => _drawerOpen = !_drawerOpen;
-
-    private string DarkLightModeButtonIcon =>
-        Theme.IsDarkMode
-            ? Icons.Material.Filled.LightMode
-            : Icons.Material.Filled.DarkMode;
-
-    private void DarkModeToggle()
-    {
-        Theme.IsDarkMode = !Theme.IsDarkMode;
-    }
 
     public void Dispose()
     {
