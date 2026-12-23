@@ -1,3 +1,4 @@
+using System.Net.NetworkInformation;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -205,6 +206,7 @@ public sealed class ManagedServer(
                     await after.BeforeLaunchAsync(this, progress, ct);
                 ct.ThrowIfCancellationRequested();
 
+                WarnAboutUsedPorts();
                 SetState(ServerState.Starting);
                 Launch(mode);
                 _failedStarts = 0;
@@ -235,6 +237,22 @@ public sealed class ManagedServer(
         var delay = options.StartRetryDelays[Math.Min(_failedStarts++, options.StartRetryDelays.Length - 1)];
         SetState(ServerState.Failed, $"{reason} Trying again in {RestartCountdown.Describe(delay)}.");
         StartLater(mode, delay, ct);
+    }
+
+    /// <summary>Only a warning, because the other program may use the port in a way that doesn't get in the way.</summary>
+    private void WarnAboutUsedPorts()
+    {
+        try
+        {
+            var network = IPGlobalProperties.GetIPGlobalProperties();
+            var used = network.GetActiveUdpListeners().Concat(network.GetActiveTcpListeners()).Select(l => l.Port).ToHashSet();
+            foreach (var port in Ports().Where(used.Contains))
+                AddLog("Manager", "Warn", $"Another program on this machine already uses port {port}. If players can't join, choose another port.");
+        }
+        catch (Exception ex) when (ex is NetworkInformationException or PlatformNotSupportedException)
+        {
+            logger.LogDebug(ex, "Couldn't check the ports of {Server}", definition.Name);
+        }
     }
 
     private void StartLater(LaunchMode mode, TimeSpan delay, CancellationToken ct) => _ = Task.Run(async () =>

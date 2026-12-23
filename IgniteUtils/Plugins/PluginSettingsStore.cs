@@ -1,4 +1,5 @@
 #nullable enable
+using IgniteAPI.Utils;
 using IgniteAPI.Games;
 using IgniteAPI.Machines;
 using IgniteAPI.Plugins;
@@ -123,15 +124,8 @@ namespace InstanceUtils.Plugins
 
         private void Write(Dictionary<string, JsonElement> values)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-            var temporary = _file + ".tmp";
-            File.WriteAllText(temporary, JsonSerializer.Serialize(values, FileOptions));
-
-            // Replacing keeps the rights that the manager gave the file.
-            if (File.Exists(_file))
-                File.Replace(temporary, _file, null);
-            else
-                File.Move(temporary, _file);
+            // This keeps the rights that the manager gave the file.
+            FileTools.WriteInOneStep(_file, JsonSerializer.Serialize(values, FileOptions));
         }
     }
 

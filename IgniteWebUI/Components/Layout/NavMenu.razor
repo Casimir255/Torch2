@@ -4,7 +4,7 @@
 @inject InstanceManager InstanceManager
 @inject MachineRegistry Machines
 @inject NavigationManager Navigation
-@implements IDisposable
+@inherits RefreshingComponent
 
 @{
     var currentPage = ServerPages.CurrentPage(Navigation.ToBaseRelativePath(Navigation.Uri));
@@ -89,19 +89,16 @@
         InstanceManager.OnChange += OnServerChanged;
         Machines.Changed += Refresh;
         Navigation.LocationChanged += OnLocationChanged;
+        OnRemoved(() =>
+        {
+            InstanceManager.OnChange -= OnServerChanged;
+            Machines.Changed -= Refresh;
+            Navigation.LocationChanged -= OnLocationChanged;
+        });
     }
-
-    private void Refresh() => InvokeAsync(StateHasChanged);
 
     private void OnServerChanged(string _) => Refresh();
 
     // The server links keep the open page, so they change with it.
-    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => Refresh();
-
-    public void Dispose()
-    {
-        InstanceManager.OnChange -= OnServerChanged;
-        Machines.Changed -= Refresh;
-        Navigation.LocationChanged -= OnLocationChanged;
-    }
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
 }

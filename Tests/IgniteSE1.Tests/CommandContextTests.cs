@@ -49,6 +49,26 @@ namespace IgniteSE1.Tests
             }
         }
 
+        [CommandGroup("mixed", "The commands say themselves where they work")]
+        public class MixedCommands
+        {
+            [Command("console", "Only here", CommandTypeEnum.Console)]
+            public void OnlyConsole() { }
+
+            [Command("anywhere", "Says nothing about it")]
+            public void Anywhere() { }
+        }
+
+        [Fact]
+        public void Group_WithoutAType_LeavesItToItsCommands()
+        {
+            var (commands, _) = Build(typeof(MixedCommands));
+            Assert.True(commands.TryGetCommand("mixed.console", out var console));
+            Assert.Equal(CommandTypeEnum.Console, console.CommandType);
+            Assert.True(commands.TryGetCommand("mixed.anywhere", out var anywhere));
+            Assert.Equal(CommandTypeEnum.AdminOnly, anywhere.CommandType);
+        }
+
         private static (CommandService, IServiceProvider) Build(params Type[] types)
         {
             var services = new ServiceCollection();

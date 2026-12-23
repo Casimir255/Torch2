@@ -4,7 +4,6 @@ using IgniteAPI.DTOs.Instances;
 using IgniteAPI.Machines;
 using IgniteAPI.Models;
 using IgniteAPI.Models.Configs;
-using IgniteAPI.Models.Schema;
 using IgniteWebUI.Models;
 using IgniteWebUI.Services.SQL;
 

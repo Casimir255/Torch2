@@ -108,7 +108,7 @@ namespace InstanceUtils.Services
         public void DiscoverCoommands()
         {
             var types = AppDomain.CurrentDomain.GetAssemblies()
-            .SelectMany(a => a.GetTypes())
+            .SelectMany(GetTypes)
             .Where(t => !t.IsAbstract && t.IsClass);
 
             foreach (var type in types)
@@ -118,6 +118,19 @@ namespace InstanceUtils.Services
                     continue;
 
                 BuildCommandsFromType(type);
+            }
+        }
+
+        /// <summary>The types that can be loaded. One that needs a missing DLL doesn't take the others with it.</summary>
+        private static IEnumerable<Type> GetTypes(Assembly assembly)
+        {
+            try
+            {
+                return assembly.GetTypes();
+            }
+            catch (ReflectionTypeLoadException ex)
+            {
+                return ex.Types.Where(t => t != null);
             }
         }
 

@@ -10,8 +10,8 @@ namespace IgniteAPI.Attributes
     {
         public string Name { get; }
         public string Description { get; }
-        public CommandTypeEnum CommandTypeOverride { get; }
-        public bool HasCommandTypeOverride { get; } = false;
+        /// <summary>Where all commands of the group can be used. Null leaves it to each command.</summary>
+        public CommandTypeEnum? CommandTypeOverride { get; }
 
         public CommandGroupAttribute(string name, string description = "")
         {
@@ -31,7 +31,6 @@ namespace IgniteAPI.Attributes
             Name = name;
             Description = description;
             CommandTypeOverride = commandtypeoverride;
-            HasCommandTypeOverride = true;
         }
     }
 
@@ -94,7 +93,7 @@ namespace IgniteAPI.Attributes
 
         public CommandAttribute(string name, string description = "", CommandTypeEnum commandType = CommandTypeEnum.AdminOnly)
         {
-            Name = "";
+            Name = name;
             Description = description;
             CommandType = commandType;
         }

@@ -1,3 +1,4 @@
+using IgniteAPI.Utils;
 using System.Text.Json;
 using IgniteAPI.Games;
 using IgniteAPI.Machines;
@@ -131,12 +132,7 @@ public class BackupStore(ManagerConfig config, ILogger<BackupStore> logger)
         }
     }
 
-    private static void Write<T>(string path, T value)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(value, Options));
-        File.Move(path + ".tmp", path, overwrite: true);
-    }
+    private static void Write<T>(string path, T value) => FileTools.WriteInOneStep(path, JsonSerializer.Serialize(value, Options));
 
     private T? Read<T>(string path) where T : class
     {

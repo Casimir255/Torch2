@@ -1,3 +1,4 @@
+using IgniteAPI.Utils;
 using System.Reflection;
 using System.Text.Json;
 using IgniteAPI.Games;
@@ -119,10 +120,7 @@ namespace IgniteWebUI.Services.Plugins
 
         private void Save(List<ApprovedWebPart> approved)
         {
-            Directory.CreateDirectory(_folder);
-            var temporary = _file + ".tmp";
-            File.WriteAllText(temporary, JsonSerializer.Serialize(approved));
-            File.Move(temporary, _file, overwrite: true);
+            FileTools.WriteInOneStep(_file, JsonSerializer.Serialize(approved));
             _approved = approved;
         }
 

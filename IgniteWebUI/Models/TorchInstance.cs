@@ -1,6 +1,5 @@
 using IgniteAPI.DTOs.Instances;
 using IgniteAPI.Models.Configs;
-using IgniteAPI.Models.Schema;
 using IgniteAPI.Plugins;
 
 namespace IgniteWebUI.Models

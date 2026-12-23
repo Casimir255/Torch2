@@ -14,7 +14,7 @@ namespace IgniteSE1.Tests
 
         /// <summary>
         /// Verifies that a default-constructed IgniteSE1Cfg has the expected values
-        /// for IgniteCMDName, AutoStartServer, ActiveWorld, and ProtoServerPort.
+        /// for IgniteCMDName, AutoStartServer, and ActiveWorld.
         /// </summary>
         [Fact]
         public void DefaultValues_AreCorrect()
@@ -24,12 +24,10 @@ namespace IgniteSE1.Tests
             _output.WriteLine($"IgniteCMDName: {cfg.IgniteCMDName}");
             _output.WriteLine($"AutoStartServer: {cfg.AutoStartServer}");
             _output.WriteLine($"ActiveWorld: {cfg.ActiveWorld}");
-            _output.WriteLine($"ProtoServerPort: {cfg.ProtoServerPort}");
 
             Assert.Equal("Ignite SE1", cfg.IgniteCMDName);
             Assert.True(cfg.AutoStartServer);
             Assert.Equal("", cfg.ActiveWorld);
-            Assert.Equal(4800, cfg.ProtoServerPort);
         }
 
         /// <summary>

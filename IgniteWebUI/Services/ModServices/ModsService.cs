@@ -18,9 +18,6 @@ namespace IgniteWebUI.Services.ModServices
         Task<ModListDto> CreateModListAsync(CreateModListRequest request);
         Task<bool> DeleteModListAsync(int id);
         Task<bool> UpdateModListAsync(int id, CreateModListRequest request);
-        Task<ModDto> AddModAsync(AddModRequest request);
-        Task<bool> RemoveModAsync(int modId);
-        Task<bool> UpdateModAsync(int modId, AddModRequest request);
         Task<bool> RefreshSteamMetadataAsync(int modListId);
 
         /// <summary>Copies a list and its mods under a new name.</summary>
@@ -55,7 +52,6 @@ namespace IgniteWebUI.Services.ModServices
     {
         private readonly AppDbContext _dbContext;
         private readonly ISteamService _steamService;
-        private const int MetadataCacheHours = 24; // Refresh metadata every 24 hours
 
         public ModsService(AppDbContext dbContext, ISteamService steamService)
         {
@@ -137,90 +133,6 @@ namespace IgniteWebUI.Services.ModServices
             modList.UpdatedAt = DateTime.UtcNow;
 
             _dbContext.ModLists.Update(modList);
-            await _dbContext.SaveChangesAsync();
-            return true;
-        }
-
-        public async Task<ModDto> AddModAsync(AddModRequest request)
-        {
-            _dbContext.ChangeTracker.Clear();
-            var modList = await GetListAsync(request.ModListId);
-
-            // Check if mod with this ID already exists in the list
-            if (modList.Mods.Any(m => m.ModId == request.ModId && m.Source == request.Source))
-                throw new InvalidOperationException($"Mod with ID {request.ModId} already exists in this mod list");
-
-            // Extract mod name from URL if possible
-            string modName = ExtractModName(request.ModUrl) ?? $"Mod-{request.ModId}";
-
-            var mod = new Mod
-            {
-                ModListId = request.ModListId,
-                Name = modName,
-                ModId = request.ModId,
-                Url = request.ModUrl,
-                Source = request.Source,
-                SortOrder = NextOrder(modList),
-                CreatedAt = DateTime.UtcNow
-            };
-
-            _dbContext.Mods.Add(mod);
-
-            // Fetch and cache Steam metadata if it's a Steam mod
-            if (request.Source == "SteamWorkshop")
-            {
-                await CacheSteamMetadataAsync(mod);
-            }
-
-            // Update the parent ModList's UpdatedAt
-            modList.UpdatedAt = DateTime.UtcNow;
-            _dbContext.ModLists.Update(modList);
-
-            await _dbContext.SaveChangesAsync();
-
-            return MapModToDto(mod);
-        }
-
-        public async Task<bool> RemoveModAsync(int modId)
-        {
-            var mod = await _dbContext.Mods.Include(m => m.ModList).FirstOrDefaultAsync(m => m.Id == modId);
-            if (mod == null)
-                return false;
-
-            var modList = mod.ModList;
-            _dbContext.Mods.Remove(mod);
-            
-            if (modList != null)
-            {
-                modList.UpdatedAt = DateTime.UtcNow;
-                _dbContext.ModLists.Update(modList);
-            }
-
-            await _dbContext.SaveChangesAsync();
-            return true;
-        }
-
-        public async Task<bool> UpdateModAsync(int modId, AddModRequest request)
-        {
-            var mod = await _dbContext.Mods.Include(m => m.ModList).FirstOrDefaultAsync(m => m.Id == modId);
-            if (mod == null)
-                return false;
-
-            string modName = ExtractModName(request.ModUrl) ?? $"Mod-{request.ModId}";
-
-            mod.Name = modName;
-            mod.ModId = request.ModId;
-            mod.Url = request.ModUrl;
-            mod.Source = request.Source;
-
-            _dbContext.Mods.Update(mod);
-            
-            if (mod.ModList != null)
-            {
-                mod.ModList.UpdatedAt = DateTime.UtcNow;
-                _dbContext.ModLists.Update(mod.ModList);
-            }
-
             await _dbContext.SaveChangesAsync();
             return true;
         }
@@ -469,27 +381,6 @@ namespace IgniteWebUI.Services.ModServices
             return details;
         }
 
-        private string? ExtractModName(string url)
-        {
-            try
-            {
-                // Extract from Steam Workshop URL: https://steamcommunity.com/sharedfiles/filedetails/?id=MODID
-                if (url.Contains("steamcommunity.com"))
-                {
-                    var uri = new Uri(url);
-                    var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
-                    var id = query["id"];
-                    return string.IsNullOrEmpty(id) ? null : $"Steam-{id}";
-                }
-
-                return null;
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
         public async Task<bool> RefreshSteamMetadataAsync(int modListId)
         {
             _dbContext.ChangeTracker.Clear();
@@ -524,27 +415,6 @@ namespace IgniteWebUI.Services.ModServices
             {
                 System.Diagnostics.Debug.WriteLine($"Error refreshing metadata: {ex.Message}\n{ex.StackTrace}");
                 throw;
-            }
-        }
-
-        private async Task CacheSteamMetadataAsync(Mod mod)
-        {
-            if (mod.Source != "SteamWorkshop")
-                return;
-
-            try
-            {
-                var steamDetails = await _steamService.GetPublishedFileDetailsAsync(mod.ModId);
-
-                if (steamDetails.TryGetValue(mod.ModId, out var details))
-                {
-                    ApplySteamMetadataToMod(mod, details);
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Failed to cache Steam metadata for mod {mod.ModId}: {ex.Message}");
-                // Continue without metadata - this is not a critical failure
             }
         }
 

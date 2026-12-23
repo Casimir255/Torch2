@@ -3,7 +3,7 @@
 @inject InstanceManager InstanceManager
 @inject MachineRegistry Machines
 @inject IDialogService DialogService
-@implements IDisposable
+@inherits RefreshingComponent
 
 @{
     var servers = InstanceManager.ActiveInstances.Values
@@ -96,15 +96,12 @@ else if (servers.Count == 0)
     {
         InstanceManager.OnChange += OnServerChanged;
         Machines.Changed += Refresh;
+        OnRemoved(() =>
+        {
+            InstanceManager.OnChange -= OnServerChanged;
+            Machines.Changed -= Refresh;
+        });
     }
-
-    private void Refresh() => InvokeAsync(StateHasChanged);
 
     private void OnServerChanged(string _) => Refresh();
-
-    public void Dispose()
-    {
-        InstanceManager.OnChange -= OnServerChanged;
-        Machines.Changed -= Refresh;
-    }
 }

@@ -39,7 +39,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)Services\WebPanel\ManagedEnvironment.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\WebPanel\ManagerLink.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\Commands\Contexts\CLIContext.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)Utils\CommandUtils\SnakeGame.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Utils\CommandUtils\TestCommand\TestCommand.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Logging\ColoredConsoleLogTarget.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Logging\LoggingExtensions.cs" />

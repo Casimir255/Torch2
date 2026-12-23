@@ -36,9 +36,4 @@
   </ItemGroup>
 
 
-  <ItemGroup>
-    <Folder Include="APIControllers\Logs\" />
-    <Folder Include="Components\Shared\" />
-    <Folder Include="Services\World\" />
-  </ItemGroup>
 </Project>

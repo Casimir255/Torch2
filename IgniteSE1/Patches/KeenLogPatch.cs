@@ -23,6 +23,12 @@ namespace IgniteSE1.Patches
     {
         private static Logger _log = NLog.LogManager.GetLogger("Keen");
 
+        // Found once, because the game logs a lot.
+        private static readonly Func<MyLog, LoggingOptions, bool> LogFlag =
+            AccessTools.MethodDelegate<Func<MyLog, LoggingOptions, bool>>(AccessTools.Method(typeof(MyLog), "LogFlag"));
+        private static readonly Func<MyLog, int, int> GetIdentByThread =
+            AccessTools.MethodDelegate<Func<MyLog, int, int>>(AccessTools.Method(typeof(MyLog), "GetIdentByThread"));
+
 
         //Prevent keen log from creating its own log files
         [HarmonyPrefix]
@@ -79,14 +85,7 @@ namespace IgniteSE1.Patches
         [HarmonyPatch(typeof(MyLog), nameof(MyLog.WriteLine), new Type[] { typeof(string), typeof(LoggingOptions) })]
         private static bool PrefixWriteLineOptions(MyLog __instance, string message, LoggingOptions option)
         {
-            var logFlagMethod = typeof(MyLog).GetMethod("LogFlag", BindingFlags.Instance | BindingFlags.NonPublic);
-
-            if (logFlagMethod == null)
-                throw new Exception("Failed to find LogFlag method");
-
-            var logFlag = (bool)logFlagMethod.Invoke(__instance, new object[] { option });
-
-            if (logFlag)
+            if (LogFlag(__instance, option))
                 _log.Info(PrepareLog(__instance).Append(message));
             return false;
         }
@@ -162,7 +161,7 @@ namespace IgniteSE1.Patches
             {
                 try
                 {
-                    t = (int)AccessTools.Method(typeof(MyLog), "GetIdentByThread").Invoke(log, new object[] { i });
+                    t = GetIdentByThread(log, i);
                 }
                 catch (Exception e)
                 {

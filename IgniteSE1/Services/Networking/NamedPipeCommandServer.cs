@@ -45,46 +45,21 @@ namespace IgniteSE1.Services.Networking
 
                     try
                     {
-                        // Read request length (4 bytes)
-                        byte[] lengthBuffer = new byte[4];
-                        int bytesRead = await server.ReadAsync(lengthBuffer, 0, 4, cancellationToken);
-                        if (bytesRead < 4)
-                            continue;
-
-                        int messageLength = BitConverter.ToInt32(lengthBuffer, 0);
-                        if (messageLength <= 0)
-                            continue;
-
-                        // Read request JSON
-                        byte[] messageBuffer = new byte[messageLength];
-                        bytesRead = await server.ReadAsync(messageBuffer, 0, messageLength, cancellationToken);
-                        var request = CliMessage.Deserialize(messageBuffer);
+                        var request = await CliMessage.ReadAsync(server, cancellationToken);
 
                         // Execute command. Without one, the client only wants to know which server this is.
                         string result = null;
                         if (request.Command?.Length > 0)
                             result = await _commandService.InvokeCLICommand(request.Command);
 
-                        // Send response
-                        var response = new CliMessage { Result = result, ServerName = _serverName };
-                        byte[] responseData = response.Serialize();
-                        byte[] responseLength = BitConverter.GetBytes(responseData.Length);
-
-                        await server.WriteAsync(responseLength, 0, 4, cancellationToken);
-                        await server.WriteAsync(responseData, 0, responseData.Length, cancellationToken);
-                        await server.FlushAsync(cancellationToken);
+                        await new CliMessage { Result = result, ServerName = _serverName }.WriteAsync(server, cancellationToken);
                     }
                     catch (Exception ex) when (!cancellationToken.IsCancellationRequested) // Once stopped, answering would wait forever.
                     {
                         Console.WriteLine($"[Named Pipe Handler Error] {ex.Message}");
                         try
                         {
-                            var errorResponse = new CliMessage { Result = $"Error: {ex.Message}" };
-                            byte[] errorData = errorResponse.Serialize();
-                            byte[] errorLength = BitConverter.GetBytes(errorData.Length);
-                            await server.WriteAsync(errorLength, 0, 4);
-                            await server.WriteAsync(errorData, 0, errorData.Length);
-                            await server.FlushAsync();
+                            await new CliMessage { Result = $"Error: {ex.Message}" }.WriteAsync(server);
                         }
                         catch { }
                     }

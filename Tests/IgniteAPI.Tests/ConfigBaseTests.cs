@@ -117,6 +117,14 @@ public class ConfigBaseTests : IDisposable
         }
     }
 
+    [Fact]
+    public void EmptyFile_GivesTheDefaults()
+    {
+        var file = Path.GetTempFileName();
+        Assert.Equal(new TestConfig().ServerName, TestConfig.LoadYaml(file).ServerName);
+        File.Delete(file);
+    }
+
     /// <summary>
     /// Verifies that properties without <see cref="EnvVarAttribute"/> are not
     /// affected by environment variable loading.

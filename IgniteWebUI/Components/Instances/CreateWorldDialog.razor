@@ -4,6 +4,7 @@
 @inject IDialogService DialogService
 @inject InstanceManager InstanceManager
 @inject InstanceCommandService CommandService
+@implements IDisposable
 
 <MudDialog>
 
@@ -133,6 +134,8 @@
         InstanceManager.OnChange += OnInstanceUpdated;
         await CommandService.SendCommand(Instance, "Config/Worlds/Custom");
     }
+
+    public void Dispose() => InstanceManager.OnChange -= OnInstanceUpdated;
 
     private void OnInstanceUpdated(string updatedId)
     {

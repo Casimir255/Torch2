@@ -60,17 +60,13 @@ namespace IgniteSE1.Services
             _serverState.ServerStatusChanged += (_, status) => OnStatusChanged(status);
             _plugins.ReportsChanged += SendPlugins;
             _plugins.Progress += message => _link.Client.ReportState(ServerState.Starting, message);
-            LogBuffer.Instance.OnLog += line => _link.Send(ServerEvents.Log, line);
+            LogBuffer.Instance.Listen(line => _link.Send(ServerEvents.Log, line));
         }
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             if (_link.Client == null)
                 return;
-
-            // Lines from before this service existed.
-            foreach (var line in LogBuffer.Instance.GetHistory())
-                _link.Send(ServerEvents.Log, line);
 
             var running = _link.Client.RunAsync(stoppingToken);
             try

@@ -1,3 +1,4 @@
+using IgniteAPI.Utils;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -21,8 +22,7 @@ namespace IgniteAPI.Utils
                  .Build();
 
             var yaml = serializer.Serialize(this);
-            Directory.CreateDirectory(Path.GetDirectoryName(filePath)); // Ensure directory exists
-            File.WriteAllText(filePath, yaml);
+            FileTools.WriteInOneStep(filePath!, yaml);
         }
 
         public static T LoadYaml(string filePath)
@@ -43,7 +43,7 @@ namespace IgniteAPI.Utils
                 .Build();
 
             var yaml = File.ReadAllText(filePath);
-            T ob = deserializer.Deserialize<T>(yaml);
+            var ob = deserializer.Deserialize<T>(yaml) ?? new T(); // An empty file has no object in it.
             ob.filePath = filePath;
             EnviromentVarLoader.Load(ob);
             return ob;

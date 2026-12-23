@@ -12,10 +12,5 @@ namespace IgniteAPI.Constants
             PropertyNameCaseInsensitive = true,
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase
         };
-
-        public const string InstanceIdHeader = "Instance-Id";
-
-        public const string WsLog = "instance.log";
-        public const string WsLogHistory = "instance.log.history";
     }
 }

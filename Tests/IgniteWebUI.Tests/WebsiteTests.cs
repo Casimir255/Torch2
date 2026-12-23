@@ -151,7 +151,6 @@ public sealed partial class WebsiteTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("/api/modlist/all")]
     [InlineData("/hubs/machine/negotiate")]
     [InlineData("/api/instance/update")]
     public async Task Apis_AnswerUnauthorized(string path)

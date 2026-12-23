@@ -1,3 +1,4 @@
+using IgniteAPI.Utils;
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -35,10 +36,7 @@ public sealed class DashboardStore(string directory, ILogger<DashboardStore> log
     {
         lock (_gate)
         {
-            Directory.CreateDirectory(directory);
-            var temporary = FileOf(id) + ".tmp";
-            File.WriteAllText(temporary, JsonSerializer.Serialize(WidgetLayout.Sorted(widgets), WidgetPlacement.Json));
-            File.Move(temporary, FileOf(id), overwrite: true);
+            FileTools.WriteInOneStep(FileOf(id), JsonSerializer.Serialize(WidgetLayout.Sorted(widgets), WidgetPlacement.Json));
             _saved[id] = widgets;
         }
 
