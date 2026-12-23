@@ -133,12 +133,14 @@ await Task.WhenAll(
         await page.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
     }, 760),
     OpenAsync("file-changes", $"{server}/files", Button("Recent changes"), 700),
-    OpenAsync("performance-memory", $"{server}/performance", Button("What makes up: Memory"), 700),
-    OpenAsync("performance-disk", $"{server}/performance", Button("What makes up: Disk"), 700),
+    OpenAsync("performance-memory", $"{server}/performance", Button("About: Memory"), 700),
+    OpenAsync("performance-disk", $"{server}/performance", Button("About: Disk"), 700),
     OpenAsync("machine-settings", $"/machines/{nova.MachineId}/settings"),
     OpenAsync("add-machine", "/machines", Button("Add machine"), 700),
     OpenAsync("users", "/users", height: 480),
     OpenAsync("website-https-backup", "/settings", page => page.EvaluateAsync("scrollTo(0, document.body.scrollHeight)")),
+    OpenAsync("hint", $"{server}/backups", Button("About: Backups"), 700),
+    OpenAsync("phone", $"{server}/players", Button("Server pages"), 844, 390),
     OpenAsync("home-light", "/", Button("Use light colours")));
 
 await browser.CloseAsync();
@@ -166,7 +168,7 @@ static async Task<IBrowser> LaunchAsync(IPlaywright playwright)
     }
 }
 
-async Task OpenAsync(string name, string address, Func<IPage, Task>? prepare = null, int height = 900)
+async Task OpenAsync(string name, string address, Func<IPage, Task>? prepare = null, int height = 900, int width = 1440)
 {
     if (args.Length > 0 && !args.Contains(name))
         return;
@@ -174,11 +176,12 @@ async Task OpenAsync(string name, string address, Func<IPage, Task>? prepare = n
     try
     {
         var page = await context.NewPageAsync();
+        await page.SetViewportSizeAsync(width, height);
         await page.GotoAsync(address);
         await page.WaitForTimeoutAsync(2000); // The page connects, and then asks the machine.
         if (prepare != null)
             await prepare(page);
-        await SaveAsync(page, name, height);
+        await SaveAsync(page, name, height, width);
         await page.CloseAsync();
     }
     finally
@@ -187,11 +190,11 @@ async Task OpenAsync(string name, string address, Func<IPage, Task>? prepare = n
     }
 }
 
-async Task SaveAsync(IPage page, string name, int height = 900)
+async Task SaveAsync(IPage page, string name, int height = 900, int width = 1440)
 {
     if (args.Length > 0 && !args.Contains(name))
         return;
-    await page.SetViewportSizeAsync(1440, height);
+    await page.SetViewportSizeAsync(width, height);
     await page.WaitForTimeoutAsync(1000); // Charts and fonts.
     // The website runs on any free port here. On the pictures it has its normal address.
     await page.EvaluateAsync("""

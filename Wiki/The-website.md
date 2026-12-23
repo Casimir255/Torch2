@@ -4,6 +4,18 @@
 
 ![The website settings](images/website-settings.png)
 
+## Help on every page
+
+The round **i** buttons explain a page, a setting or a word, such as sim speed. Click one to open it, and click anywhere else to close it.
+
+![An explanation on the backups page](images/hint.png)
+
+## On a phone
+
+The website works on a phone too. The pages of a server are in a list there, behind the button with the current page's name.
+
+<img src="images/phone.png" alt="The pages of a server on a phone" width="300">
+
 ## Users
 
 Add people on the **Users** page. Every user can manage all machines and servers, so only add people you trust.
@@ -14,7 +26,7 @@ You can change a password there, or sign somebody out everywhere.
 
 ### Nobody can sign in
 
-Run this on the website's computer. It shows a new password for that user:
+Run this on the website's computer, in the website's folder. It shows a new password for that user:
 
 ```powershell
 .\IgniteWebUI reset-password <name>
