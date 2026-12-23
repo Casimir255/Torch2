@@ -2,6 +2,7 @@ using IgniteAPI.Games;
 using IgniteAPI.Machines;
 using IgniteAPI.Plugins;
 using InstanceUtils.Plugins;
+using InstanceUtils.Services;
 using Microsoft.CSharp;
 using System;
 using System.CodeDom.Compiler;
@@ -231,13 +232,66 @@ namespace IgniteSE1.Tests
             await Assert.ThrowsAsync<PluginException>(() => host.CallAsync(new PluginCall { PluginId = "calls", Name = "other" }));
         }
 
+        /// <summary>Verifies that a loader runs plugins of another format, and gets the commands that nobody else knows.</summary>
+        [Fact]
+        public async Task OtherFormat_RunsInItsLoader_AndSharesCommands()
+        {
+            var code = Compile("Old.Loader", @"
+                public class L : IgniteAPI.Plugins.IPluginLoader
+                {
+                    IgniteAPI.Plugins.IPluginLoaderHost _host;
+                    public bool ReadsChat { get { return true; } }
+                    public Task StartAsync(IgniteAPI.Plugins.IPluginLoaderHost host, System.Collections.Generic.IReadOnlyList<IgniteAPI.Plugins.PluginToLoad> plugins)
+                    {
+                        _host = host;
+                        foreach (var p in plugins) if (p.Id == ""bad"") p.Problem = ""Too old"";
+                        return Task.FromResult(0);
+                    }
+                    public Task GameStartingAsync() { _host.ShowProgress(""Waiting""); return Task.FromResult(0); }
+                    public Task<string> RunConsoleCommandAsync(string command) { return Task.FromResult(command == ""old \""a b\"""" ? ""done"" : null); }
+                    public void Close() { _host.Stop(); }
+                }", new PluginToLoad { Assembly = typeof(PluginToLoad).Assembly.Location });
+            var loaders = _folder.CreateSubdirectory("Loaders");
+            File.Copy(code.Assembly, Path.Combine(loaders.CreateSubdirectory("old").FullName, "Old.Loader.dll"));
+
+            var host = await StartAsync(Other("good", "old"), Other("bad", "old"), Other("lost", "unknown"), Example());
+            Assert.Equal(new[] { "Example", "good", "bad", "lost" }, host.Reports.Select(r => r.Id == ExampleId ? "Example" : r.Id));
+            Assert.Equal(new[] { null, null, "Too old" }, host.Reports.Take(3).Select(r => r.Problem));
+            Assert.Contains("isn't installed", host.Reports[3].Problem);
+            Assert.True(host.LoaderReadsChat);
+
+            var progress = new List<string>();
+            host.Progress += progress.Add;
+            await host.GameStartingAsync();
+            Assert.Equal(new[] { "Waiting", "Loading the world" }, progress);
+
+            IPluginLoaderHost chat = host;
+            Assert.True(chat.ChatReceived(Bob.SteamId, "!welcome say hi", "Global"));
+            Assert.False(chat.ChatReceived(Bob.SteamId, "!old", "Global"));
+            Assert.Single(_game.Chat);
+            Assert.False(chat.ChatReceived(Bob.SteamId, "!help", "Global"));
+            Assert.Contains("!welcome top", _game.Chat.Last());
+
+            var commands = new CommandService(null);
+            commands.BuildCLICommands();
+            commands.AddPluginCommands(host);
+            Assert.Equal("done", await commands.InvokeCLICommand(new[] { "old", "a b" }));
+            Assert.DoesNotContain("done", await commands.InvokeCLICommand(new[] { "other" }));
+
+            host.Close();
+            Assert.Equal("stop", _game.Chat.Last());
+            Assert.False(host.LoaderReadsChat);
+
+            static PluginToLoad Other(string id, string format) => new() { Id = id, Name = id, Version = "1.0.0", Format = format, Assembly = "package.zip" };
+        }
+
         private async Task<PluginHost> StartAsync(params PluginToLoad[] plugins)
         {
             foreach (var plugin in plugins)
                 plugin.Problem = null;
             File.WriteAllText(Path.Combine(_game.DataFolder, PluginLoadList.FileName),
                 JsonSerializer.Serialize(new PluginLoadList { Plugins = plugins.ToList() }, MachineProtocol.JsonOptions));
-            var host = new PluginHost(_game);
+            var host = new PluginHost(_game) { LoaderFolder = Path.Combine(_folder.FullName, "Loaders") };
             await host.StartAsync();
             return host;
         }
@@ -282,6 +336,8 @@ namespace IgniteSE1.Tests
             public string World => "World";
             public IReadOnlyList<Player> OnlinePlayers => Online;
 
+            public Player GetPlayer(ulong steamId) => steamId == Ann.SteamId ? Ann : Bob;
+            public void Stop() => Chat.Add("stop");
             public void SendChat(string message, string author, Player? to) => Chat.Add($"{to?.Name ?? "everyone"}: {message}");
             public Task<T> RunOnGameThreadAsync<T>(Func<T> function) => Task.FromResult(function());
             public Task RestartAsync() => Task.CompletedTask;

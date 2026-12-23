@@ -1,5 +1,6 @@
 using HarmonyLib;
 using IgniteAPI.Links;
+using IgniteAPI.Models;
 using IgniteSE1.Patches;
 using InstanceUtils.Plugins;
 using InstanceUtils.Services;
@@ -32,10 +33,12 @@ namespace IgniteSE1.Services
         private readonly WorldManager _worlds;
         private readonly ManagerLink _link;
         private readonly PatchService _patches;
+        private readonly ServerStateService _state;
         private volatile bool _worldLoaded;
 
-        public SE1PluginGame(ConfigService configs, WorldManager worlds, ManagerLink link, PatchService patches)
+        public SE1PluginGame(ConfigService configs, WorldManager worlds, ManagerLink link, PatchService patches, ServerStateService state)
         {
+            _state = state;
             _configs = configs;
             _worlds = worlds;
             _link = link;
@@ -52,9 +55,11 @@ namespace IgniteSE1.Services
         public void Watch(PluginHost plugins)
         {
             _worldLoaded = true;
-            ChatPatch.Received = (sender, text, channel) =>
-                plugins.ChatReceived(CreatePlayer(sender, GetName(sender)), text, channel.ToString());
-            ChatPatch.Apply(_patches.Harmony);
+            if (!plugins.LoaderReadsChat)
+            {
+                ChatPatch.Received = (sender, text, channel) => plugins.ChatReceived(GetPlayer(sender), text, channel.ToString());
+                ChatPatch.Apply(_patches.Harmony);
+            }
 
             _saved = plugins;
             _patches.Harmony.Patch(
@@ -63,6 +68,8 @@ namespace IgniteSE1.Services
 
             MySession.Static.Players.PlayersChanged += (added, id) => OnPlayersChanged(plugins, added, id);
         }
+
+        public Player GetPlayer(ulong steamId) => CreatePlayer(steamId, GetName(steamId));
 
         public void SendChat(string message, string author, Player to)
         {
@@ -119,6 +126,8 @@ namespace IgniteSE1.Services
 
         public Task RestartAsync() => _link.Client?.RequestAsync(LinkNames.Restart, null)
             ?? Task.FromException(new PluginException("Only a server with a manager can restart by itself."));
+
+        public void Stop() => _state.RequestServerStateChange(ServerStateCommand.Stop);
 
         public void Send(string name, object payload) => _link.Send(name, payload);
 

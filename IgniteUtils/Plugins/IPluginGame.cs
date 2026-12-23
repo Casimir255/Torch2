@@ -15,12 +15,18 @@ namespace InstanceUtils.Plugins
         string World { get; }
         IReadOnlyList<Player> OnlinePlayers { get; }
 
+        /// <summary>Has to be called on the game's thread.</summary>
+        Player GetPlayer(ulong steamId);
+
         void SendChat(string message, string author, Player? to);
 
         /// <summary>Runs at once when this already is the game's thread.</summary>
         Task<T> RunOnGameThreadAsync<T>(Func<T> function);
 
         Task RestartAsync();
+
+        /// <summary>Asks for a clean stop.</summary>
+        void Stop();
 
         /// <summary>Sends an event to the website.</summary>
         void Send(string name, object payload);

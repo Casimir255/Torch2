@@ -81,7 +81,10 @@ namespace IgniteAPI.Plugins
         public string Hash { get; set; } = "";
         public bool Required { get; set; }
 
-        /// <summary>The plugin's DLL, or nothing when <see cref="Problem"/> says why it can't be loaded.</summary>
+        /// <summary>The <see cref="IPluginFormat"/> it came in, or nothing.</summary>
+        public string Format { get; set; } = "";
+
+        /// <summary>The plugin's DLL, or its zip when it has a <see cref="Format"/>. Nothing when <see cref="Problem"/> says why it can't be loaded.</summary>
         public string Assembly { get; set; } = "";
 
         public string? Problem { get; set; }

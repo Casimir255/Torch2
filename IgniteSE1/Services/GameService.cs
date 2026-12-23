@@ -295,8 +295,9 @@ namespace IgniteSE1.Services
             _serverStoppedTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
             // First of all, so plugins can still change anything that the game reads when it starts.
-            if (ManagedEnvironment.IsManaged && !await TryStartPluginsAsync())
+            if (ManagedEnvironment.IsManaged && !await TryRunPluginsAsync(_plugins.StartAsync))
                 return false;
+            _commands.AddPluginCommands(_plugins);
 
             if (!_worlds.TryPrepareStart(out var dedicated))
                 return false;
@@ -315,6 +316,8 @@ namespace IgniteSE1.Services
 
             MyLanguage.Instance.Init();
 
+            if (!await TryRunPluginsAsync(_plugins.GameStartingAsync))
+                return false;
 
             GameThread = new Thread(StartServer);
             GameThread.IsBackground = true;
@@ -325,13 +328,12 @@ namespace IgniteSE1.Services
             return success;
         }
 
-        private async Task<bool> TryStartPluginsAsync()
+        private async Task<bool> TryRunPluginsAsync(Func<Task> step)
         {
             try
             {
                 // Away from the thread that also draws the console, because a plugin can take long.
-                await Task.Run(_plugins.StartAsync);
-                _commands.AddPluginCommands(_plugins);
+                await Task.Run(step);
                 return true;
             }
             catch (Exception ex)
