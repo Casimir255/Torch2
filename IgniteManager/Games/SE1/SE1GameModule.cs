@@ -64,7 +64,7 @@ public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGame
             SupportsMods = true,
             SupportsWorldSettings = true,
             SupportsPlugins = true,
-            Settings =
+            Settings = InOrder(
             [
                 new()
                 {
@@ -85,20 +85,23 @@ public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGame
                 new()
                 {
                     Key = UpdateOnStart, Label = "Update the game when the server starts", Type = SettingType.Boolean,
-                    Default = SettingValues.ToElement(true), Group = "Updates",
+                    Default = SettingValues.ToElement(true), Group = SE1Settings.UpdateGroup,
                     Description = "Skipped while another server is running from the same game files"
                 },
                 new()
                 {
-                    Key = Branch, Label = "Steam branch", Group = "Updates", Default = SettingValues.ToElement("public"),
+                    Key = Branch, Label = "Steam branch", Group = SE1Settings.UpdateGroup, Default = SettingValues.ToElement("public"),
                     Description = "Servers on the same branch share one copy of the game"
                 },
-                new() { Key = BranchPassword, Label = "Branch password", Type = SettingType.Secret, Group = "Updates" },
+                new() { Key = BranchPassword, Label = "Branch password", Type = SettingType.Secret, Group = SE1Settings.UpdateGroup },
                 .. SE1Settings.Fields
-            ],
+            ]),
             Features = Features.Select(f => f.Descriptor).ToList()
         };
     }
+
+    private static List<SettingField> InOrder(List<SettingField> fields) =>
+        [.. fields.OrderBy(f => SE1Settings.Groups.ToList().IndexOf(f.Group))];
 
     public IReadOnlyList<string>? GetOptions(ServerContext server, SettingField field) =>
         field.Key == World ? new SE1ServerFolder(server.DataDirectory).GetWorldNames() : null;

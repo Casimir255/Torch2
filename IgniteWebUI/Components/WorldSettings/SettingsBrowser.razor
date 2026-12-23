@@ -1,0 +1,180 @@
+@using System.Text.Json
+@using IgniteAPI.Games
+
+@* Many settings on one page: groups and a search on the left, the settings of the chosen group on the right. *@
+<div class="settings-browser">
+    <nav class="panel" aria-label="Groups of settings">
+        <MudTextField @bind-Value="_search" Placeholder="Search all settings" Immediate="true" DebounceInterval="200" Clearable="true"
+                      Variant="Variant.Outlined" Margin="Margin.Dense" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                      UserAttributes="@(new() { ["aria-label"] = "Search all settings" })" />
+        <div class="groups">
+            <button type="button" aria-pressed="@Pressed(ChangedGroup)" @onclick="() => Open(ChangedGroup)">
+                Changed from default <span>@Fields.Count(f => !IsStandard(f))</span>
+            </button>
+            @if (UnsavedCount > 0 || _group == UnsavedGroup)
+            {
+                <button type="button" aria-pressed="@Pressed(UnsavedGroup)" @onclick="OpenUnsaved">
+                    Not saved yet <span>@UnsavedCount</span>
+                </button>
+            }
+            @foreach (var group in Groups)
+            {
+                <button type="button" @key="group" aria-pressed="@Pressed(group)" @onclick="() => Open(group)">
+                    @group <span>@(FindSection(group) is { } section ? section.Count : Fields.Count(f => f.Group == group))</span>
+                </button>
+            }
+        </div>
+    </nav>
+
+    <div class="list">
+        @if (Shown.Count == 0 && ShownSections.Count == 0)
+        {
+            <EmptyState Title="@(IsSearching ? "No setting matches your search" : _group == UnsavedGroup ? "Everything is saved" : "Every setting has its default value")"
+                        Description="@(IsSearching ? "Try fewer or other words. The search looks at names and descriptions." : null)" />
+        }
+        @foreach (var group in Shown.GroupBy(f => f.Group).OrderBy(g => Groups.ToList().IndexOf(g.Key)))
+        {
+            <section class="panel" @key="group.Key">
+                <h3>@group.Key</h3>
+                @foreach (var field in group)
+                {
+                    <SettingRow @key="field.Key" Field="field" Value="Get(field)" ValueChanged="v => Changed.InvokeAsync((field, v))" HasSavedSecret="SavedSecrets.Contains(field.Key)"
+                                IsUnsaved="IsUnsaved(field)" IsPending="IsPending?.Invoke(field) == true" Editor="Editors.GetValueOrDefault(field.Key)" />
+                }
+            </section>
+        }
+        @foreach (var section in ShownSections)
+        {
+            <section class="panel" @key="section">
+                <h3>@section.Title</h3>
+                @section.Content
+            </section>
+        }
+
+        <MudPaper Class="panel pa-3 save" Elevation="4">
+            <MudStack Row AlignItems="AlignItems.Center">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="@(Busy || UnsavedCount == 0)">Save</MudButton>
+                @if (UnsavedCount > 0)
+                {
+                    <MudButton OnClick="Discard" Disabled="Busy">Discard</MudButton>
+                    <MudText Typo="Typo.body2" Color="Color.Warning">@(UnsavedCount == 1 ? "1 unsaved change" : $"{UnsavedCount} unsaved changes")</MudText>
+                }
+                else if (Waiting != null)
+                {
+                    <MudText Typo="Typo.body2">@Waiting</MudText>
+                }
+            </MudStack>
+        </MudPaper>
+    </div>
+</div>
+
+<style>
+    .settings-browser { display: grid; grid-template-columns: 240px minmax(0, 860px); gap: 16px; align-items: start; }
+    .settings-browser nav { position: sticky; top: 80px; padding: 12px; }
+    .settings-browser .groups { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; }
+    .settings-browser .groups button { display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; text-align: left; color: inherit; font-size: .875rem; border-radius: 6px; white-space: nowrap; }
+    .settings-browser .groups button:first-child { margin-bottom: 8px; }
+    .settings-browser .groups button span { color: var(--mud-palette-text-secondary); }
+    .settings-browser .groups button:hover { background: var(--mud-palette-action-default-hover); }
+    .settings-browser .groups button[aria-pressed=true] { color: var(--mud-palette-primary); background: color-mix(in srgb, var(--mud-palette-primary) 14%, transparent); }
+    .settings-browser button:focus-visible { outline: 2px solid var(--mud-palette-primary); outline-offset: 1px; }
+    .settings-browser .list { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    .settings-browser section h3 { margin: 0; padding: 14px 16px 10px; font-size: 1rem; font-weight: 500; }
+    .settings-browser .save { position: sticky; bottom: 0; z-index: 5; }
+    .setting-row { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 8px 24px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--mud-palette-lines-default); }
+    .setting-row h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; font-size: .9375rem; font-weight: 500; }
+    .setting-row p { margin: 2px 0 0; font-size: .8125rem; color: var(--mud-palette-text-secondary); overflow-wrap: anywhere; }
+    .setting-row .default { display: flex; flex-wrap: wrap; gap: 0 12px; }
+    .setting-row .default .changed { color: var(--mud-palette-text-primary); }
+    .setting-row .default button { color: var(--mud-palette-primary); }
+    .setting-row .default button:hover { text-decoration: underline; }
+    .setting-row .problem { color: var(--mud-palette-error); }
+    .setting-row.long { grid-template-columns: minmax(0, 1fr) 320px; }
+    .setting-row.wide { grid-template-columns: minmax(0, 1fr); }
+    .setting-row .flags { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+    .number-map { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 8px 16px; justify-items: start; }
+    .number-map > div { display: grid; grid-template-columns: minmax(0, 1fr) 96px auto; gap: 8px; align-items: center; width: 100%; }
+
+    @@media (max-width: 959.98px) {
+        .settings-browser { grid-template-columns: minmax(0, 1fr); }
+        .settings-browser nav { position: static; }
+        .settings-browser .groups { flex-direction: row; overflow-x: auto; }
+        .settings-browser .groups button:first-child { margin-bottom: 0; }
+    }
+
+    @@media (max-width: 599.98px) {
+        .setting-row, .setting-row.long { grid-template-columns: minmax(0, 1fr); }
+    }
+</style>
+
+@code {
+    private const string ChangedGroup = "";
+    private const string UnsavedGroup = "\0unsaved";
+
+    /// <summary>A group that shows something else than settings. Its title has to be one of the groups.</summary>
+    /// <param name="Count">Shown next to the title, when there is something to count.</param>
+    /// <param name="SearchText">What the search finds it by.</param>
+    public sealed record Section(string Title, int? Count, string SearchText, RenderFragment Content);
+
+    [Parameter, EditorRequired] public IReadOnlyList<SettingField> Fields { get; set; } = [];
+
+    /// <summary>In the order to show them. The first one is open at the start.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<string> Groups { get; set; } = [];
+
+    [Parameter, EditorRequired] public Func<SettingField, JsonElement> Get { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<SettingField, bool> IsUnsaved { get; set; } = default!;
+    [Parameter] public Func<SettingField, bool>? IsPending { get; set; }
+    [Parameter] public EventCallback<(SettingField Field, JsonElement Value)> Changed { get; set; }
+
+    [Parameter] public IReadOnlyCollection<string> SavedSecrets { get; set; } = [];
+
+    /// <summary>Settings with an editor of their own, by key.</summary>
+    [Parameter] public IReadOnlyDictionary<string, RenderFragment> Editors { get; set; } = new Dictionary<string, RenderFragment>();
+
+    [Parameter] public IReadOnlyList<Section> Sections { get; set; } = [];
+
+    [Parameter] public EventCallback Save { get; set; }
+    [Parameter] public EventCallback Discard { get; set; }
+    [Parameter] public bool Busy { get; set; }
+
+    /// <summary>Shown next to the buttons while everything is saved.</summary>
+    [Parameter] public string? Waiting { get; set; }
+
+    private string? _group;
+    private string? _search;
+
+    // Settings that were changed back to their default stay in the list of changes until it is opened again.
+    private HashSet<string> _listed = [];
+
+    private int UnsavedCount => Fields.Count(IsUnsaved);
+
+    private bool IsSearching => !string.IsNullOrWhiteSpace(_search);
+
+    private List<SettingField> Shown => IsSearching ? [.. Fields.Where(f => SettingText.Matches(f, _search!))]
+        : _group == ChangedGroup ? [.. Fields.Where(f => !IsStandard(f) || _listed.Contains(f.Key))]
+        : _group == UnsavedGroup ? [.. Fields.Where(IsUnsaved)]
+        : [.. Fields.Where(f => f.Group == _group)];
+
+    private List<Section> ShownSections => [.. Sections.Where(s => IsSearching ? SettingText.Matches(s.Title + " " + s.SearchText, _search!) : s.Title == _group)];
+
+    protected override void OnParametersSet() => _group ??= Groups.FirstOrDefault() ?? ChangedGroup;
+
+    public void OpenUnsaved()
+    {
+        Open(UnsavedGroup);
+        StateHasChanged();
+    }
+
+    private void Open(string group)
+    {
+        _group = group;
+        _search = null;
+        _listed = group != ChangedGroup ? [] : [.. Fields.Where(f => !IsStandard(f)).Select(f => f.Key)];
+    }
+
+    private string Pressed(string group) => !IsSearching && _group == group ? "true" : "false";
+
+    private Section? FindSection(string group) => Sections.FirstOrDefault(s => s.Title == group);
+
+    private bool IsStandard(SettingField field) => field.Default is not { } standard || JsonElement.DeepEquals(standard, Get(field));
+}
