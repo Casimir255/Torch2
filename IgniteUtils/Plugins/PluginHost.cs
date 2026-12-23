@@ -17,12 +17,13 @@ namespace InstanceUtils.Plugins
     /// Loads the plugins that the manager listed for this server, and tells them what happens in the game. The game's
     /// own service calls the methods here at the right moments.
     /// </summary>
-    public sealed class PluginHost
+    public sealed class PluginHost : IPluginLoaderHost
     {
         private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
 
         private readonly IPluginGame _game;
         private readonly PluginCommands _commands;
+        private readonly PluginLoaders _loaders = new();
         private volatile IReadOnlyList<LoadedPlugin> _plugins = Array.Empty<LoadedPlugin>();
         private volatile IReadOnlyList<PluginToLoad> _listed = Array.Empty<PluginToLoad>();
         private volatile bool _worldIsLoaded;
@@ -44,6 +45,12 @@ namespace InstanceUtils.Plugins
             Id = p.Id, Version = p.Version, Problem = p.Problem, NeedsRestart = Find(p.Id)?.Settings?.NeedsRestart == true
         }).ToList();
 
+        /// <summary>Has a folder with a loader for each format besides the own one.</summary>
+        public string LoaderFolder { get; set; } = Path.Combine(AppContext.BaseDirectory, "Loaders");
+
+        /// <summary>True when the game doesn't have to show the chat to <see cref="ChatReceived(Player, string, string)"/>, because a loader does.</summary>
+        public bool LoaderReadsChat => _loaders.Running.Any(l => l.ReadsChat);
+
         /// <summary>The first word of each plugin's commands.</summary>
         public IEnumerable<(string Name, string Description)> CommandNames => _commands.Groups;
 
@@ -58,10 +65,26 @@ namespace InstanceUtils.Plugins
             var list = JsonSerializer.Deserialize<PluginLoadList>(File.ReadAllText(file), MachineProtocol.JsonOptions)?.Plugins ?? new();
             var loaded = new List<LoadedPlugin>();
             var done = new List<PluginToLoad>();
-            foreach (var plugin in list)
+            foreach (var plugin in list.Where(p => p.Format.Length == 0))
             {
                 Progress?.Invoke($"Starting {plugin.Name}");
                 plugin.Problem ??= await TryStartAsync(plugin, loaded);
+                Report(plugin);
+            }
+
+            // These load together, because their loader decides about the order.
+            foreach (var format in list.Where(p => p.Format.Length > 0).GroupBy(p => p.Format))
+            {
+                Progress?.Invoke($"Starting {string.Join(", ", format.Select(p => p.Name))}");
+                await _loaders.StartAsync(LoaderFolder, format.Key, this, format.ToList());
+                foreach (var plugin in format)
+                    Report(plugin);
+            }
+
+            Progress?.Invoke("Loading the world");
+
+            void Report(PluginToLoad plugin)
+            {
                 done.Add(plugin);
                 _listed = done.ToList();
                 _plugins = loaded.ToList();
@@ -74,8 +97,15 @@ namespace InstanceUtils.Plugins
                 else
                     Logger.Error($"The server runs without the plugin {plugin.Name}. {plugin.Problem}");
             }
+        }
 
-            Progress?.Invoke("Loading the world");
+        /// <summary>The game's settings are ready, and the game is created next. A loader can change them, and take as long as it needs.</summary>
+        public async Task GameStartingAsync()
+        {
+            foreach (var loader in _loaders.Running)
+                await loader.GameStartingAsync();
+            if (_loaders.Running.Count > 0)
+                Progress?.Invoke("Loading the world");
         }
 
         public void WorldLoaded()
@@ -99,6 +129,7 @@ namespace InstanceUtils.Plugins
         {
             ForEach("stopping", plugin => plugin.Dispose(), backwards: true);
             _plugins = Array.Empty<LoadedPlugin>();
+            _loaders.Close();
         }
 
         public void PlayerJoined(Player player) => ForEach("a player joining", plugin => plugin.Players.RaiseJoined(player));
@@ -119,7 +150,9 @@ namespace InstanceUtils.Plugins
                 {
                     Logger.Info($"{player.Name} used {text}");
                     _ = RunCommandAsync(run);
-                    return true;
+
+                    // The loader adds the help for its own commands.
+                    return !(_loaders.Running.Count > 0 && PluginCommands.IsHelp(run.Text));
                 }
 
                 foreach (var plugin in _plugins)
@@ -129,7 +162,7 @@ namespace InstanceUtils.Plugins
                         return true;
                 }
 
-                if (_commands.Groups.Any())
+                if (_commands.Groups.Any() && _loaders.Running.Count == 0)
                 {
                     run.Caller.Respond("There is no such command. Type !help to see what you can use.");
                     return true;
@@ -140,6 +173,18 @@ namespace InstanceUtils.Plugins
             foreach (var plugin in _plugins)
                 plugin.Chat.RaiseReceived(message);
             return message.Block;
+        }
+
+        /// <summary>Runs a console command that nothing else knows. Returns null when no loader knows it either.</summary>
+        public async Task<string?> RunLoaderCommandAsync(string text)
+        {
+            foreach (var loader in _loaders.Running)
+            {
+                if (await loader.RunConsoleCommandAsync(text) is { } answer)
+                    return answer;
+            }
+
+            return null;
         }
 
         /// <summary>Runs a command from the server's console and returns everything it answered.</summary>
@@ -182,6 +227,19 @@ namespace InstanceUtils.Plugins
         });
 
         public Task<object?> CallAsync(PluginCall call) => RunForWebsiteAsync(call, plugin => plugin.Website.CallAsync(call.Name, call.Payload));
+
+        string IPluginLoaderHost.ServerName => _game.ServerName;
+
+        string IPluginLoaderHost.DataFolder => _game.DataFolder;
+
+        void IPluginLoaderHost.ShowProgress(string message) => Progress?.Invoke(message);
+
+        bool IPluginLoaderHost.ChatReceived(ulong steamId, string text, string channel) =>
+            _plugins.Count > 0 && ChatReceived(_game.GetPlayer(steamId), text, channel);
+
+        Task IPluginLoaderHost.RestartAsync() => _game.RestartAsync();
+
+        void IPluginLoaderHost.Stop() => _game.Stop();
 
         private async Task<T> RunForWebsiteAsync<T>(PluginRequest request, Func<LoadedPlugin, Task<T>> work)
         {

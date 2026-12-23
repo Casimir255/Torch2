@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text.Json;
 using IgniteAPI.Games;
 using IgniteAPI.Plugins;
@@ -20,12 +21,19 @@ internal static class PluginFolders
             throw new GameOperationException(@"Give the whole path of a folder on the server's machine, such as C:\Plugins\Votes.");
         if (!Directory.Exists(folder))
             throw new GameOperationException($"There is no folder {folder} on the server's machine, or the manager may not open it.");
-        if (!File.Exists(Path.Combine(folder, PluginPackage.ManifestFile)))
-            throw new GameOperationException($"{folder} has no {PluginPackage.ManifestFile}. Choose the folder that has it together with the plugin's DLL.");
 
         try
         {
+            if (!File.Exists(Path.Combine(folder, PluginPackage.ManifestFile)))
+            {
+                var files = Directory.GetFiles(folder).Select(f => Path.GetFileName(f)).ToList();
+                var other = PluginPackage.ReadOtherFormat(files, name => File.OpenRead(Path.Combine(folder, name)))
+                    ?? throw new GameOperationException($"{folder} has no {PluginPackage.ManifestFile}. Choose the folder that has it together with the plugin's DLL.");
+                return (other, folder);
+            }
+
             var manifest = PluginPackage.ReadUnpacked(folder);
+            manifest.Format = "";
             PluginPackage.Check(manifest);
             if (manifest.Server.Length == 0)
                 throw new GameOperationException($"{manifest.Name} only has a part for the website.");
@@ -60,6 +68,13 @@ internal static class PluginFolders
             var copy = Path.Combine(dataDirectory, Copies, manifest.Id);
             if (Directory.Exists(copy))
                 Directory.Delete(copy, recursive: true);
+            if (manifest.Format.Length > 0)
+            {
+                PluginPackage.WriteOtherFormat(manifest, copy);
+                ZipFile.CreateFromDirectory(folder, Path.Combine(copy, PluginPackage.ServerFolder, PluginPackage.OriginalFile));
+                return (manifest, copy);
+            }
+
             foreach (var file in files)
             {
                 var target = Path.Combine(copy, PluginPackage.ServerFolder, Path.GetRelativePath(server, file.FullName));

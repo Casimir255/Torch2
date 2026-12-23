@@ -240,6 +240,60 @@ public sealed class PluginTests : IAsyncDisposable
             () => server.State == ServerState.Running && _env.Store.LoadProcess(server.Definition.Id) is { } p && p.ProcessId != process, "the restart");
     }
 
+    [Fact]
+    public void OtherFormat_IsKeptAsItsZip()
+    {
+        PluginFormats.Add(new OldFormat());
+        var root = Directory.CreateTempSubdirectory("IgniteTests_");
+        try
+        {
+            var folder = root.CreateSubdirectory("source").FullName;
+            File.WriteAllText(Path.Combine(folder, "old.txt"), "Votes");
+            File.WriteAllText(Path.Combine(folder, "Votes.dll"), "dll");
+            var file = Path.Combine(root.FullName, "votes.zip");
+            ZipFile.CreateFromDirectory(folder, file);
+
+            using (var stream = File.OpenRead(file))
+                Assert.Equal(("Votes", "old"), (PluginPackage.Read(stream).Id, PluginPackage.Read(stream).Format));
+
+            var unpacked = Path.Combine(root.FullName, "unpacked");
+            PluginPackage.Unpack(file, unpacked);
+            Check(PluginPackage.ReadUnpacked(unpacked), unpacked);
+            Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(Path.Combine(unpacked, "server", "package.zip")));
+
+            Assert.Equal("old", PluginFolders.Read(folder).Manifest.Format);
+            var (manifest, copy) = PluginFolders.Copy(folder, Path.Combine(root.FullName, "data"));
+            Check(manifest, copy);
+
+            File.Delete(Path.Combine(folder, "old.txt"));
+            Assert.Contains("plugin.json", Assert.Throws<GameOperationException>(() => PluginFolders.Read(folder)).Message);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+
+        static void Check(PluginManifest manifest, string folder)
+        {
+            Assert.Equal(("Votes", "old", "package.zip"), (manifest.Id, manifest.Format, manifest.Server));
+            using var zip = ZipFile.OpenRead(Path.Combine(folder, "server", manifest.Server));
+            Assert.Equal(["Votes.dll", "old.txt"], zip.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal));
+        }
+    }
+
+    private sealed class OldFormat : IPluginFormat
+    {
+        public string Id => "old";
+
+        public PluginManifest? Read(IReadOnlyCollection<string> files, Func<string, Stream> open)
+        {
+            if (!files.Contains("old.txt"))
+                return null;
+            using var reader = new StreamReader(open("old.txt"));
+            return new PluginManifest { Id = reader.ReadToEnd(), Name = "Votes", Version = "1.0.0" };
+        }
+    }
+
     [Theory]
     [InlineData("../evil.txt")]
     [InlineData("server/../../evil.txt")]

@@ -1,4 +1,5 @@
 using IgniteAPI.Games;
+using IgniteAPI.Plugins;
 using IgniteManager.Backups;
 using IgniteManager.Configs;
 using IgniteManager.Games.Apps;
@@ -7,6 +8,7 @@ using IgniteManager.Panel;
 using IgniteManager.Plugins;
 using IgniteManager.Servers;
 using IgniteManager.Steam;
+using NLog;
 using NLog.Extensions.Logging;
 
 namespace IgniteManager;
@@ -51,6 +53,7 @@ public static class Program
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.ClearProviders();
         builder.Logging.AddNLog();
+        PluginFormats.Load(AppContext.BaseDirectory, (file, ex) => LogManager.GetCurrentClassLogger().Error(ex, "Couldn't load the plugin format {File}", file));
         builder.Services.AddWindowsService(service => service.ServiceName = "Ignite Manager");
         builder.Services.AddSystemd();
         builder.Services.AddHttpClient();

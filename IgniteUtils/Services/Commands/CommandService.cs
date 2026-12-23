@@ -28,6 +28,7 @@ namespace InstanceUtils.Services
     {
 
         private IServiceProvider _serviceProvider;
+        private PluginHost _plugins;
         public RootCommand CLIRoot { get; private set; }
 
         //TODO: Need a way to merge commands with the same group name
@@ -69,6 +70,7 @@ namespace InstanceUtils.Services
         /// <summary>Makes the commands of plugins work in the console as well. Ignite's own commands keep their names.</summary>
         public void AddPluginCommands(PluginHost plugins)
         {
+            _plugins = plugins;
             foreach (var (name, description) in plugins.CommandNames)
             {
                 if (CLIRoot.Subcommands.Any(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
@@ -81,12 +83,14 @@ namespace InstanceUtils.Services
                 var command = new Command(name, description) { words };
                 command.SetAction(async (result, _) =>
                 {
-                    var text = string.Join(" ", new[] { name }.Concat(result.GetValue(words) ?? Array.Empty<string>()).Select(w => w.Any(char.IsWhiteSpace) || w.Length == 0 ? $"\"{w}\"" : w));
+                    var text = JoinWords(new[] { name }.Concat(result.GetValue(words) ?? Array.Empty<string>()));
                     result.InvocationConfiguration.Output.WriteLine(await plugins.RunConsoleCommandAsync(text));
                 });
                 CLIRoot.Add(command);
             }
         }
+
+        private static string JoinWords(IEnumerable<string> words) => string.Join(" ", words.Select(w => w.Any(char.IsWhiteSpace) || w.Length == 0 ? $"\"{w}\"" : w));
 
         /// <summary>
         /// Executes the command-line action based on the specified parse result and returns the exit code
@@ -215,6 +219,10 @@ namespace InstanceUtils.Services
         {
             if (CLIRoot == null)
                 return "The server is still loading. Try again in a moment.";
+
+            if (_plugins != null && args.Length > 0 && !args[0].StartsWith("-") && !CLIRoot.Subcommands.Any(c => c.Name == args[0] || c.Aliases.Contains(args[0]))
+                && await _plugins.RunLoaderCommandAsync(JoinWords(args)) is { } answer)
+                return answer;
 
             CLIRoot.Description = "Remote IgniteSE1 Command Line Interface";
             var result = CLIRoot.Parse(args);
