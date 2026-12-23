@@ -29,7 +29,7 @@ public sealed class PerformanceService(
     private readonly ConcurrentDictionary<string, PerformanceHistory> _histories = new();
     private readonly ConcurrentDictionary<string, ProcessUsage> _processes = new();
     private readonly ConcurrentDictionary<string, ServerDiskUse> _disks = new();
-    private readonly ConcurrentDictionary<string, (DateTime Utc, double Value)> _simSpeeds = new();
+    private readonly ConcurrentDictionary<string, (DateTime Utc, double SimSpeed, long ManagedMemory)> _reported = new();
     private volatile List<FolderSize> _shared = [];
     private volatile MachineUsage? _machine;
 
@@ -99,7 +99,7 @@ public sealed class PerformanceService(
         try
         {
             if (e.Payload.Deserialize<TorchInstanceBase>(MachineProtocol.JsonOptions) is { ServerStatus: IgniteAPI.Models.ServerStatusEnum.Running } status)
-                _simSpeeds[e.ServerId] = (DateTime.UtcNow, status.SimSpeed);
+                _reported[e.ServerId] = (DateTime.UtcNow, status.SimSpeed, status.ManagedMemory);
         }
         catch (JsonException)
         {
@@ -129,8 +129,8 @@ public sealed class PerformanceService(
             if (server.ProcessId is { } process)
             {
                 (point.Cpu, point.Memory) = _processes.GetOrAdd(id, _ => new()).Measure(process, children.Value, machine?.Cores ?? Environment.ProcessorCount);
-                if (server.State == ServerState.Running && _simSpeeds.TryGetValue(id, out var sim) && utc - sim.Utc < TimeSpan.FromMinutes(1))
-                    point.SimSpeed = Math.Round(sim.Value, 2);
+                if (Reported(server, utc) is { } reported)
+                    point.SimSpeed = Math.Round(reported.SimSpeed, 2);
             }
 
             Add(id, point);
@@ -141,17 +141,22 @@ public sealed class PerformanceService(
         {
             _processes.TryRemove(id, out _);
             _disks.TryRemove(id, out _);
-            _simSpeeds.TryRemove(id, out _);
+            _reported.TryRemove(id, out _);
             if (_histories.TryRemove(id, out var history))
                 history.Delete();
         }
     }
 
+    /// <summary>What the game said about itself, unless that is too old.</summary>
+    private (DateTime Utc, double SimSpeed, long ManagedMemory)? Reported(ManagedServer server, DateTime utc) =>
+        server.State == ServerState.Running && _reported.TryGetValue(server.Definition.Id, out var reported) && utc - reported.Utc < TimeSpan.FromMinutes(1)
+            ? reported : null;
+
     internal void MeasureDisk(bool all, CancellationToken ct)
     {
         foreach (var id in supervisor.Servers.Select(s => s.Definition.Id).Where(id => all || !_disks.ContainsKey(id)).ToList())
         {
-            var folders = FolderSizes.Parts(store.DataDirectory(id), ct);
+            var folders = FolderSizes.Parts(store.DataDirectory(id), ct, detailed: "Worlds");
             var backup = FolderSizes.Of(backups.Folder(id), ct);
             _disks[id] = new ServerDiskUse
             {
@@ -204,6 +209,7 @@ public sealed class PerformanceService(
                 IsOn = server.ProcessId != null,
                 Now = history.Latest ?? new(),
                 Average = PerformanceHistory.Combine(points, from),
+                ManagedMemory = Reported(server, to) is { ManagedMemory: > 0 } reported ? reported.ManagedMemory : null,
                 Disk = _disks.GetValueOrDefault(id)
             });
         }

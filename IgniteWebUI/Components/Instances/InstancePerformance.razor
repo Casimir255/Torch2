@@ -32,9 +32,19 @@
         <Figure Name="Processor" Text="@(server.Now.Cpu is { } cpu ? PerformanceText.Percent(cpu) : server.IsOn ? "..." : "Off")"
                 Detail="@(server.Now.Cpu is { } share ? $"{(share * Report.Cores / 100).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} of {Report.Cores} cores" : "")" />
         <Figure Name="Memory" Text="@(server.Now.Memory is { } memory ? PerformanceText.Size(memory) : server.IsOn ? "..." : "Off")"
-                Detail="@(Report.TotalMemory > 0 ? $"of {PerformanceText.Size(Report.TotalMemory)} on the machine" : "")" />
+                Detail="@(Report.TotalMemory > 0 ? $"of {PerformanceText.Size(Report.TotalMemory)} on the machine" : "")">
+            @if (server.Now.Memory != null)
+            {
+                <MemoryBreakdown Server="server" />
+            }
+        </Figure>
         <Figure Name="Disk" Text="@(server.Disk != null ? PerformanceText.Size(server.Disk.Total) : "...")"
-                Detail="@(server.Disk != null ? $"{PerformanceText.Size(Report.FreeDisk)} free on the machine" : "Measured within a few minutes")" />
+                Detail="@(server.Disk != null ? $"{PerformanceText.Size(Report.FreeDisk)} free on the machine" : "Measured within a few minutes")">
+            @if (server.Disk != null)
+            {
+                <DiskBreakdown Disk="server.Disk" Shared="Report.Shared" />
+            }
+        </Figure>
         @if (server.Now.SimSpeed is { } sim)
         {
             <Figure Name="Sim speed" Text="@PerformanceText.Speed(sim)" Detail="1.00 is full speed" />
@@ -58,28 +68,6 @@
                       Points="Report.Graph(p => p.Disk)" Top="PerformanceText.RoundUpBytes(Report.History.Max(p => p.Disk) ?? 0)"
                       Summary="@(Growth(Report.History))" Empty="Disk space is measured once an hour. The first time is within a few minutes." />
     </div>
-
-    @if (server.Disk is { } disk)
-    {
-        <section class="panel uses">
-            <h3>What takes up the space</h3>
-            <p class="muted small">Only files of this server count here. Measured @Display.Ago(disk.MeasuredUtc).</p>
-            <div class="use-rows">
-                @foreach (var folder in disk.Folders)
-                {
-                    <UseRow @key="folder.Name" Name="@folder.Name" Text="@PerformanceText.Size(folder.Bytes)" Value="folder.Bytes" Whole="disk.Total" />
-                }
-                <UseRow Name="Backups on this machine" Text="@PerformanceText.Size(disk.Backups)" Value="disk.Backups" Whole="disk.Total" />
-            </div>
-            @if (Report.Shared.Count > 0)
-            {
-                <p class="muted small" style="margin-top: 12px">
-                    All servers of the machine share another @PerformanceText.Size(Report.Shared.Sum(s => s.Bytes)):
-                    @string.Join(", ", Report.Shared.Select(s => $"{s.Name} {PerformanceText.Size(s.Bytes)}")).
-                </p>
-            }
-        </section>
-    }
 
     <div>
         <MudButton Variant="Variant.Outlined" Href="@($"/machines/{Target.MachineId}/performance")" StartIcon="@Icons.Material.Filled.Computer">

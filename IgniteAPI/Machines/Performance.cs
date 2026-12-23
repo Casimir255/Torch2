@@ -30,6 +30,9 @@ namespace IgniteAPI.Machines
     {
         public string Name { get; set; } = "";
         public long Bytes { get; set; }
+
+        /// <summary>What is in it, largest first. Only for the folder with the worlds.</summary>
+        public List<FolderSize>? Parts { get; set; }
     }
 
     /// <summary>The files that belong to one server only. Measured once in a while, because that takes long.</summary>
@@ -55,6 +58,9 @@ namespace IgniteAPI.Machines
 
         /// <summary>Over the time that was asked for, without the times the server was off.</summary>
         public PerformancePoint Average { get; set; } = new();
+
+        /// <summary>The part of the memory that the game's C# code uses, with mods and plugins. Only for games that report it.</summary>
+        public long? ManagedMemory { get; set; }
 
         /// <summary>Null until it is measured for the first time.</summary>
         public ServerDiskUse? Disk { get; set; }

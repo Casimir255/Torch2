@@ -108,6 +108,7 @@ public sealed class PerformanceTests : IDisposable
         }
 
         Assert.Equal([("Worlds", 300L), ("Other files", 20L)], FolderSizes.Parts(own, default).Select(p => (p.Name, p.Bytes)));
+        Assert.Equal(("A", 300L), FolderSizes.Parts(own, default, "Worlds")[0].Parts!.Select(p => (p.Name, p.Bytes)).Single());
         Assert.Equal(0, FolderSizes.Of(Path.Combine(_folder, "missing"), default));
     }
 
@@ -153,7 +154,7 @@ public sealed class PerformanceTests : IDisposable
     }
 
     [Fact]
-    public async Task Service_KeepsTheSimSpeedThatAGameReports()
+    public async Task Service_KeepsWhatAGameReports()
     {
         await using var test = new TestEnvironment();
         test.CreateBackups();
@@ -170,11 +171,12 @@ public sealed class PerformanceTests : IDisposable
             {
                 ServerId = server.Definition.Id,
                 Name = ServerEvents.Status,
-                Payload = JsonSerializer.SerializeToElement(new TorchInstanceBase { ServerStatus = ServerStatusEnum.Running, SimSpeed = 0.75f }, MachineProtocol.JsonOptions)
+                Payload = JsonSerializer.SerializeToElement(new TorchInstanceBase { ServerStatus = ServerStatusEnum.Running, SimSpeed = 0.75f, ManagedMemory = 5000 }, MachineProtocol.JsonOptions)
             });
             service.Sample(DateTime.UtcNow);
-            return service.Report("", new PerformanceRequest()).Servers.Single().Now.SimSpeed == 0.75;
-        }, "the sim speed");
+            var measured = service.Report("", new PerformanceRequest()).Servers.Single();
+            return measured.Now.SimSpeed == 0.75 && measured.ManagedMemory == 5000;
+        }, "the game's numbers");
         await service.StopAsync(default);
     }
 }
