@@ -1,0 +1,21 @@
+@using IgniteWebUI.Components.Performance
+@inherits RefreshingComponent
+@inject MachineRegistry Machines
+
+@* A warning for each connected machine whose drive is almost full. *@
+@foreach (var machine in Machines.Machines.Where(m => m.Info.LowDiskFree != null).OrderBy(m => m.Info.MachineName))
+{
+    <MudAlert @key="machine.Id" Severity="Severity.Warning" Class="mb-3">
+        <b>@machine.Info.MachineName is low on disk space.</b>
+        Only @PerformanceText.Size(machine.Info.LowDiskFree!.Value) is free. When it runs out, worlds and backups can't be saved.
+        <a href="/machines/@machine.Id/performance">See what uses it</a>
+    </MudAlert>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        Machines.Changed += Refresh;
+        OnRemoved(() => Machines.Changed -= Refresh);
+    }
+}

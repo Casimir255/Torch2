@@ -93,6 +93,8 @@ public static class Program
         builder.Services.AddHostedService<RestartScheduler>();
         builder.Services.AddSingleton<PerformanceService>();
         builder.Services.AddHostedService(services => services.GetRequiredService<PerformanceService>());
+        builder.Services.AddSingleton<MachineSettingsService>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<MachineSettingsService>());
         builder.Services.AddSingleton(new PanelIdentitySource(identity));
         builder.Services.AddSingleton<OperationHandler>();
         builder.Services.AddHostedService<PanelConnection>();
@@ -119,8 +121,7 @@ public static class Program
 
         try
         {
-            var name = config.MachineName.Length > 0 ? config.MachineName : Environment.MachineName;
-            var identity = await PanelIdentity.EnrollAsync(values[0], values[1], name, fingerprint, allowHttp);
+            var identity = await PanelIdentity.EnrollAsync(values[0], values[1], config.DisplayName, fingerprint, allowHttp);
             identity.Save();
             Console.WriteLine($"This machine is now linked to {identity.PanelUrl}. Start or restart the manager to connect.");
             return 0;
