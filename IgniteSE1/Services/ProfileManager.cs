@@ -602,7 +602,8 @@ namespace IgniteSE1.Services
             }
             else
             {
-                gameconfig.Save();
+                // Without a path the game asks MyFileSystem, which isn't set up yet when the first profile is created.
+                gameconfig.Save(configPath);
             }
 
             gameconfig.WorldName = targetInstance.TargetWorld;

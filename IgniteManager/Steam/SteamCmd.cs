@@ -12,6 +12,9 @@ public class SteamCmd(ManagerConfig config, IHttpClientFactory httpClients, ILog
     // SteamCMD can't run twice from the same folder.
     private readonly SemaphoreSlim _gate = new(1, 1);
 
+    // SteamCMD often ends with this code when it updated itself first, even if the install then worked.
+    private const int UpdatedItselfExitCode = 7;
+
     private string Folder => Path.Combine(config.FullDataDirectory, "SteamCMD");
 
     private string Executable => Path.Combine(Folder, OperatingSystem.IsWindows() ? "steamcmd.exe" : "steamcmd.sh");
@@ -31,7 +34,20 @@ public class SteamCmd(ManagerConfig config, IHttpClientFactory httpClients, ILog
 
             Directory.CreateDirectory(folder);
             progress.Report("Checking for updates");
-            await RunAsync(BuildArguments(appId, folder, branch, branchPassword), progress, ct);
+            var arguments = BuildArguments(appId, folder, branch, branchPassword);
+            var result = await RunAsync(arguments, appId, progress, ct);
+            if (!result.Succeeded && result.ExitCode == UpdatedItselfExitCode)
+            {
+                logger.LogInformation("SteamCMD ended with exit code {Code}, trying once more", result.ExitCode);
+                result = await RunAsync(arguments, appId, progress, ct);
+            }
+
+            if (result.Succeeded)
+                return;
+
+            logger.LogError("SteamCMD ended with exit code {Code}. {Error}", result.ExitCode, result.LastError);
+            throw new GameOperationException(
+                $"Steam couldn't install the game (exit code {result.ExitCode}). {result.LastError}".TrimEnd());
         }
         finally
         {
@@ -58,7 +74,14 @@ public class SteamCmd(ManagerConfig config, IHttpClientFactory httpClients, ILog
         return arguments;
     }
 
-    private async Task RunAsync(List<string> arguments, IProgress<string> progress, CancellationToken ct)
+    /// <summary>
+    /// True for "Success! App '298740' fully installed." and "Success! App '298740' already up to date."
+    /// </summary>
+    internal static bool IsSuccess(string line, int appId) =>
+        line.Contains($"Success! App '{appId}'", StringComparison.Ordinal);
+
+    private async Task<RunResult> RunAsync(
+        List<string> arguments, int appId, IProgress<string> progress, CancellationToken ct)
     {
         var info = new ProcessStartInfo(Executable)
         {
@@ -73,6 +96,7 @@ public class SteamCmd(ManagerConfig config, IHttpClientFactory httpClients, ILog
         using var process = Process.Start(info) ?? throw new GameOperationException("SteamCMD didn't start.");
         process.StandardInput.Close();
         var lastError = "";
+        var installed = false;
         try
         {
             while (await process.StandardOutput.ReadLineAsync(ct) is { } line)
@@ -80,6 +104,7 @@ public class SteamCmd(ManagerConfig config, IHttpClientFactory httpClients, ILog
                 line = line.Trim();
                 if (line.StartsWith("Error", StringComparison.OrdinalIgnoreCase))
                     lastError = line;
+                installed |= IsSuccess(line, appId);
 
                 // For example: Update state (0x61) downloading, progress: 42.05 (123 / 456)
                 var at = line.IndexOf("progress: ", StringComparison.Ordinal);
@@ -95,12 +120,12 @@ public class SteamCmd(ManagerConfig config, IHttpClientFactory httpClients, ILog
             throw;
         }
 
-        if (process.ExitCode == 0)
-            return;
+        return new RunResult(process.ExitCode, installed, lastError);
+    }
 
-        logger.LogError("SteamCMD ended with exit code {Code}. {Error}", process.ExitCode, lastError);
-        throw new GameOperationException(
-            $"Steam couldn't install the game (exit code {process.ExitCode}). {lastError}".TrimEnd());
+    private readonly record struct RunResult(int ExitCode, bool Installed, string LastError)
+    {
+        public bool Succeeded => Installed || ExitCode == 0;
     }
 
     private async Task DownloadAsync(CancellationToken ct)

@@ -312,6 +312,12 @@ namespace IgniteSE1.Services
             _serverStoppedTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
             IMyConfigDedicated dedicated = _instanceManager.GetServerConfigs();
+            if (!File.Exists(Path.Combine(dedicated.LoadWorld, "Sandbox.sbc")))
+            {
+                _logger.Error($"The world '{dedicated.WorldName}' doesn't exist. Create it, or choose another target world in the profile.");
+                return false;
+            }
+
             if (ManagedEnvironment.Port is int port)
                 dedicated.ServerPort = port;
             MySandboxGame.ConfigDedicated = dedicated;
@@ -375,6 +381,11 @@ namespace IgniteSE1.Services
 
             //Blocking call
             Game.Run();
+
+            // Run also returns when the world couldn't be loaded. After a normal run the start has long been reported.
+            if (_serverStartTcs.TrySetResult(false))
+                _logger.Error("The game couldn't load the world. The Keen log has the details.");
+
             MyGameService.ShutDown();
         }
 
