@@ -37,6 +37,8 @@ public sealed class ManagedServer(
     private LaunchMode _mode;
     private string? _runningWorld;
     private bool _stopRequested;
+    private bool _detached;
+    private int _failedStarts;
     private TaskCompletionSource _exited = Completed();
     private CancellationTokenSource _startCancellation = new();
 
@@ -145,7 +147,8 @@ public sealed class ManagedServer(
     }
 
     /// <summary>Installs and starts the server. Failures end up in the server's state.</summary>
-    public async Task StartAsync(LaunchMode mode, bool update = true, CancellationToken cancelled = default)
+    /// <param name="keepTrying">For starts that nobody is watching: a failed start is tried again later.</param>
+    public async Task StartAsync(LaunchMode mode, bool update = true, bool keepTrying = false, CancellationToken cancelled = default)
     {
         await _lifecycle.WaitAsync();
         try
@@ -184,6 +187,7 @@ public sealed class ManagedServer(
 
                 SetState(ServerState.Starting);
                 Launch(mode);
+                _failedStarts = 0;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -194,7 +198,10 @@ public sealed class ManagedServer(
             {
                 installs.Release(definition.Id);
                 logger.LogError(ex, "Couldn't start {Server}", definition.Name);
-                SetState(ServerState.Failed, ex.Message);
+                if (keepTrying)
+                    TryAgainLater(mode, ex.Message, ct);
+                else
+                    SetState(ServerState.Failed, ex.Message);
             }
         }
         finally
@@ -202,6 +209,29 @@ public sealed class ManagedServer(
             _lifecycle.Release();
         }
     }
+
+    private void TryAgainLater(LaunchMode mode, string reason, CancellationToken ct)
+    {
+        var delay = options.StartRetryDelays[Math.Min(_failedStarts++, options.StartRetryDelays.Length - 1)];
+        SetState(ServerState.Failed, $"{reason} Trying again in {Describe(delay)}.");
+        StartLater(mode, delay, ct);
+    }
+
+    private void StartLater(LaunchMode mode, TimeSpan delay, CancellationToken ct) => _ = Task.Run(async () =>
+    {
+        try
+        {
+            await Task.Delay(delay, ct);
+            await StartAsync(mode, keepTrying: true, cancelled: ct);
+        }
+        catch (OperationCanceledException)
+        {
+            // Someone stopped or started the server first.
+        }
+    });
+
+    private static string Describe(TimeSpan delay) =>
+        delay.TotalMinutes > 1 ? $"{delay.TotalMinutes:0} minutes" : $"{delay.TotalSeconds:0} seconds";
 
     public async Task StopAsync()
     {
@@ -333,6 +363,8 @@ public sealed class ManagedServer(
         lock (_sync)
         {
             _stopRequested = true;
+            _detached = true;
+            _startCancellation.Cancel();
             _link?.Dispose();
         }
     }
@@ -450,6 +482,9 @@ public sealed class ManagedServer(
         TaskCompletionSource exited;
         lock (_sync)
         {
+            if (_detached)
+                return; // The next manager looks after it.
+
             // The host reports that it is stopping when it was told to from its own console.
             failure = _state == ServerState.Failed ? _message : null;
             expected = _stopRequested || _state == ServerState.Stopping || (_mode == LaunchMode.Setup && failure == null);
@@ -512,19 +547,8 @@ public sealed class ManagedServer(
         }
 
         var delay = options.RestartDelays[recent - 1];
-        SetState(ServerState.Crashed, $"{reason} Restarting in {delay.TotalSeconds:0} seconds.");
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await Task.Delay(delay, ct);
-                await StartAsync(LaunchMode.Normal, cancelled: ct);
-            }
-            catch (OperationCanceledException)
-            {
-                // Someone stopped or started the server first.
-            }
-        });
+        SetState(ServerState.Crashed, $"{reason} Restarting in {Describe(delay)}.");
+        StartLater(LaunchMode.Normal, delay, ct);
     }
 
     private void OnLinkEvent(string name, JsonElement payload)
@@ -681,6 +705,9 @@ public class ServerOptions
     /// <summary>How long to wait before each restart. After this many crashes the server stays down.</summary>
     public TimeSpan[] RestartDelays { get; init; } =
         [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(60)];
+
+    /// <summary>How long to wait after each failed start that nobody is watching. The last one repeats.</summary>
+    public TimeSpan[] StartRetryDelays { get; init; } = [TimeSpan.FromSeconds(60), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15)];
 
     /// <summary>Crashes further apart than this don't count together.</summary>
     public TimeSpan CrashWindow { get; init; } = TimeSpan.FromMinutes(15);

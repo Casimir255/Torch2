@@ -183,6 +183,46 @@ public sealed class ServerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task FailedStartThatNobodyWatches_IsTriedAgain()
+    {
+        var tries = 0;
+        _env.Game.Install = _ => ++tries < 3 ? throw new GameOperationException("Steam is down.") : Task.CompletedTask;
+        var server = await _env.CreateAsync();
+        await server.StartAsync(LaunchMode.Normal, keepTrying: true);
+        await WaitForAsync(server, ServerState.Running);
+        Assert.Equal(3, tries);
+    }
+
+    [Fact]
+    public async Task Stop_EndsTheWaitForAnotherTry()
+    {
+        var tries = 0;
+        _env.Game.Install = _ => ++tries > 0 ? throw new GameOperationException("Steam is down.") : Task.CompletedTask;
+        var server = await _env.CreateAsync();
+        await server.StartAsync(LaunchMode.Normal, keepTrying: true);
+        await server.StopAsync();
+        var before = tries;
+        await Task.Delay(400);
+        Assert.Equal(before, tries);
+        Assert.Equal(ServerState.Stopped, server.State);
+    }
+
+    [Fact]
+    public async Task Stop_WorksWhileTheProcessFileIsLocked()
+    {
+        var server = await _env.CreateAsync();
+        await server.StartAsync(LaunchMode.Normal);
+        await WaitForAsync(server, ServerState.Running);
+
+        var file = Path.Combine(_env.Folder, "Servers", server.Definition.Id, "process.json");
+        await using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            await server.StopAsync();
+            Assert.Equal(ServerState.Stopped, server.State);
+        }
+    }
+
+    [Fact]
     public async Task RestartedManager_FindsItsServerAgain()
     {
         var server = await _env.CreateAsync();

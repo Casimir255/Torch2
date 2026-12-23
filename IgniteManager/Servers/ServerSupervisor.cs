@@ -62,7 +62,7 @@ public sealed class ServerSupervisor(
             }
 
             if (definition.AutoStart)
-                _ = server.StartAsync(LaunchMode.Normal);
+                _ = server.StartAsync(LaunchMode.Normal, keepTrying: true);
         }
 
         logger.LogInformation("Managing {Count} server(s)", _servers.Count);

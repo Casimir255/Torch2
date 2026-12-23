@@ -47,7 +47,6 @@ using VRageRender;
 
 namespace IgniteSE1.Services
 {
-    [HarmonyPatch]
     public class GameService : ServiceBase
     {
         private readonly Logger _logger = LogManager.GetCurrentClassLogger();
@@ -188,15 +187,6 @@ namespace IgniteSE1.Services
 
             int? gameVersion = MyPerGameSettings.BasicGameInfo.GameVersion;
             MyFinalBuildConstants.APP_VERSION = (gameVersion.HasValue ? ((MyVersion)gameVersion.GetValueOrDefault()) : null);
-        }
-
-
-        [HarmonyPatch("VRage.Platform.Windows.Sys.MyWindowsSystem, Vrage.Platform.Windows", "WriteLineToConsole")]
-        private static bool WriteLineToConsole_Prefix(string msg)
-        {
-
-            //Dont write any keen log to console
-            return true;
         }
 
         private bool SetupLogs()

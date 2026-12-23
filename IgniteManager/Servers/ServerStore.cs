@@ -57,9 +57,20 @@ public class ServerStore(ManagerConfig config, ILogger<ServerStore> logger)
     {
         var path = Path.Combine(Folder(serverId), ProcessFile);
         if (process != null)
+        {
             PrivateFile.Write(path, JsonSerializer.Serialize(process, Options));
-        else if (File.Exists(path))
+            return;
+        }
+
+        try
+        {
             File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A leftover file does no harm, because a process is only used when its start time matches as well.
+            logger.LogWarning("Couldn't delete {Path}: {Reason}", path, ex.Message);
+        }
     }
 
     private string Folder(string serverId) =>
