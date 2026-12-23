@@ -1,5 +1,6 @@
 using System.Text.Json;
 using IgniteAPI.Games;
+using IgniteAPI.Plugins;
 
 namespace IgniteManager.Servers;
 
@@ -17,6 +18,9 @@ public class ServerDefinition
     public bool IsUpgraded { get; set; }
 
     public Dictionary<string, JsonElement> Settings { get; set; } = [];
+
+    /// <summary>Replaced as a whole when it changes, because others may be reading it.</summary>
+    public List<PluginChoice> Plugins { get; set; } = [];
 }
 
 /// <summary>What is needed to find a server's process again after the manager restarts.</summary>

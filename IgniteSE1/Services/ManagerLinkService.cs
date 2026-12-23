@@ -4,7 +4,10 @@ using IgniteAPI.Links;
 using IgniteAPI.Machines;
 using IgniteAPI.Models;
 using IgniteAPI.Models.SE1;
+using IgniteAPI.Plugins;
+using IgniteSE1.Patches;
 using InstanceUtils.Logging;
+using InstanceUtils.Plugins;
 using InstanceUtils.Services;
 using InstanceUtils.Services.Commands.Contexts;
 using InstanceUtils.Services.WebPanel;
@@ -30,10 +33,11 @@ namespace IgniteSE1.Services
         private readonly CommandService _commands;
         private readonly GameService _game;
         private readonly WorldCopyService _copies;
+        private readonly PluginHost _plugins;
         private readonly IServiceProvider _provider;
 
         public ManagerLinkService(ManagerLink link, ConfigService configs, WorldManager worlds, ServerStateService serverState,
-            CommandService commands, GameService game, GameChatService chat, WorldCopyService copies, IServiceProvider provider)
+            CommandService commands, GameService game, GameChatService chat, WorldCopyService copies, PluginHost plugins, IServiceProvider provider)
         {
             _link = link;
             _configs = configs;
@@ -42,16 +46,20 @@ namespace IgniteSE1.Services
             _commands = commands;
             _game = game;
             _copies = copies;
+            _plugins = plugins;
             _provider = provider;
 
             if (_link.Client == null)
                 return;
 
+            SharedModsPatch.Manager = _link.Client;
             _link.Client.RequestReceived = HandleRequestAsync;
             _link.Client.Connected = SendEverything;
             _worlds.WorldsChanged += all => _link.Send(ServerEvents.Worlds, all);
             chat.OnChatReceived += message => _link.Send(ServerEvents.Chat, message);
             _serverState.ServerStatusChanged += (_, status) => OnStatusChanged(status);
+            _plugins.ReportsChanged += SendPlugins;
+            _plugins.Progress += message => _link.Client.ReportState(ServerState.Starting, message);
             LogBuffer.Instance.OnLog += line => _link.Send(ServerEvents.Log, line);
         }
 
@@ -84,8 +92,11 @@ namespace IgniteSE1.Services
         private void SendEverything()
         {
             _link.Send(ServerEvents.Worlds, _worlds.GetAllWorlds());
+            SendPlugins();
             SendStatus();
         }
+
+        private void SendPlugins() => _link.Send(ServerEvents.Plugins, _plugins.Reports);
 
         private void SendStatus()
         {
@@ -139,7 +150,7 @@ namespace IgniteSE1.Services
 
                 case ServerStatusEnum.Error:
                     // The game can't start again in the same process, so the manager gets to decide what happens next.
-                    _link.Client.ReportState(ServerState.Failed, "The game couldn't start or stop. The console has the details.");
+                    _link.Client.ReportState(ServerState.Failed, _game.StartProblem ?? "The game couldn't start or stop. The console has the details.");
                     ExitSoon(1);
                     break;
             }
@@ -173,6 +184,19 @@ namespace IgniteSE1.Services
 
                 case SE1Requests.Announce:
                     return await _copies.AnnounceAsync(payload.GetString());
+
+                case PluginRequests.SaveSettings:
+                    _plugins.SaveSettings(payload.Deserialize<SavePluginSettings>(MachineProtocol.JsonOptions));
+                    return null;
+
+                case PluginRequests.OpenPage:
+                    return await _plugins.OpenPageAsync(payload.Deserialize<PageRequest>(MachineProtocol.JsonOptions));
+
+                case PluginRequests.RunPageAction:
+                    return await _plugins.RunPageActionAsync(payload.Deserialize<PageActionRequest>(MachineProtocol.JsonOptions));
+
+                case PluginRequests.Call:
+                    return await _plugins.CallAsync(payload.Deserialize<PluginCall>(MachineProtocol.JsonOptions));
 
                 default:
                     throw new InvalidOperationException($"IgniteSE1 doesn't know the request '{name}'.");

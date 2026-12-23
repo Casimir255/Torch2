@@ -11,8 +11,12 @@ namespace IgniteManager.Servers;
 /// The manager's end of the link to one server process. The process may disconnect and connect again, for example
 /// when the manager restarts.
 /// </summary>
-public sealed class ServerLinkHost(string pipeName, string token, Action<string, JsonElement> onEvent, ILogger logger)
-    : IServerLink, IDisposable
+public sealed class ServerLinkHost(
+    string pipeName,
+    string token,
+    Action<string, JsonElement> onEvent,
+    Func<string, JsonElement, CancellationToken, Task<object?>> onRequest,
+    ILogger logger) : IServerLink, IDisposable
 {
     private readonly CancellationTokenSource _stop = new();
     private volatile LinkConnection? _connection;
@@ -41,7 +45,11 @@ public sealed class ServerLinkHost(string pipeName, string token, Action<string,
                     PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                 await pipe.WaitForConnectionAsync(_stop.Token);
 
-                using var connection = new LinkConnection(pipe) { EventReceived = onEvent };
+                using var connection = new LinkConnection(pipe)
+                {
+                    EventReceived = onEvent,
+                    RequestReceived = (name, payload) => onRequest(name, payload, _stop.Token)
+                };
                 if (!await IsOurServerAsync(connection))
                 {
                     logger.LogWarning("Refused a link connection that didn't have the right token");

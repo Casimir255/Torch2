@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using IgniteAPI.Games;
+using IgniteAPI.Plugins;
 
 namespace IgniteAPI.Machines
 {
@@ -14,6 +15,9 @@ namespace IgniteAPI.Machines
 
         public const string HubPath = "/hubs/machine";
         public const string EnrollPath = "/api/machines/enroll";
+
+        /// <summary>Where a machine downloads a plugin's package, signed in with its key.</summary>
+        public static string PluginPath(string id, string version) => $"/api/machines/plugins/{id}/{version}";
 
         // Manager to website
         public const string Hello = "Hello";
@@ -51,6 +55,19 @@ namespace IgniteAPI.Machines
         public const string GetMods = "server.mods.get";
         public const string SetMods = "server.mods.set";
 
+        public const string GetPlugins = "plugins.get";
+
+        /// <summary>Takes a <see cref="PluginChoice"/>. Adds the plugin to the server, or changes how it is used.</summary>
+        public const string SetPlugin = "plugins.set";
+        public const string RemovePlugin = "plugins.remove";
+        public const string GetPluginSettings = "plugins.settings.get";
+        public const string SavePluginSettings = "plugins.settings.save";
+
+        /// <summary>These are answered by the plugin itself, so its server has to be on.</summary>
+        public const string OpenPluginPage = PluginRequests.OpenPage;
+        public const string RunPluginPageAction = PluginRequests.RunPageAction;
+        public const string CallPlugin = PluginRequests.Call;
+
         public const string GetBackups = "backups.get";
         public const string CreateBackup = "backups.create";
         public const string RestoreBackup = "backups.restore";
@@ -68,8 +85,14 @@ namespace IgniteAPI.Machines
         public const string LogHistory = "log.history";
         public const string Chat = "chat";
 
+        /// <summary>A list of <see cref="PluginReport"/>, sent when plugins were loaded or something about them changed.</summary>
+        public const string Plugins = "plugins";
+
         /// <summary>A <see cref="BackupStatus"/>, sent whenever something about the backups changes.</summary>
         public const string Backups = "backups";
+
+        /// <summary>A <see cref="IgniteAPI.Plugins.PluginMessage"/> from a plugin to its own pages.</summary>
+        public const string PluginMessage = "plugins.message";
         public const string Status = "status";
         public const string Worlds = "worlds";
         public const string WorldTemplates = "worlds.templates";
@@ -133,6 +156,7 @@ namespace IgniteAPI.Machines
 
         public bool AutoStart { get; set; }
         public bool RestartOnCrash { get; set; }
+        public List<PluginChoice> Plugins { get; set; } = new();
     }
 
     public class ServerEvent

@@ -1,0 +1,39 @@
+@* A page of the website itself. Use one when the pages from the server's part can't show what you need. *@
+@using System.Text.Json
+@using IgniteAPI.Machines
+@using IgniteWebUI.PluginPages
+@using MudBlazor
+@attribute [PluginPage("Live")]
+@inherits PluginPageBase
+
+<MudText Typo="Typo.body1" Class="mb-3">@_total players were ever here.</MudText>
+@if (_latest.Count == 0)
+{
+    <MudText Typo="Typo.body2" Class="mud-text-secondary">Players who join show here while this page is open.</MudText>
+}
+@foreach (var visit in _latest)
+{
+    <MudText Typo="Typo.body2">@visit.Name joined, for visit @visit.Count</MudText>
+}
+
+@code {
+    private readonly List<Visit> _latest = [];
+    private int _total;
+
+    protected override async Task OnInitializedAsync() => _total = await CallAsync<int>("total");
+
+    protected override void OnMessage(string name, JsonElement payload)
+    {
+        if (name != "visit")
+            return;
+
+        InvokeAsync(async () =>
+        {
+            _latest.Insert(0, payload.Deserialize<Visit>(MachineProtocol.JsonOptions)!);
+            _total = await CallAsync<int>("total");
+            Refresh();
+        });
+    }
+
+    private sealed record Visit(string Name, int Count);
+}

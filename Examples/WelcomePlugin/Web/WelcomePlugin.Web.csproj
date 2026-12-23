@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- The website brings these itself, so they don't go in the package. -->
+    <ProjectReference Include="..\..\..\IgniteWebUI\IgniteWebUI.csproj" Private="false" ExcludeAssets="runtime" />
+    <!-- Built first, so its result can go in the package. -->
+    <ProjectReference Include="..\Server\WelcomePlugin.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" OutputItemType="ServerPart" />
+  </ItemGroup>
+
+  <!-- Makes the package that is uploaded on the website's Plugins page. -->
+  <Target Name="Package" AfterTargets="Build">
+    <PropertyGroup>
+      <PackageFolder>$(IntermediateOutputPath)package\</PackageFolder>
+    </PropertyGroup>
+    <RemoveDir Directories="$(PackageFolder)" />
+    <Copy SourceFiles="..\plugin.json" DestinationFolder="$(PackageFolder)" />
+    <Copy SourceFiles="@(ServerPart)" DestinationFolder="$(PackageFolder)server\" />
+    <Copy SourceFiles="$(TargetPath);$(ProjectDepsFilePath)" DestinationFolder="$(PackageFolder)web\" />
+    <ZipDirectory SourceDirectory="$(PackageFolder)" DestinationFile="$(OutputPath)welcome.zip" Overwrite="true" />
+  </Target>
+
+</Project>

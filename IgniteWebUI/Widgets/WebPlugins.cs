@@ -33,21 +33,29 @@ internal static class WebPlugins
                 continue;
             }
 
-            try
-            {
-                var assembly = new PluginContext(file).LoadFromAssemblyPath(file);
-                foreach (var type in assembly.GetTypes().Where(t => t is { IsAbstract: false } && t.IsAssignableTo(typeof(IWebPlugin))))
-                    ((IWebPlugin)Activator.CreateInstance(type)!).ConfigureServices(services);
+            if (LoadFile(name, file, services) is { } assembly)
                 plugins.Add(assembly);
-                Log.Info("Loaded the plugin {Name}", name);
-            }
-            catch (Exception ex)
-            {
-                Log.Error(ex, "Couldn't load the plugin {Name}", name);
-            }
         }
 
         return plugins;
+    }
+
+    /// <summary>Returns null when it doesn't work. The log then says why.</summary>
+    public static Assembly? LoadFile(string name, string file, IServiceCollection services)
+    {
+        try
+        {
+            var assembly = new PluginContext(file).LoadFromAssemblyPath(file);
+            foreach (var type in assembly.GetTypes().Where(t => t is { IsAbstract: false } && t.IsAssignableTo(typeof(IWebPlugin))))
+                ((IWebPlugin)Activator.CreateInstance(type)!).ConfigureServices(services);
+            Log.Info("Loaded the plugin {Name}", name);
+            return assembly;
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Couldn't load the plugin {Name}", name);
+            return null;
+        }
     }
 
     /// <summary>Lets every plugin bring its own libraries, but share the ones the website already has.</summary>

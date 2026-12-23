@@ -1,6 +1,7 @@
 using IgniteAPI.DTOs.Instances;
 using IgniteAPI.Models.Configs;
 using IgniteAPI.Models.Schema;
+using IgniteAPI.Plugins;
 
 namespace IgniteWebUI.Models
 {
@@ -11,6 +12,9 @@ namespace IgniteWebUI.Models
 
         /// <summary>The world the game has loaded. It differs from the chosen one until the server restarts.</summary>
         public string LoadedWorld { get; set; } = "";
+
+        /// <summary>The plugins the server was told to use.</summary>
+        public List<PluginChoice> Plugins { get; set; } = [];
 
         //Worlds that are saved and recognized by the instance. This is used to display the available worlds in the UI
         public List<WorldInfo> WorldInfos { get; set; } = new();

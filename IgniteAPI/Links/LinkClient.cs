@@ -4,6 +4,7 @@ using System.IO.Pipes;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using IgniteAPI.Games;
 using IgniteAPI.Machines;
 
 namespace IgniteAPI.Links
@@ -20,6 +21,7 @@ namespace IgniteAPI.Links
         private readonly ConcurrentQueue<(string Name, JsonElement Payload)> _queue = new();
         private readonly SemaphoreSlim _queued = new(0);
         private volatile LinkState? _state;
+        private volatile LinkConnection? _connection;
 
         public LinkClient(string pipeName, string token)
         {
@@ -50,6 +52,15 @@ namespace IgniteAPI.Links
             else
                 _queued.Release();
         }
+
+        /// <summary>
+        /// Asks the manager something and waits for the answer. Fails when the manager is away, or leaves before it
+        /// answers, so callers need another way to go on.
+        /// </summary>
+        public Task<JsonElement> RequestAsync(string name, object? payload, CancellationToken ct = default) =>
+            _connection is { } connection
+                ? connection.RequestAsync(name, payload, ct)
+                : throw new GameOperationException("The manager isn't connected.");
 
         public void ReportState(ServerState state, string? message = null)
         {
@@ -95,6 +106,7 @@ namespace IgniteAPI.Links
             using var closed = CancellationTokenSource.CreateLinkedTokenSource(ct);
             if (_state is { } state)
                 await connection.SendEventAsync(LinkNames.State, state, ct).ConfigureAwait(false);
+            _connection = connection;
             Connected?.Invoke();
 
             var sending = SendQueuedAsync(connection, closed.Token);
@@ -104,6 +116,7 @@ namespace IgniteAPI.Links
             }
             finally
             {
+                _connection = null;
                 closed.Cancel();
                 await sending.ConfigureAwait(false);
             }

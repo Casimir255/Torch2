@@ -4,7 +4,9 @@ using System.Text;
 using System.Text.Json;
 using IgniteAPI.Games;
 using IgniteAPI.Machines;
+using IgniteAPI.Plugins;
 using IgniteManager.Configs;
+using IgniteManager.Plugins;
 
 namespace IgniteManager.Servers;
 
@@ -13,6 +15,7 @@ public sealed class ServerSupervisor(
     IEnumerable<IGameModule> games,
     ServerStore store,
     InstallUsage installs,
+    ServerPlugins plugins,
     ServerOptions options,
     ManagerConfig config,
     ILogger<ServerSupervisor> logger) : IHostedService
@@ -171,6 +174,73 @@ public sealed class ServerSupervisor(
         }
     }
 
+    public List<PluginStatus> GetPlugins(string serverId)
+    {
+        var server = Get(serverId);
+        return ServerPlugins.GetStatus(server.Definition, store.DataDirectory(serverId), server.PluginReports);
+    }
+
+    /// <summary>Adds a plugin to a server, or changes how the server uses it. Counts from the server's next start.</summary>
+    public async Task SetPluginAsync(string serverId, PluginChoice plugin, CancellationToken ct)
+    {
+        var server = Get(serverId);
+        if (!server.Game.Descriptor.SupportsPlugins)
+            throw new GameOperationException($"{server.Game.Descriptor.Name} doesn't support plugins.");
+
+        // Downloaded right away, so a problem shows to whoever chose it instead of at the next start.
+        await plugins.FetchAsync(plugin, ct);
+        await ChangePluginsAsync(server, all =>
+        {
+            var index = all.FindIndex(p => p.Id == plugin.Id);
+            if (index >= 0)
+                all[index] = plugin;
+            else
+                all.Add(plugin);
+        });
+    }
+
+    public Task RemovePluginAsync(string serverId, string pluginId) =>
+        ChangePluginsAsync(Get(serverId), all => all.RemoveAll(p => p.Id == pluginId));
+
+    public PluginSettings GetPluginSettings(string serverId, string pluginId) =>
+        ServerPlugins.GetSettings(store.DataDirectory(Get(serverId).Definition.Id), pluginId);
+
+    public async Task SavePluginSettingsAsync(string serverId, SavePluginSettings request, CancellationToken ct)
+    {
+        // A running plugin applies its settings at once, and checks them itself.
+        var server = Get(serverId);
+        if (server.PluginReports.Any(r => r.Id == request.PluginId && r.Problem == null) && server.CreateContext().Link is { } link)
+            await link.RequestAsync(PluginRequests.SaveSettings, request, ct);
+        else
+            ServerPlugins.SaveSettings(store.DataDirectory(serverId), request);
+    }
+
+    /// <summary>Passes a request on to a plugin on a running server, and returns its answer.</summary>
+    public async Task<JsonElement> AskPluginAsync(string serverId, string request, JsonElement? payload, CancellationToken ct)
+    {
+        var link = Get(serverId).CreateContext().Link ?? throw new GameOperationException("The server is off. Start it to use its plugins.");
+        return await link.RequestAsync(request, payload, ct);
+    }
+
+    private async Task ChangePluginsAsync(ManagedServer server, Action<List<PluginChoice>> change)
+    {
+        await _changes.WaitAsync();
+        try
+        {
+            var changed = server.Definition.Plugins.ToList();
+            change(changed);
+            server.Definition.Plugins = changed;
+            store.Save(server.Definition);
+        }
+        finally
+        {
+            _changes.Release();
+        }
+
+        server.NotifyChanged();
+        _ = plugins.CleanUpAsync();
+    }
+
     private static IGameMods Mods(ManagedServer server) =>
         server.Game as IGameMods ?? throw new GameOperationException($"{server.Game.Descriptor.Name} doesn't support mod lists.");
 
@@ -314,7 +384,7 @@ public sealed class ServerSupervisor(
 
     private ManagedServer Add(ServerDefinition definition, IGameModule game)
     {
-        var server = new ManagedServer(definition, game, store, installs, options, Upgrade, () => Hooks, logger);
+        var server = new ManagedServer(definition, game, store, installs, plugins, options, Upgrade, () => Hooks, logger);
         server.Changed += _ => ServersChanged?.Invoke();
         server.EventRaised += e => EventRaised?.Invoke(e);
         _servers[definition.Id] = server;
