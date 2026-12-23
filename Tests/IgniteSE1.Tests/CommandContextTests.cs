@@ -87,7 +87,7 @@ namespace IgniteSE1.Tests
         public async Task Console_SaysWhichArgumentIsMissing()
         {
             var (commands, _) = Build(typeof(SampleCommands));
-            Assert.Contains("Required argument missing", await commands.InvokeCLICommand(new[] { "sample", "show" }));
+            Assert.Contains("Required argument 'name' missing", await commands.InvokeCLICommand(new[] { "sample", "show" }));
         }
 
         [Theory]
