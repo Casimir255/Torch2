@@ -32,9 +32,9 @@ else
         <MudPaper Class="pa-4" Elevation="1">
             <MudStack Spacing="3">
                 <MudTextField @bind-Value="_configuration.Name" Label="Server name" Variant="Variant.Outlined" MaxLength="100" />
-                <ServerOptionsForm Configuration="_configuration" />
+                <ServerOptionsForm Configuration="_configuration" Changed="StateHasChanged" />
                 <MudTextField @bind-Value="_configuration.Notes" Label="Notes" Variant="Variant.Outlined" Lines="2" HelperText="Only shown here" />
-                <SettingsForm @key="_configuration" Fields="Fields" Values="_configuration.Settings" SavedSecrets="_configuration.SavedSecrets" Options="_configuration.Options" />
+                <SettingsForm @key="_configuration" Fields="Fields" Values="_configuration.Settings" SavedSecrets="_configuration.SavedSecrets" Options="_configuration.Options" Changed="StateHasChanged" />
             </MudStack>
         </MudPaper>
 

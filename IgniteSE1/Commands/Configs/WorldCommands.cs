@@ -84,7 +84,7 @@ namespace IgniteSE1.Commands.Configs
                     //Keeen why
 
                     WorldInfo panelworld = new WorldInfo();
-                    panelworld.Name = MyTexts.GetString(world.SessionName);
+                    panelworld.Name = WorldManager.TemplateName(world);
                     panelworld.Description = MyTexts.GetString(world.DescriptionId);
                     panelworld.ScenarioName = world.ScenarioName;
                     panelworld.Briefing = world.Briefing;
@@ -104,7 +104,7 @@ namespace IgniteSE1.Commands.Configs
             ctx.RespondLine("All Worlds:");
             foreach (var world in allWorlds)
             {
-                ctx.RespondLine($"{world.ScenarioName}");
+                ctx.RespondLine(WorldManager.TemplateName(world));
             }
 
         }

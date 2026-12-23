@@ -4,6 +4,7 @@ using InstanceUtils.Models.Server;
 using InstanceUtils.Services;
 using InstanceUtils.Services.WebPanel;
 using InstanceUtils.Utils.Identification;
+using NLog;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -85,6 +86,8 @@ namespace IgniteSE1.Services
             profiles.BackUpSettings();
             Config.Save();
             profiles.MoveToBackups();
+            if (profiles.Others.Count > 0)
+                LogManager.GetCurrentClassLogger().Warn($"Profiles are gone. These weren't in use, and are in {Folder.Backups} now: {string.Join(", ", profiles.Others.Select(p => p.Name))}");
         }
 
         public override async Task<bool> Init()

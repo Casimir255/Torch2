@@ -232,7 +232,7 @@
         if (result.Data is not CreateWorldDialog.CreateWorldDialogResult payload)
             return;
 
-        await CommandService.SendCommand(
+        var created = await CommandService.SendCommand(
             _instance,
             "Config/Worlds/Create",
             new
@@ -240,6 +240,10 @@
                 worldname = payload.WorldName,
                 template = payload.TemplateName
             });
+
+        // A server whose chosen world doesn't exist can't start, so the new one takes its place.
+        if (created && !_instance.WorldInfos.Any(w => Is(w, _instance.TargetWorld)))
+            await UseWorldAsync(payload.WorldName);
     }
 
     private async Task DeleteWorld(string worldName)

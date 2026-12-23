@@ -19,13 +19,13 @@ public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade
     private const string BranchPassword = "branchPassword";
     private const string UpdateOnStart = "updateOnStart";
 
-    // The folders in the game's Content/CustomWorlds. Listed here because the first server is created before the
-    // game is downloaded.
+    // The worlds the game offers on a server, by their folder in Content/CustomWorlds. Listed here because the first
+    // server is created before the game is downloaded.
     private static readonly string[] WorldTemplates =
     [
-        "Star System", "Home System", "Alien System", "Earth Planet", "Mars Planet", "Moon Base", "Alien Planet",
-        "Pertam Orbiter", "Distant Moons", "Empty World", "Asteroid Armory", "Crashed Red Ship", "Dead Drop Arena",
-        "Green Station", "Lone Survivor", "Red Ship", "Red Ship 2", "Rival Platforms"
+        "Star System", "Earth Planet", "Mars Planet", "Moon Base", "Alien Planet", "Pertam Orbiter", "Empty World",
+        "Asteroid Armory", "Crashed Red Ship", "Dead Drop Arena", "Green Station", "Lone Survivor", "Red Ship",
+        "Red Ship 2", "Rival Platforms"
     ];
 
     private readonly ManagerConfig _config;

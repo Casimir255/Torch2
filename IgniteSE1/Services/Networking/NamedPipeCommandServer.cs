@@ -74,7 +74,7 @@ namespace IgniteSE1.Services.Networking
                         await server.WriteAsync(responseData, 0, responseData.Length, cancellationToken);
                         await server.FlushAsync(cancellationToken);
                     }
-                    catch (Exception ex)
+                    catch (Exception ex) when (!cancellationToken.IsCancellationRequested) // Once stopped, answering would wait forever.
                     {
                         Console.WriteLine($"[Named Pipe Handler Error] {ex.Message}");
                         try

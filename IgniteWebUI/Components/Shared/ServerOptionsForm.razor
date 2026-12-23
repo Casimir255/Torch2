@@ -2,10 +2,12 @@
 
 @* The settings every server has, whatever its game. *@
 <MudStack Spacing="0">
-    <MudSwitch @bind-Value="Configuration.AutoStart" T="bool" Color="Color.Primary" Label="Start when the machine starts" />
-    <MudSwitch @bind-Value="Configuration.RestartOnCrash" T="bool" Color="Color.Primary" Label="Restart after a crash" />
+    <MudSwitch @bind-Value="Configuration.AutoStart" @bind-Value:after="Changed.InvokeAsync" T="bool" Color="Color.Primary" Label="Start when the machine starts" />
+    <MudSwitch @bind-Value="Configuration.RestartOnCrash" @bind-Value:after="Changed.InvokeAsync" T="bool" Color="Color.Primary" Label="Restart after a crash" />
 </MudStack>
 
 @code {
     [Parameter, EditorRequired] public ServerConfiguration Configuration { get; set; } = default!;
+
+    [Parameter] public EventCallback Changed { get; set; }
 }

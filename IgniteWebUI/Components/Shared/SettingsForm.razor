@@ -99,6 +99,8 @@
 
     [Parameter] public IReadOnlyCollection<string> SavedSecrets { get; set; } = [];
 
+    [Parameter] public EventCallback Changed { get; set; }
+
     private bool IsShown(SettingField field) => Creating ? !field.StoredByGame : !field.OnlyWhenCreating;
 
     private List<string>? Choices(SettingField field) => Options?.GetValueOrDefault(field.Key);
@@ -108,23 +110,21 @@
         : field.Type != SettingType.Secret && field.Default is { } standard ? standard
         : default;
 
-    private void Set<T>(SettingField field, T value) => Values[field.Key] = JsonSerializer.SerializeToElement(value);
-
-    private void SetSecret(SettingField field, string? value)
+    private Task Set<T>(SettingField field, T value)
     {
-        if (string.IsNullOrEmpty(value))
-            Values.Remove(field.Key);
-        else
-            Set(field, value);
+        Values[field.Key] = JsonSerializer.SerializeToElement(value);
+        return Changed.InvokeAsync();
     }
 
-    private void RemoveSecret(SettingField field, bool remove)
+    private Task Unset(SettingField field)
     {
-        if (remove)
-            Set(field, "");
-        else
-            Values.Remove(field.Key);
+        Values.Remove(field.Key);
+        return Changed.InvokeAsync();
     }
+
+    private Task SetSecret(SettingField field, string? value) => string.IsNullOrEmpty(value) ? Unset(field) : Set(field, value);
+
+    private Task RemoveSecret(SettingField field, bool remove) => remove ? Set(field, "") : Unset(field);
 
     private static string Text(JsonElement value) => value.ValueKind == JsonValueKind.String ? value.GetString()! : "";
 

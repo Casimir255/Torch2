@@ -110,13 +110,12 @@ namespace IgniteSE1.Tests
             Assert.Contains("can't be run from the website", error.Message);
         }
 
-        /// <summary>Verifies that every command behind the website's Worlds and Profiles pages passes the check.</summary>
+        /// <summary>Verifies that every command behind the website's Worlds page passes the check.</summary>
         [Theory]
         [InlineData("config.worlds", "list", "custom", "create", "delete", "setmodlist")]
-        [InlineData("config.profiles", "list", "create", "load", "update", "delete", "dedicatedcfg")]
         public void Website_MayRunItsOwnCommands(string group, params string[] names)
         {
-            var (commands, _) = Build(typeof(WorldCommands), typeof(ProfileCommands));
+            var (commands, _) = Build(typeof(WorldCommands));
             foreach (var name in names)
             {
                 Assert.True(commands.TryGetCommand($"{group}.{name}", out var command), name);

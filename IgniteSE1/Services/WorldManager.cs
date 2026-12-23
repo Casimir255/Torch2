@@ -18,6 +18,7 @@ using System.Threading.Tasks;
 using VRage;
 using VRage.Game;
 using VRage.ObjectBuilders.Private;
+using VRage.Utils;
 
 namespace IgniteSE1.Services
 {
@@ -310,9 +311,19 @@ namespace IgniteSE1.Services
         }
 
         private static bool IsTemplate(MyWorldInfo world, string template) =>
-            string.Equals(MyTexts.GetString(world.SessionName), template, StringComparison.OrdinalIgnoreCase)
-            || (string.IsNullOrEmpty(world.SessionPath) ? world.SessionDirectoryPath ?? "" : world.SessionPath).Split('\\', '/').SkipWhile(part => part != MyLocalCache.CustomWorlds).Skip(1)
-                .Take(1).Contains(template, StringComparer.OrdinalIgnoreCase);
+            new[] { TemplateName(world), TemplateFolder(world) }.Contains(template, StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>What the game calls one of its own worlds. Its texts are only loaded once the game starts.</summary>
+        public static string TemplateName(MyWorldInfo world)
+        {
+            var id = MyStringId.GetOrCompute(world.SessionName ?? "");
+            return MyTexts.Exists(id) ? MyTexts.GetString(id) : TemplateFolder(world) ?? world.SessionName ?? "";
+        }
+
+        /// <summary>The folder in the game's CustomWorlds, or null for worlds from somewhere else.</summary>
+        private static string? TemplateFolder(MyWorldInfo world) =>
+            (string.IsNullOrEmpty(world.SessionPath) ? world.SessionDirectoryPath ?? "" : world.SessionPath).Split('\\', '/')
+                .SkipWhile(part => part != MyLocalCache.CustomWorlds).Skip(1).FirstOrDefault();
 
         private static void CopyFolder(string source, string destination)
         {
