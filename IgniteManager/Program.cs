@@ -50,7 +50,7 @@ public static class Program
 
     internal static IHost BuildHost(ManagerConfig config, PanelIdentity? identity, ServerOptions? options = null, bool readTerminal = false)
     {
-        options ??= new ServerOptions { StopTimeout = TimeSpan.FromSeconds(config.StopTimeoutSeconds) };
+        options ??= new ServerOptions { StopTimeout = config.StopTimeout };
 
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.ClearProviders();
@@ -61,7 +61,7 @@ public static class Program
         builder.Services.AddHttpClient();
 
         // Servers get their full time to save and exit when the manager shuts down.
-        builder.Services.Configure<HostOptions>(host => host.ShutdownTimeout = options.StopTimeout + TimeSpan.FromSeconds(30));
+        builder.Services.Configure<HostOptions>(host => host.ShutdownTimeout = options.ManagerTimeout);
 
         builder.Services.AddSingleton(config);
         builder.Services.AddSingleton(options);
@@ -93,6 +93,8 @@ public static class Program
         builder.Services.AddHostedService<RestartScheduler>();
         builder.Services.AddSingleton<PerformanceService>();
         builder.Services.AddHostedService(services => services.GetRequiredService<PerformanceService>());
+        builder.Services.AddSingleton<MachineSettingsService>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<MachineSettingsService>());
         builder.Services.AddSingleton(new PanelIdentitySource(identity));
         builder.Services.AddSingleton<OperationHandler>();
         builder.Services.AddHostedService<PanelConnection>();
@@ -119,8 +121,7 @@ public static class Program
 
         try
         {
-            var name = config.MachineName.Length > 0 ? config.MachineName : Environment.MachineName;
-            var identity = await PanelIdentity.EnrollAsync(values[0], values[1], name, fingerprint, allowHttp);
+            var identity = await PanelIdentity.EnrollAsync(values[0], values[1], config.DisplayName, fingerprint, allowHttp);
             identity.Save();
             Console.WriteLine($"This machine is now linked to {identity.PanelUrl}. Start or restart the manager to connect.");
             return 0;

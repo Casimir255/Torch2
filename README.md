@@ -55,7 +55,11 @@ If nobody can sign in any more, run `IgniteWebUI reset-password <name>` on the w
 To keep the manager running in the background:
 
 - **Windows** (as administrator): `sc.exe create IgniteManager binPath= "C:\Ignite\IgniteManager.exe" start= auto`
-- **Linux**: a systemd unit with `Type=notify` and `ExecStart=/opt/ignite/IgniteManager`. If you set `stopServersOnExit: false`, add `KillMode=process`, or systemd ends the servers together with the manager.
+- **Linux**: a systemd unit with `Type=notify` and `ExecStart=/opt/ignite/IgniteManager`. If you set `stopServersOnExit: false`, add `KillMode=process`, or systemd ends the servers together with the manager. If servers need longer than 90 seconds to save and stop, also set `TimeoutStopSec` to more than that.
+
+### Settings of a machine
+
+**Settings** on the Machines page changes a machine's name, how long its servers get to shut down, whether they keep running when the manager closes, and when the website warns about low disk space. They are used at once and saved in `manager.yml`. The other settings in that file, such as folders, can only be changed there, because a wrong value could cut the machine off.
 
 ### The manager's window
 

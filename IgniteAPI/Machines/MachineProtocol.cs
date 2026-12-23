@@ -22,6 +22,7 @@ namespace IgniteAPI.Machines
         // Manager to website
         public const string Hello = "Hello";
         public const string ReportServers = "ReportServers";
+        public const string ReportMachine = "ReportMachine";
         public const string ReportEvents = "ReportEvents";
         public const string CompleteOperation = "CompleteOperation";
 
@@ -83,6 +84,12 @@ namespace IgniteAPI.Machines
         public const string RunPluginPageAction = PluginRequests.RunPageAction;
         public const string CallPlugin = PluginRequests.Call;
 
+        /// <summary>Answered with the <see cref="MachineSettings"/> of the machine itself.</summary>
+        public const string GetMachineSettings = "machine.settings.get";
+
+        /// <summary>Takes <see cref="MachineSettings"/> and answers with what they are now.</summary>
+        public const string SaveMachineSettings = "machine.settings.save";
+
         /// <summary>Takes a <see cref="PerformanceRequest"/>. Without a server it is about the whole machine.</summary>
         public const string GetPerformance = "performance.get";
 
@@ -143,6 +150,10 @@ namespace IgniteAPI.Machines
         public string MachineName { get; set; } = "";
         public string OperatingSystem { get; set; } = "";
         public string ManagerVersion { get; set; } = "";
+
+        /// <summary>See <see cref="MachineReport.LowDiskFree"/>.</summary>
+        public long? LowDiskFree { get; set; }
+
         public List<GameDescriptor> Games { get; set; } = new();
         public List<ServerSnapshot> Servers { get; set; } = new();
     }

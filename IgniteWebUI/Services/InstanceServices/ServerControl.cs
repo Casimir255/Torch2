@@ -20,6 +20,9 @@ public class ServerControl(InstanceCommandService commands, MachineRegistry mach
         status is ServerStatusEnum.Running or ServerStatusEnum.Starting or ServerStatusEnum.Initializing
             or ServerStatusEnum.Installing or ServerStatusEnum.Idle;
 
+    /// <summary>Only while it is stopping, so nobody ends a healthy server without saving by accident.</summary>
+    public static bool CanForceStop(ServerStatusEnum status) => status == ServerStatusEnum.Stopping;
+
     /// <summary>True when the server can be opened for setup, without starting the game.</summary>
     public bool CanOpen(TorchInstance server) =>
         server.ServerStatus is ServerStatusEnum.Stopped or ServerStatusEnum.Error
@@ -39,6 +42,13 @@ public class ServerControl(InstanceCommandService commands, MachineRegistry mach
     {
         if (await MayInterruptAsync(server, "Stop"))
             await commands.SendCommand(server, "Server/Stop");
+    }
+
+    public async Task ForceStopAsync(TorchInstance server)
+    {
+        if (await dialogs.ConfirmAsync($"Force stop {server.Name}?",
+                "Only do this when the server is stuck. If it is still saving, everything since the last save is lost.", "Force stop", destructive: true))
+            await commands.SendCommand(server, "Server/Kill");
     }
 
     private async Task<bool> MayInterruptAsync(TorchInstance server, string action)

@@ -111,7 +111,7 @@ public sealed class PerformanceService(
     {
         var earlier = _machine;
         var machine = _machine = MachineUsage.Read();
-        var drive = Drive();
+        var drive = Drive(config.FullDataDirectory);
         Add(Machine, new PerformancePoint
         {
             TimeUtc = utc,
@@ -182,7 +182,7 @@ public sealed class PerformanceService(
 
         var to = DateTime.UtcNow;
         var from = to - TimeSpan.FromMinutes(Math.Clamp(request.Minutes, 10, (int)PerformanceHistory.Longest.TotalMinutes));
-        var drive = Drive();
+        var drive = Drive(config.FullDataDirectory);
         var report = new PerformanceReport
         {
             FromUtc = from,
@@ -236,11 +236,11 @@ public sealed class PerformanceService(
         _histories.GetOrAdd(id, _ => new PerformanceHistory(Path.Combine(config.FullDataDirectory, "Performance", id + ".jsonl")));
 
     /// <summary>The drive with the manager's data, or null for a network folder.</summary>
-    private DriveInfo? Drive()
+    internal static DriveInfo? Drive(string dataDirectory)
     {
         try
         {
-            var drive = new DriveInfo(config.FullDataDirectory);
+            var drive = new DriveInfo(dataDirectory);
             return drive.IsReady ? drive : null;
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)

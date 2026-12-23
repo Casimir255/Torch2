@@ -19,6 +19,10 @@
 {
     <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Stop" OnClick="@(() => Control.StopAsync(Server))">Stop</MudButton>
 }
+@if (ServerControl.CanForceStop(Server.ServerStatus))
+{
+    <MudButton Variant="Variant.Outlined" Color="Color.Error" Size="Size.Small" StartIcon="@Icons.Material.Filled.Dangerous" OnClick="@(() => Control.ForceStopAsync(Server))">Force stop</MudButton>
+}
 
 @code {
     [Parameter, EditorRequired] public TorchInstance Server { get; set; } = default!;
