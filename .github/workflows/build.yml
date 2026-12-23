@@ -1,0 +1,41 @@
+name: Build
+
+# Never add pull_request here. The repository is public, and a pull request's code could do anything on the runner's machine.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      game_branch:
+        description: Steam branch of the game (leave empty for the normal release)
+        default: ''
+
+permissions:
+  contents: read
+
+# Builds share the cached game files.
+concurrency: build
+
+jobs:
+  build:
+    runs-on: [self-hosted, windows, x64]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The cache is outside of the repository's folder, so the game is only downloaded once.
+      - name: Build, test and package
+        shell: powershell
+        env:
+          GAME_BRANCH: ${{ inputs.game_branch }}
+        run: .\Build.ps1 -Version "1.0.0.$env:GITHUB_RUN_NUMBER" -GameCache "$env:RUNNER_TOOL_CACHE\ignite-se" -GameBranch "$env:GAME_BRANCH"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Torch2-1.0.0.${{ github.run_number }}
+          path: Output
+          if-no-files-found: ignore
+          retention-days: 14
