@@ -3,6 +3,7 @@ using IgniteAPI.Games;
 using IgniteAPI.Machines;
 using IgniteAPI.Links;
 using IgniteAPI.Models.SE1;
+using IgniteManager.Games.SE1;
 using IgniteManager.Servers;
 using static IgniteManager.Tests.TestEnvironment;
 
@@ -46,6 +47,14 @@ public sealed class SE1SettingsTests : IAsyncDisposable
         Directory.CreateDirectory(Path.Combine(worlds, name, "Backup"));
         File.WriteAllText(Path.Combine(worlds, name, "Sandbox.sbc"), content);
         File.WriteAllText(Path.Combine(worlds, name, "Backup", "old.sbc"), "old");
+    }
+
+    [Fact]
+    public void EverySettingIsInAKnownGroup()
+    {
+        var fields = _env.Supervisor.Games.Single(g => g.Id == "se1").Settings;
+        Assert.Equal(SE1Settings.Groups, fields.Select(f => f.Group).Distinct());
+        Assert.Equal(fields.Count, fields.Select(f => f.Key).Distinct().Count());
     }
 
     [Fact]

@@ -23,35 +23,43 @@ internal static class SE1Settings
     private static readonly string[] IdLists = ["Banned", "Reserved"];
     private const string GroupId = "GroupID";
 
-    /// <summary>The keys are the names in the game's file, except for the password.</summary>
+    public const string UpdateGroup = "Game updates";
+
+    /// <summary>The order in which the groups are shown. Settings without a group come first.</summary>
+    public static IReadOnlyList<string> Groups { get; } = ["", "Players and access", "Welcome message", UpdateGroup, "Chat", "Advanced"];
+
+    /// <summary>
+    /// The keys are the names in the game's file, except for the password. CrossPlatform isn't here, because the game
+    /// only reads it when it creates a world itself, and it never does.
+    /// </summary>
     public static List<SettingField> Fields { get; } =
     [
-        Field("Server", "ServerDescription", "Server description", SettingType.MultilineText),
-        Field("Server", Password, "Server password", SettingType.Secret, "Players need it to join"),
-        Field("Server", "MessageOfTheDay", "Message of the day", SettingType.MultilineText, "Shown to players when they join"),
-        Field("Server", "MessageOfTheDayUrl", "Message of the day web page", SettingType.Text, "Opened in the player's browser when they join"),
-        Field("Server", "PauseGameWhenEmpty", "Pause the game while nobody is playing", false),
-        Field("Server", "CrossPlatform", "Allow players from other platforms", false),
+        Field("", "ServerDescription", "Server description", SettingType.MultilineText, "Shown with the server's details in the game's server list, up to 128 characters"),
+        Field("", "PauseGameWhenEmpty", "Pause while nobody is playing", false, "The world stands still until a player joins"),
 
-        Field("Players", "Administrators", "Administrators", SettingType.MultilineText, "One Steam ID per line"),
-        Field("Players", "Reserved", "Reserved players", SettingType.MultilineText, "One Steam ID per line. They can join even when the server is full"),
-        Field("Players", "Banned", "Banned players", SettingType.MultilineText, "One Steam ID per line"),
-        Field("Players", GroupId, "Steam group ID", SettingType.Text, "Only members of this group can join. Leave empty for everyone"),
+        Field("Players and access", Password, "Server password", SettingType.Secret, "Players need it to join"),
+        Field("Players and access", "Administrators", "Administrators", SettingType.MultilineText, "One Steam ID per line"),
+        Field("Players and access", "Reserved", "Reserved players", SettingType.MultilineText, "One Steam ID per line. They can join even when the server is full"),
+        Field("Players and access", "Banned", "Banned players", SettingType.MultilineText, "One Steam ID per line"),
+        Field("Players and access", GroupId, "Steam group ID", SettingType.Text, "Only members of this group can join. Leave empty for everyone"),
+
+        Field("Welcome message", "MessageOfTheDay", "Message", SettingType.MultilineText, "Shown to players when they join"),
+        Field("Welcome message", "MessageOfTheDayUrl", "Web page", SettingType.Text, "Opened in the player's browser when they join"),
+
+        Field(UpdateGroup, "AutoUpdateEnabled", "Restart when a game update is out", false,
+            "Needs \"Update the game when the server starts\". Leave it off when several servers share the game files, because those only update once all of them are stopped"),
+        Field(UpdateGroup, "AutoUpdateCheckIntervalInMin", "Minutes between checks for updates", 10, "Only used with \"Restart when a game update is out\""),
+        Field(UpdateGroup, "AutoUpdateRestartDelayInMin", "Minutes of warning before the update restart", 15, "Only used with \"Restart when a game update is out\""),
 
         Field("Chat", "SaveChatToLog", "Save chat to the log", false),
-        Field("Chat", "ChatAntiSpamEnabled", "Block chat spam", true),
-        Field("Chat", "SameMessageTimeout", "Wait before the same message can be sent again (seconds)", 30),
-        Field("Chat", "SpamMessagesTime", "Messages closer together than this are spam (seconds)", 0.5),
-        Field("Chat", "SpamMessagesTimeout", "How long a spammer can't chat (seconds)", 60),
+        Field("Chat", "ChatAntiSpamEnabled", "Block chat spam", true, "The three settings below only count while this is on"),
+        Field("Chat", "SameMessageTimeout", "Seconds before the same message can be sent again", 30),
+        Field("Chat", "SpamMessagesTime", "Seconds between messages", 0.5, "Messages that follow each other faster than this are spam"),
+        Field("Chat", "SpamMessagesTimeout", "Seconds a spammer can't chat", 60),
 
-        Field("Restart for updates", "AutoUpdateEnabled", "Restart when a game update is out", false,
-            "Needs \"Update the game when the server starts\". Leave it off when several servers share the game files, because those only update once all of them are stopped"),
-        Field("Restart for updates", "AutoUpdateCheckIntervalInMin", "Check for updates every (minutes)", 10),
-        Field("Restart for updates", "AutoUpdateRestartDelayInMin", "Warn players this long before the restart (minutes)", 15),
-
-        Field("Advanced", "IP", "Listen on this address", SettingType.Text, "0.0.0.0 means every address of the machine", "0.0.0.0"),
-        Field("Advanced", "Plugins", "Plugins", SettingType.MultilineText, "One path to a DLL per line"),
-        Field("Advanced", "AutodetectDependencies", "Add mods that other mods need", true)
+        Field("Advanced", "IP", "Network address", SettingType.Text, "The address of the machine that the server listens on. 0.0.0.0 means all of them", "0.0.0.0"),
+        Field("Advanced", "AutodetectDependencies", "Add mods that other mods need", true),
+        Field("Advanced", "Plugins", "The game's own plugins", SettingType.MultilineText, "One path to a DLL per line. Torch2 plugins don't go here, they are on the Plugins page")
     ];
 
     public static Dictionary<string, JsonElement> Read(SE1ServerFolder folder)
