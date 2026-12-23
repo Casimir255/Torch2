@@ -54,7 +54,7 @@
             <h2>Join your server</h2>
             @if (server!.GamePort > 0)
             {
-                <p>In Space Engineers choose <strong>Join Game</strong>, then <strong>Direct Connect</strong>, and enter <code>@Address(server)</code>.</p>
+                <p>@(IsHere(server) ? $"In Space Engineers on {server.MachineName}, choose" : "In Space Engineers, choose") <strong>Join Game</strong>, then <strong>Direct Connect</strong>, and enter <code>@Address(server)</code>.</p>
                 <p>For players from the internet, open UDP port @server.GamePort in the firewall of @server.MachineName, and forward it in your router.</p>
             }
             <h2>What's next</h2>
@@ -71,9 +71,11 @@
 </div>
 
 @code {
-    // A manager on the website's computer connects from there, and players can use the same address only on it.
-    private static string Address(TorchInstance server) =>
-        $"{(System.Net.IPAddress.TryParse(server.IPAddress, out var ip) && System.Net.IPAddress.IsLoopback(ip) ? "127.0.0.1" : server.IPAddress)}:{server.GamePort}";
+    // A manager on the website's computer connects from there, so its address doesn't work anywhere else.
+    private static bool IsHere(TorchInstance server) =>
+        System.Net.IPAddress.TryParse(server.IPAddress, out var ip) && System.Net.IPAddress.IsLoopback(ip);
+
+    private static string Address(TorchInstance server) => $"{(IsHere(server) ? "127.0.0.1" : server.IPAddress)}:{server.GamePort}";
 
     private void Skip()
     {
