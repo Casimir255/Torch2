@@ -100,6 +100,7 @@ namespace IgniteWebUI.Services.InstanceServices
                     instance.TargetWorld = server.World ?? "";
                     instance.ServerStatus = ToStatus(server.State);
                     instance.StateMessage = server.Message;
+                    instance.Plugins = server.Plugins;
                     instance.IsOnline = true;
                     instance.LastUpdate = DateTime.UtcNow;
                     instance.StateTime = Since(server.StateSince);

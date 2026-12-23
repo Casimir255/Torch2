@@ -1,7 +1,9 @@
 using EmptyKeys.UserInterface.Generated.StoreBlockView_Bindings;
 using HarmonyLib;
 using IgniteSE1.Configs;
+using IgniteSE1.Patches;
 using InstanceUtils.Models;
+using InstanceUtils.Plugins;
 using InstanceUtils.Services;
 using InstanceUtils.Services.WebPanel;
 using NLog;
@@ -27,6 +29,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
+using Torch2.PluginsAPI;
 using VRage;
 using VRage.Dedicated;
 using VRage.FileSystem;
@@ -54,6 +57,10 @@ namespace IgniteSE1.Services
         private WorldManager _worlds;
         private SteamService _steamService;
         private ServerStateService _serverState;
+        private readonly PatchService _patches;
+        private readonly PluginHost _plugins;
+        private readonly SE1PluginGame _pluginGame;
+        private readonly CommandService _commands;
 
 
         private string DedicatedServer64;
@@ -67,17 +74,25 @@ namespace IgniteSE1.Services
 
         public float SimSpeed => Math.Min(Sync.ServerSimulationRatio, 1);
         public int PlayersOnline => MyMultiplayer.Static?.MemberCount ?? 0;
+
+        /// <summary>Why the server didn't start, when the reason is known.</summary>
+        public string StartProblem { get; private set; }
         public int TotalGrids => MyCubeGridGroups.Static?.Physical.Groups.Count ?? 0;
 
 
         
 
-        public GameService(ConfigService configs, WorldManager worlds, SteamService steam, ServerStateService serverState) 
+        public GameService(ConfigService configs, WorldManager worlds, SteamService steam, ServerStateService serverState, PatchService patches,
+            PluginHost plugins, SE1PluginGame pluginGame, CommandService commands)
         {
             _configs = configs;
             _worlds = worlds;
             _steamService = steam;
             _serverState = serverState;
+            _patches = patches;
+            _plugins = plugins;
+            _pluginGame = pluginGame;
+            _commands = commands;
            
             DedicatedServer64 = Path.Combine(_steamService.GameInstallDir, "DedicatedServer64");
         }
@@ -261,6 +276,7 @@ namespace IgniteSE1.Services
             m_userDataPath.SetValue(null, Game_UserDataPath);
             m_modsPath.SetValue(null, Game_ModsPath);
             m_worldsPath.SetValue(null, Game_WorldsPath);
+            SharedModsPatch.Apply(_patches.Harmony);
 
             //Not sure if below is needed
             Directory.CreateDirectory(Game_ModsPath);
@@ -296,6 +312,10 @@ namespace IgniteSE1.Services
             _serverStoppingTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             _serverStoppedTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
+            // First of all, so plugins can still change anything that the game reads when it starts.
+            if (ManagedEnvironment.IsManaged && !await TryStartPluginsAsync())
+                return false;
+
             if (!_worlds.TryPrepareStart(out var dedicated))
                 return false;
 
@@ -319,6 +339,23 @@ namespace IgniteSE1.Services
             bool success = await _serverStartTcs.Task;
 
             return success;
+        }
+
+        private async Task<bool> TryStartPluginsAsync()
+        {
+            try
+            {
+                // Away from the thread that also draws the console, because a plugin can take long.
+                await Task.Run(_plugins.StartAsync);
+                _commands.AddPluginCommands(_plugins);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                StartProblem = ex.Message;
+                _logger.Fatal(ex is PluginException ? null : ex, $"The server can't start. {ex.Message}");
+                return false;
+            }
         }
 
         public override async Task<bool> ServerStopping()
@@ -372,12 +409,14 @@ namespace IgniteSE1.Services
 
         private void MySession_OnUnloaded()
         {
+            _plugins.Close();
             _serverStoppedTcs.TrySetResult(true);
             GameThread.Join();
         }
 
         private void MySession_OnUnloading()
         {
+            _plugins.WorldClosing();
             _serverStoppingTcs.TrySetResult(true);
         }
 
@@ -385,6 +424,12 @@ namespace IgniteSE1.Services
         // This event is called after the game session has finished loading
         private void MySession_AfterLoading()
         {
+            if (_plugins.Reports.Count > 0)
+            {
+                _pluginGame.Watch(_plugins);
+                _plugins.WorldLoaded();
+            }
+
             _serverStartTcs.TrySetResult(true);
         }
 

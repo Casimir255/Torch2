@@ -22,6 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\Examples\WelcomePlugin\Server\WelcomePlugin.csproj" />
     <ProjectReference Include="..\..\IgniteSE1\IgniteSE1.csproj" />
   </ItemGroup>
 

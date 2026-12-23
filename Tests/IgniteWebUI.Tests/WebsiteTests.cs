@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -5,6 +6,7 @@ using System.Text.RegularExpressions;
 using IgniteAPI.Games;
 using IgniteAPI.Machines;
 using IgniteAPI.Models;
+using IgniteAPI.Plugins;
 using IgniteManager.Configs;
 using IgniteManager.Panel;
 using IgniteManager.Servers;
@@ -13,6 +15,7 @@ using IgniteWebUI.Services.Accounts;
 using IgniteWebUI.Services.InstanceServices;
 using IgniteWebUI.Services.Machines;
 using IgniteWebUI.Services.ModServices;
+using IgniteWebUI.Services.Plugins;
 using IgniteWebUI.Models.DTOs;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.SignalR.Client;
@@ -46,7 +49,14 @@ public sealed partial class WebsiteTests : IAsyncLifetime
     {
         await _app.DisposeAsync();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        Directory.Delete(_folder, recursive: true);
+        try
+        {
+            Directory.Delete(_folder, recursive: true);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Windows keeps a plugin's loaded libraries until the tests end.
+        }
     }
 
     private HttpClient Browser() => new(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = new Uri(_url) };
@@ -325,6 +335,8 @@ public sealed partial class WebsiteTests : IAsyncLifetime
 
         Assert.Contains("/instances/AAAAAA/worlds", links);
         Assert.Contains("/instances/AAAAAA/backups", links);
+        Assert.Contains("/instances/AAAAAA/plugins", links);
+        Assert.DoesNotContain("/instances/BBBBBB/plugins", links);
         Assert.Contains("/instances/AAAAAA/features/jobs", links);
         Assert.DoesNotContain("/instances/BBBBBB/worlds", links);
         foreach (var link in links)
@@ -337,7 +349,7 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         Assert.DoesNotContain("/instances/BBBBBB/worlds", onWorlds);
 
         static GameDescriptor Game(string id, params string[] features) =>
-            new() { Id = id, Name = id, Features = [.. features.Select(f => new FeatureDescriptor { Id = f, Name = f })] };
+            new() { Id = id, Name = id, SupportsPlugins = id == "full", Features = [.. features.Select(f => new FeatureDescriptor { Id = f, Name = f })] };
     }
 
     private static List<string> NavLinks(string html) =>
@@ -485,6 +497,137 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         Assert.True((await worlds.UseNoListAsync(world, removeMods: false)).Success);
         Assert.False(Assert.Single((await worlds.LoadAllAsync()).Worlds).Uses(list));
         await manager.StopAsync();
+    }
+
+    [Fact]
+    public async Task Plugins_ReachServersAndUpdateThere()
+    {
+        var library = Get<PluginLibrary>();
+        await library.AddAsync(PluginZip("Base", "1.0.0"));
+        var votes = await library.AddAsync(PluginZip("Votes", "1.0.0", "Base"));
+
+        using var manager = await StartManagerAsync();
+        var instances = Get<InstanceManager>();
+        await WaitAsync(() => Get<MachineRegistry>().Machines.Count == 1, "the manager to connect");
+        var supervisor = manager.Services.GetRequiredService<ServerSupervisor>();
+        var created = await supervisor.CreateAsync(new CreateServerRequest
+        {
+            GameId = "se1",
+            Configuration = new() { Name = "Space", Settings = { ["port"] = SettingValues.ToElement(27998), ["world"] = SettingValues.ToElement("Earth") } }
+        });
+        await WaitAsync(() => instances.ActiveInstances.Count == 1, "the server");
+        var server = instances.ActiveInstances.Values.Single();
+
+        // What it depends on comes along, and the machine has both packages now.
+        var plugins = Get<ServerPluginService>();
+        var result = await plugins.UseAsync(server, votes, required: true, autoUpdate: true);
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(["Base", "Votes"], created.Definition.Plugins.Select(p => p.Id));
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(_folder, "manager", "Plugins"), "*.dll", SearchOption.AllDirectories).Length);
+        await WaitAsync(() => server.Plugins.Count == 2, "the report");
+        Assert.Equal(["Votes"], plugins.FindDependents(server, "Base"));
+
+        await library.AddAsync(PluginZip("Votes", "1.10.0", "Base"));
+        await WaitAsync(() => created.Definition.Plugins.Any(p => p is { Id: "Votes", Version: "1.10.0", Required: true }), "the automatic update");
+
+        await WaitAsync(() => server.Plugins.Any(p => p.Version == "1.10.0"), "the report of the update");
+        Assert.True((await plugins.ChangeAsync(server, new() { Id = "Votes", Name = "Votes", Version = "1.10.0", Hash = library.Newest("Votes")!.Hash })).Success);
+        await WaitAsync(() => !server.Plugins.Single(p => p.Id == "Votes").AutoUpdate, "the change");
+        await library.AddAsync(PluginZip("Votes", "2.0.0", "Base"));
+        await plugins.UpdateAutomaticallyAsync();
+        Assert.Equal("1.10.0", created.Definition.Plugins.Single(p => p.Id == "Votes").Version);
+        await manager.StopAsync();
+    }
+
+    [Fact]
+    public async Task PluginPackages_AreOnlyForMachines()
+    {
+        await Get<PluginLibrary>().AddAsync(PluginZip("Votes", "1.0.0"));
+        await CreateUserAsync();
+        using var browser = Browser();
+        var path = MachineProtocol.PluginPath("Votes", "1.0.0");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await browser.GetAsync(path)).StatusCode);
+        await SignInAsync(browser, Password);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await browser.GetAsync(path)).StatusCode);
+
+        var identity = await PanelIdentity.EnrollAsync(_url, Get<MachineKeys>().CreateCode(), "Box", null, allowHttp: false);
+        using var machine = Browser();
+        machine.DefaultRequestHeaders.Authorization = new("Bearer", $"{identity.MachineId}.{identity.Key}");
+        Assert.Equal(HttpStatusCode.OK, (await machine.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await machine.GetAsync(MachineProtocol.PluginPath("Votes", "9.0.0"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await machine.GetAsync(MachineProtocol.PluginPath("..%2F..", "1.0.0"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task WebsitePartOfAPlugin_OnlyRunsAfterSomeoneTurnedItOn()
+    {
+        var site = Path.Combine(_folder, "site");
+        var library = Get<PluginLibrary>();
+        StoredPlugin plugin;
+        await using (var package = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "welcome.zip")))
+            plugin = await library.AddAsync(package);
+        Assert.Empty(new WebParts(site).Load(new ServiceCollection()));
+
+        var parts = Get<WebParts>();
+        parts.TurnOn(plugin, library.FindFile(plugin.Id, plugin.Version)!);
+        Assert.True(parts.NeedsRestart(plugin.Id));
+        Assert.Empty(parts.Pages(plugin.Id));
+
+        var restarted = new WebParts(site);
+        Assert.Single(restarted.Load(new ServiceCollection()));
+        Assert.False(restarted.NeedsRestart(plugin.Id));
+        var page = Assert.Single(restarted.Pages(plugin.Id));
+        Assert.Equal("Live", page.Title);
+        Assert.True(page.Component.IsAssignableTo(typeof(IgniteWebUI.PluginPages.PluginPageBase)));
+
+        // It keeps running until the next start.
+        restarted.TurnOff(plugin.Id);
+        Assert.True(restarted.NeedsRestart(plugin.Id));
+        Assert.Single(restarted.Pages(plugin.Id));
+        Assert.Empty(new WebParts(site).Load(new ServiceCollection()));
+
+        await library.AddAsync(PluginZip("Votes", "1.0.0"));
+        Assert.Throws<GameOperationException>(() => parts.TurnOn(library.Newest("Votes")!, library.FindFile("Votes", "1.0.0")!));
+    }
+
+    [Fact]
+    public async Task PluginLibrary_KeepsVersionsApartAndSurvivesARestart()
+    {
+        var library = Get<PluginLibrary>();
+        var first = await library.AddAsync(PluginZip("Votes", "1.9.0"));
+        await library.AddAsync(PluginZip("Votes", "1.10.0"));
+        Assert.Equal("1.10.0", library.Newest("Votes")!.Version);
+
+        // The same version with other content would mean that servers with one version run different code.
+        await Assert.ThrowsAsync<GameOperationException>(() => library.AddAsync(PluginZip("Votes", "1.9.0", "Base")));
+        await Assert.ThrowsAsync<GameOperationException>(() => library.AddAsync(PluginZip("votes", "3.0.0")));
+
+        var again = new PluginLibrary(Path.Combine(_folder, "site"), Microsoft.Extensions.Logging.Abstractions.NullLogger<PluginLibrary>.Instance);
+        Assert.Equal(["1.10.0", "1.9.0"], again.All.Select(p => p.Version));
+        Assert.Equal(first.Hash, again.Find("Votes", "1.9.0")!.Hash);
+
+        await library.DeleteAsync(library.Newest("Votes")!);
+        Assert.Equal("1.9.0", library.Newest("Votes")!.Version);
+    }
+
+    private static MemoryStream PluginZip(string id, string version, params string[] dependencies)
+    {
+        var stream = new MemoryStream();
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using (var manifest = zip.CreateEntry(PluginPackage.ManifestFile).Open())
+            {
+                JsonSerializer.Serialize(manifest, new PluginManifest
+                {
+                    Id = id, Name = id, Version = version, Server = id + ".dll", Dependencies = [.. dependencies.Select(d => new PluginDependency { Id = d })]
+                });
+            }
+
+            zip.CreateEntry($"server/{id}.dll").Open().Dispose();
+        }
+
+        stream.Position = 0;
+        return stream;
     }
 
     private async Task<IHost> StartManagerAsync()

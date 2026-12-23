@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net481</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The server has this library itself, so it doesn't belong in the package. -->
+    <ProjectReference Include="..\..\..\Torch2.PluginsAPI\Torch2.PluginsAPI.csproj" Private="false" />
+  </ItemGroup>
+
+</Project>

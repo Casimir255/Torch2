@@ -1,0 +1,212 @@
+@page "/instances/{InstanceId}/plugins"
+@using IgniteAPI.Machines
+@using IgniteAPI.Plugins
+@using IgniteWebUI.Services.Plugins
+@layout InstanceLayout
+@implements IDisposable
+@inject InstanceManager Instances
+@inject PluginLibrary Library
+@inject ServerPluginService ServerPlugins
+@inject WebParts WebParts
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<PageHeader Title="Plugins" Description="Changes count from the server's next start.">
+    @if (_plugins is { Count: > 0 })
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="_busy" OnClick="AddAsync">Add plugin</MudButton>
+    }
+</PageHeader>
+
+@if (_busy)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-3" />
+}
+
+@if (_problem != null)
+{
+    <EmptyState Title="The plugins can't be shown" Description="@_problem" IsProblem="true">
+        <MudButton Variant="Variant.Outlined" OnClick="LoadAsync">Try again</MudButton>
+    </EmptyState>
+}
+else if (_plugins == null)
+{
+    <Loading Text="Loading the plugins..." />
+}
+else if (_plugins.Count == 0)
+{
+    <EmptyState Title="No plugins on this server" Description="@(Available.Any() ? "Choose from the plugins on the website." : "Add a plugin to the website first.")" Icon="@Icons.Material.Outlined.Power">
+        @if (Available.Any())
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="_busy" OnClick="AddAsync">Add plugin</MudButton>
+        }
+        else
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/plugins">Go to Plugins</MudButton>
+        }
+    </EmptyState>
+}
+else
+{
+    <MudStack Spacing="3" Style="max-width: 860px">
+        @foreach (var plugin in _plugins)
+        {
+            var choice = plugin.Choice;
+            var update = ServerPlugins.FindUpdate(choice);
+            var versions = Library.All.Where(p => p.Id == choice.Id).Select(p => p.Version).ToList();
+            <MudPaper Class="panel pa-4" Elevation="0" @key="choice.Id">
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Wrap="Wrap.Wrap">
+                    <div style="flex: 1 1 260px">
+                        <div class="d-flex flex-wrap align-center" style="gap: 4px 12px">
+                            <MudText Typo="Typo.h6" HtmlTag="h3">@choice.Name</MudText>
+                            <StatusBadge Color="@State(plugin).Color" Text="@State(plugin).Text" />
+                        </div>
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary">@Version(plugin)</MudText>
+                    </div>
+                    @if (update != null)
+                    {
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="_busy" OnClick="() => RunAsync(ServerPlugins.UpdateAsync(_instance!, choice, update))">Update to @update.Version</MudButton>
+                    }
+                    @if (plugin.HasSettings || plugin.Pages.Count > 0 || WebParts.Pages(choice.Id).Count > 0)
+                    {
+                        <MudButton Variant="Variant.Outlined" Href="@($"/instances/{InstanceId}/plugins/{choice.Id}")">Open</MudButton>
+                    }
+                    <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="@($"More for {choice.Name}")" Disabled="_busy">
+                        @foreach (var version in versions.Where(v => v != choice.Version))
+                        {
+                            <MudMenuItem OnClick="() => RunAsync(ServerPlugins.UpdateAsync(_instance!, choice, Library.Find(choice.Id, version)!))">Use version @version</MudMenuItem>
+                        }
+                        <MudMenuItem Icon="@Icons.Material.Filled.Delete" IconColor="Color.Error" OnClick="() => RemoveAsync(choice)">Remove</MudMenuItem>
+                    </MudMenu>
+                </MudStack>
+
+                @if (plugin.Problem != null)
+                {
+                    <MudAlert Severity="Severity.Error" Dense="true" Class="mt-3" Style="overflow-wrap: anywhere">@plugin.Problem</MudAlert>
+                }
+
+                <div class="d-flex flex-wrap mt-2" style="gap: 0 24px">
+                    <MudTooltip Text="When it can't be loaded, the server doesn't start">
+                        <MudSwitch T="bool" Label="Required" Color="Color.Primary" Disabled="_busy" Value="choice.Required" ValueChanged="v => ChangeAsync(choice, v, choice.AutoUpdate)" />
+                    </MudTooltip>
+                    <MudTooltip Text="Use every new version that is added to the website, from the next start">
+                        <MudSwitch T="bool" Label="Update automatically" Color="Color.Primary" Disabled="_busy" Value="choice.AutoUpdate" ValueChanged="v => ChangeAsync(choice, choice.Required, v)" />
+                    </MudTooltip>
+                </div>
+            </MudPaper>
+        }
+    </MudStack>
+}
+
+@code {
+    [Parameter] public string InstanceId { get; set; } = default!;
+
+    private TorchInstance? _instance;
+    private List<PluginStatus>? _plugins;
+    private string? _problem;
+    private bool _busy;
+
+    private IEnumerable<StoredPlugin> Available => Library.ForGame(_instance?.GameId).Where(p => _plugins?.Any(u => u.Choice.Id == p.Id) != true);
+
+    private bool IsOn => _instance?.ServerStatus is ServerStatusEnum.Running or ServerStatusEnum.Starting;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _instance = Instances.GetInstanceByID(InstanceId);
+        if (_instance == null)
+        {
+            _problem = "That server doesn't exist.";
+            return;
+        }
+
+        ServerPlugins.Changed += OnServerChanged;
+        Instances.OnChange += OnInstanceChanged;
+        Library.Changed += OnLibraryChanged;
+        _status = _instance.ServerStatus;
+        await LoadAsync();
+    }
+
+    private ServerStatusEnum _status;
+
+    private void OnServerChanged(string id)
+    {
+        if (id == _instance?.InstanceID)
+            InvokeAsync(LoadAsync);
+    }
+
+    // Servers report many times a minute, and only a few of those reports are about plugins.
+    private void OnInstanceChanged(string id)
+    {
+        if (id != _instance?.InstanceID)
+            return;
+        var status = _instance.ServerStatus;
+        var same = _instance.Plugins.Count == _plugins?.Count && _instance.Plugins.Zip(_plugins).All(p => p.First.Version == p.Second.Choice.Version);
+        if (status == _status && same)
+            return;
+        _status = status;
+        InvokeAsync(LoadAsync);
+    }
+
+    private void OnLibraryChanged() => InvokeAsync(StateHasChanged);
+
+    private async Task LoadAsync()
+    {
+        (_plugins, _problem) = await ServerPlugins.LoadAsync(_instance!);
+        StateHasChanged();
+    }
+
+    private (Color Color, string Text) State(PluginStatus plugin) => plugin.State switch
+    {
+        PluginState.Failed => (Color.Error, "Didn't load"),
+        PluginState.Loaded when plugin.LoadedVersion != plugin.Choice.Version || plugin.NeedsRestart => (Color.Warning, "Restart needed"),
+        PluginState.Loaded => (Color.Success, "Loaded"),
+        _ when IsOn => (Color.Default, "Loads at the next start"),
+        _ => (Color.Default, "Server is off")
+    };
+
+    private static string Version(PluginStatus plugin) =>
+        plugin.LoadedVersion != null && plugin.LoadedVersion != plugin.Choice.Version
+            ? $"{plugin.Choice.Version} from the next start, now {plugin.LoadedVersion}"
+            : plugin.Choice.Version;
+
+    private async Task<bool> RunAsync(Task<OperationResult> work)
+    {
+        _busy = true;
+        StateHasChanged();
+        var result = await work;
+        _busy = false;
+        if (!result.Success)
+            Snackbar.Add(result.Message ?? "That didn't work.", Severity.Error);
+        await LoadAsync();
+        return result.Success;
+    }
+
+    private Task ChangeAsync(PluginChoice choice, bool required, bool autoUpdate) => RunAsync(ServerPlugins.ChangeAsync(_instance!, new PluginChoice
+    {
+        Id = choice.Id, Name = choice.Name, Version = choice.Version, Hash = choice.Hash, Required = required, AutoUpdate = autoUpdate
+    }));
+
+    private async Task AddAsync()
+    {
+        var parameters = new DialogParameters<AddServerPluginDialog> { { d => d.Server, _instance! }, { d => d.Choices, Available.ToList() } };
+        var dialog = await Dialogs.ShowAsync<AddServerPluginDialog>("Add plugin", parameters, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        if (await dialog.Result is { Canceled: false, Data: StoredPlugin plugin } && await RunAsync(ServerPlugins.UseAsync(_instance!, plugin, required: false, autoUpdate: false)))
+            Snackbar.Add($"{plugin.Name} loads at the server's next start.", Severity.Success);
+    }
+
+    private async Task RemoveAsync(PluginChoice choice)
+    {
+        var dependents = ServerPlugins.FindDependents(_instance!, choice.Id);
+        var message = "The server stops using it from its next start. Its settings stay on the server, in case you add it again."
+            + (dependents.Count > 0 ? $" These plugins need it and won't load without it: {string.Join(", ", dependents)}." : "");
+        if (await Dialogs.ConfirmAsync($"Remove {choice.Name}?", message, "Remove plugin"))
+            await RunAsync(ServerPlugins.RemoveAsync(_instance!, choice.Id));
+    }
+
+    public void Dispose()
+    {
+        ServerPlugins.Changed -= OnServerChanged;
+        Instances.OnChange -= OnInstanceChanged;
+        Library.Changed -= OnLibraryChanged;
+    }
+}

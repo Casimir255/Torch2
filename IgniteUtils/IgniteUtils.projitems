@@ -13,6 +13,16 @@
     <Compile Include="$(MSBuildThisFileDirectory)Logging\LogBuffer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Logging\WebSocketLogTarget.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Models\Server\IConfigService.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Plugins\IPluginGame.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Plugins\LoadedPlugin.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Plugins\PluginAssemblies.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Plugins\PluginCommands.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Plugins\PluginEvents.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Plugins\PluginHost.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Plugins\PluginPages.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Plugins\PluginServices.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Plugins\PluginSettingsStore.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Plugins\SettingsClass.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\AssemblyResolverService.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\Commands\CommandDescriptor.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\Commands\CommandGroupDescriptor.cs" />

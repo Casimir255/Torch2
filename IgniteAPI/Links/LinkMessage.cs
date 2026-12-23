@@ -48,6 +48,9 @@ namespace IgniteAPI.Links
 
         /// <summary>A request to run one of the game's own commands. Its payload is a <see cref="LinkCommand"/>.</summary>
         public const string Command = "command";
+
+        /// <summary>A request from the server to be stopped and started again. It doesn't count as a crash.</summary>
+        public const string Restart = "restart";
     }
 
     public class LinkState

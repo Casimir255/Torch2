@@ -4,6 +4,7 @@ using IgniteManager.Configs;
 using IgniteManager.Games.Apps;
 using IgniteManager.Games.SE1;
 using IgniteManager.Panel;
+using IgniteManager.Plugins;
 using IgniteManager.Servers;
 using IgniteManager.Steam;
 using NLog.Extensions.Logging;
@@ -62,6 +63,11 @@ public static class Program
         builder.Services.AddSingleton<ServerStore>();
         builder.Services.AddSingleton<InstallUsage>();
         builder.Services.AddSingleton<SteamCmd>();
+        builder.Services.AddSingleton<IWorkshop>(services => services.GetRequiredService<SteamCmd>());
+        builder.Services.AddSingleton<SE1ModStore>();
+        builder.Services.AddSingleton<IPluginSource, PanelPluginSource>();
+        builder.Services.AddSingleton<PluginStore>();
+        builder.Services.AddSingleton<ServerPlugins>();
 
         // A new game is one more line here.
         builder.Services.AddSingleton<IGameModule, SE1GameModule>();

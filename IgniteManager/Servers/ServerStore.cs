@@ -12,6 +12,9 @@ public class ServerStore(ManagerConfig config, ILogger<ServerStore> logger)
 
     private static readonly JsonSerializerOptions Options = new(MachineProtocol.JsonOptions) { WriteIndented = true };
 
+    // Windows can't replace a file while something reads it.
+    private readonly Lock _files = new();
+
     private string Root => Path.Combine(config.FullDataDirectory, "Servers");
 
     public string DataDirectory(string serverId) => Path.Combine(Folder(serverId), "data");
@@ -38,7 +41,9 @@ public class ServerStore(ManagerConfig config, ILogger<ServerStore> logger)
     public void Save(ServerDefinition server)
     {
         Directory.CreateDirectory(DataDirectory(server.Id));
-        PrivateFile.Write(Path.Combine(Folder(server.Id), DefinitionFile), JsonSerializer.Serialize(server, Options));
+        var content = JsonSerializer.Serialize(server, Options);
+        lock (_files)
+            PrivateFile.Write(Path.Combine(Folder(server.Id), DefinitionFile), content);
     }
 
     /// <summary>Keeps a copy of the definition from before it is converted.</summary>
@@ -82,7 +87,8 @@ public class ServerStore(ManagerConfig config, ILogger<ServerStore> logger)
     {
         try
         {
-            return File.Exists(path) ? JsonSerializer.Deserialize<T>(File.ReadAllText(path), Options) : null;
+            lock (_files)
+                return File.Exists(path) ? JsonSerializer.Deserialize<T>(File.ReadAllText(path), Options) : null;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {

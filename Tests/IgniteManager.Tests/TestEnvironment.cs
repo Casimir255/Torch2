@@ -7,13 +7,14 @@ using IgniteManager.Configs;
 using IgniteManager.Games;
 using IgniteManager.Games.Apps;
 using IgniteManager.Games.SE1;
+using IgniteManager.Plugins;
 using IgniteManager.Servers;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IgniteManager.Tests;
 
 /// <summary>A game with a link, run by the FakeGameHost process.</summary>
-internal class FakeGame : IGameModule, IWorldBackups
+internal class FakeGame : IGameModule, IWorldBackups, IServerRequests
 {
     public string? Version { get; set; }
     public bool HasNewMods { get; set; }
@@ -47,6 +48,7 @@ internal class FakeGame : IGameModule, IWorldBackups
         Id = "fake",
         Name = "Fake game",
         SupportsSetupMode = true,
+        SupportsPlugins = true,
         Settings =
         [
             new() { Key = "port", Label = "Port", Type = SettingType.Port, Required = true, Default = SettingValues.ToElement(1000) },
@@ -111,6 +113,14 @@ internal class FakeGame : IGameModule, IWorldBackups
     public string? GetInstalledVersion(ServerContext server) => Version;
 
     public bool UpdatesOnStart(ServerContext server) => true;
+
+    public async Task<object?> AnswerAsync(
+        ServerContext server, string name, JsonElement payload, IProgress<string> progress, CancellationToken ct)
+    {
+        progress.Report("Working on it");
+        await Task.Yield();
+        return name == "double" ? payload.GetInt32() * 2 : throw new GameOperationException("No.");
+    }
 }
 
 internal sealed class TestEnvironment : IAsyncDisposable
@@ -118,8 +128,10 @@ internal sealed class TestEnvironment : IAsyncDisposable
     public string Folder { get; } = Directory.CreateTempSubdirectory("ignite-manager-").FullName;
     public FakeGame Game { get; } = new();
     public ManagerConfig Config { get; }
+    public FakePluginSource Plugins { get; } = new();
     public ServerSupervisor Supervisor { get; private set; }
     public ServerStore Store { get; private set; } = null!;
+    public ServerPlugins PluginService { get; private set; } = null!;
     public List<ServerEvent> Events { get; } = [];
 
     public TestEnvironment()
@@ -138,9 +150,10 @@ internal sealed class TestEnvironment : IAsyncDisposable
         var installs = new InstallUsage();
         Store = new ServerStore(Config, NullLogger<ServerStore>.Instance);
         var supervisor = new ServerSupervisor(
-            [Game, new SE1GameModule(Config, null!, installs), .. apps.Select(a => new AppGameModule(a))],
+            [Game, new SE1GameModule(Config, null!, installs, null!), .. apps.Select(a => new AppGameModule(a))],
             Store,
             installs,
+            PluginService = new ServerPlugins(new PluginStore(Config, Plugins, Store, NullLogger<PluginStore>.Instance), NullLogger<ServerPlugins>.Instance),
             new ServerOptions
             {
                 PlayerWarning = TimeSpan.FromMilliseconds(100),
