@@ -3,9 +3,7 @@ using InstanceUtils.Logging;
 using InstanceUtils.Logging;
 using InstanceUtils.Models.Server;
 using InstanceUtils.Services;
-using InstanceUtils.Services.Networking;
 using InstanceUtils.Services.WebPanel;
-using InstanceUtils.Utils.CommandUtils;
 using Microsoft.Extensions.DependencyInjection;
 using NLog;
 using NLog.Config;
@@ -29,9 +27,6 @@ namespace InstanceUtils.Services
 
         private readonly ConfigService _ConfigService;
 
-        // replaced Stack with history List to support indexed navigation (Up/Down)
-        private readonly List<string> _History;
-
 
         public string ConsoleName { get; private set; }
         public string mutexName { get; private set; }
@@ -47,21 +42,26 @@ namespace InstanceUtils.Services
             ConsoleName = Name;
 
             // Each instance has its own, so several can run on one machine.
-            mutexName = $"{AppDomain.CurrentDomain.FriendlyName.Replace("\\", "_")}-{configs.Identification.InstanceID:N}";
-
-            // Initialize history
-            _History = new List<string>();
+            mutexName = MutexNameFor(configs.Identification.InstanceID);
         }
 
 
-        /// <summary>
-        /// Initializes the console application and determines whether to start a new instance or continue in
-        /// command-line interface (CLI) mode.
-        /// </summary>
-        /// <param name="args">An array of command-line arguments passed to the application. May be empty if no arguments are provided.</param>
-        /// <returns>true if a new instance of the application is started; otherwise, false if an existing instance is detected
-        /// and CLI mode should be used.</returns>
-        public async Task<bool> InitConsole(string[] args)
+        private static string MutexNameFor(Guid instanceId) =>
+            $"{AppDomain.CurrentDomain.FriendlyName.Replace("\\", "_")}-{instanceId:N}";
+
+        /// <summary>True when a server with this ID runs in this Windows session, even if it is still loading.</summary>
+        public static bool IsRunning(Guid instanceId)
+        {
+            if (!Mutex.TryOpenExisting(MutexNameFor(instanceId), out var mutex))
+                return false;
+
+            mutex.Dispose();
+            return true;
+        }
+
+        /// <summary>Sets up the console for a new server.</summary>
+        /// <returns>False when this server is already running, so this process has to exit.</returns>
+        public bool InitConsole()
         {
             bool IsServer = CheckMutexNew();
 
@@ -73,79 +73,10 @@ namespace InstanceUtils.Services
             }
             else
             {
-                //Existing App Already Running. We should continue with CLI mode
-                Console.Title = $"{ConsoleName} CLI Mode";
-                await SetupCommandLineManager(args);
+                Console.WriteLine("This server is already running. Add --interactive to send it commands.");
             }
 
-            //await SetupCommandLineManager(IsServer, args);
             return IsServer;
-        }
-
-        public async Task SetupCommandLineManager(string[] args)
-        {
-             await ProcessCLICommand(args);
-        }
-
-        public async Task ProcessCLICommand(string[] args)
-        {
-            if (args.Length == 0)
-                return;
-
-
-            //Check if interactive mode
-            if (args[0].Equals("--interactive", StringComparison.OrdinalIgnoreCase))
-            {
-                AnsiConsole.Write(new Panel("[bold green]Interactive mode enabled![/] [grey]Type [yellow]exit[/] to quit.[/]").Border(BoxBorder.Rounded).Header("[white on green] CLI Mode [/]"));
-
-                while (true)
-                {
-                    // use history-aware reader (supports Up/Down)
-                    var input = ReadLineWithHistory("> ");
-
-                    if (string.IsNullOrEmpty(input))
-                        continue;
-
-                    if (input.Equals("exit", StringComparison.OrdinalIgnoreCase) || input.Equals("quit", StringComparison.OrdinalIgnoreCase))
-                        break;
-
-
-                    // store previous commands (append)
-                    _History.Add(input);
-
-                    string[] inputArgs = input.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-
-                    try
-                    {
-                        await SendCLIRequest(inputArgs);
-                    }
-                    catch (Exception ex)
-                    {
-                        // avoid killing interactive mode on a single-bad command
-                        AnsiConsole.MarkupLine($"[red]Command failed:[/] {ex.Message}");
-                    }
-                }
-
-                //Lets return. As the command would attempt to continue with the --interactive stuff
-                return;
-            }
-            else if (args[0].Equals("--snake", StringComparison.OrdinalIgnoreCase))
-            {
-                SnakeGame game = new SnakeGame();
-                game.Run();
-                return;
-            }
-
-
-            //Send singular command;
-            await SendCLIRequest(args);
-        }
-
-        private async Task SendCLIRequest(string[] args)
-        {
-            var client = new NamedPipeCommandClient(_ConfigService.Identification.InstanceID);
-            string reply = await client.SendCommandAsync(args);
-            AnsiConsole.WriteLine(reply);
         }
 
         public void UpdateConsoleTitle(string newTitle)
@@ -208,95 +139,6 @@ namespace InstanceUtils.Services
         public override Task<bool> Init()
         {
             return Task.FromResult(true);
-        }
-
-        // history-aware console reader: supports Up/Down to navigate previous commands, Backspace, Escape (clear), basic editing.
-        private string ReadLineWithHistory(string prompt)
-        {
-            var buffer = new StringBuilder();
-            int historyIndex = _History.Count; // one past the end
-            void Render()
-            {
-                try
-                {
-                    // Build full line and clear then write
-                    var line = prompt + buffer.ToString();
-                    int width = Console.WindowWidth;
-                    Console.Write("\r" + new string(' ', Math.Max(0, width - 1)) + "\r");
-                    Console.Write(line);
-                }
-                catch
-                {
-                    // Fallback if Console.WindowWidth isn't available
-                    Console.Write("\r" + prompt + buffer.ToString());
-                }
-            }
-
-            Console.Write(prompt);
-            while (true)
-            {
-                var key = Console.ReadKey(intercept: true);
-
-                if (key.Key == ConsoleKey.Enter)
-                {
-                    Console.WriteLine();
-                    return buffer.ToString();
-                }
-
-                if (key.Key == ConsoleKey.Backspace)
-                {
-                    if (buffer.Length > 0)
-                    {
-                        buffer.Remove(buffer.Length - 1, 1);
-                        Render();
-                    }
-                    continue;
-                }
-
-                if (key.Key == ConsoleKey.Escape)
-                {
-                    buffer.Clear();
-                    Render();
-                    continue;
-                }
-
-                if (key.Key == ConsoleKey.UpArrow)
-                {
-                    if (_History.Count > 0 && historyIndex > 0)
-                    {
-                        historyIndex--;
-                        buffer.Clear();
-                        buffer.Append(_History[historyIndex]);
-                        Render();
-                    }
-                    continue;
-                }
-
-                if (key.Key == ConsoleKey.DownArrow)
-                {
-                    if (historyIndex < _History.Count - 1)
-                    {
-                        historyIndex++;
-                        buffer.Clear();
-                        buffer.Append(_History[historyIndex]);
-                    }
-                    else
-                    {
-                        historyIndex = _History.Count;
-                        buffer.Clear();
-                    }
-                    Render();
-                    continue;
-                }
-
-                // Basic character input
-                var c = key.KeyChar;
-                if (!char.IsControl(c))
-                {
-                    buffer.Append(c);
-                    Console.Write(c);
-                }
-            }
         }
     }
 }

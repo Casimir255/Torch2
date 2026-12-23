@@ -23,6 +23,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)Services\Commands\Contexts\ICommandContext.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\Commands\Contexts\WebPanelContext.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\Networking\CliMessage.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Services\Networking\CommandPipe.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\Networking\NamedPipeCommandClient.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\ServiceExtensions.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\WebPanel\ManagedEnvironment.cs" />
@@ -35,6 +36,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)Services\Base\IAppService.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\Base\ServiceBase.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\Base\ServiceCollectionExtensions.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Services\CommandLineClient.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\ConsoleManager.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\PatchService.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\ServerStateService.cs" />

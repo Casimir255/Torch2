@@ -73,13 +73,13 @@ namespace InstanceUtils.Services
         /// <param name="cts">A cancellation token that can be used to cancel the operation.</param>
         /// <returns>A task that represents the asynchronous operation. The task result contains the exit code for the
         /// command-line action.</returns>
-        public Task<int> CLIAction(Command cli, CommandDescriptor cmd, ParseResult parseResult, CancellationToken cts)
+        public async Task<int> CLIAction(Command cli, CommandDescriptor cmd, ParseResult parseResult, CancellationToken cts)
         {
             //Prob need to pass in the cancellation token somewhere
             CLIContext ctx = new CLIContext(cli, cmd, parseResult);
-            ctx.RunCommand(_serviceProvider);
+            await ctx.RunCommandAsync(_serviceProvider);
 
-            return Task.FromResult(0);
+            return ctx.Failed ? 1 : 0;
         }
 
         public void DiscoverCoommands()
@@ -190,6 +190,9 @@ namespace InstanceUtils.Services
         /// <returns></returns>
         public async Task<string> InvokeCLICommand(string[] args)
         {
+            if (CLIRoot == null)
+                return "The server is still loading. Try again in a moment.";
+
             CLIRoot.Description = "Remote IgniteSE1 Command Line Interface";
             var result = CLIRoot.Parse(args);
 

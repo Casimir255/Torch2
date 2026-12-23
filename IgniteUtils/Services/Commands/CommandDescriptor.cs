@@ -111,6 +111,8 @@ namespace InstanceUtils.Services.Commands
                         var argumentType = typeof(Argument<>).MakeGenericType(input.InputType);
                         var argument = (Argument)Activator.CreateInstance(argumentType, new[] { input.Name });
                         argument.Description = input.Description;
+                        if (!input.IsRequired || input.HasDefaultValue)
+                            argument.Arity = ArgumentArity.ZeroOrOne;
 
                         cmd.Arguments.Add(argument);
                     }
@@ -122,7 +124,7 @@ namespace InstanceUtils.Services.Commands
                     foreach (var cmdOption in Options)
                     {
                         var optionType = typeof(Option<>).MakeGenericType(cmdOption.OptionType);
-                        var option = (Option)Activator.CreateInstance(optionType, new[] { "--" + cmdOption.Name });
+                        var option = (Option)Activator.CreateInstance(optionType, new[] { cmdOption.CliName });
                         option.Description = cmdOption.Description;
 
                         cmd.Options.Add(option);

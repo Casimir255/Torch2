@@ -35,6 +35,13 @@ namespace InstanceUtils.Utils.Identification
             _InstanceID ??= GetInstanceID();
         }
 
+        /// <summary>The ID stored in a folder, or null when no server has run from it yet. Creates nothing.</summary>
+        public static Guid? ReadExisting(string baseDir)
+        {
+            var filePath = Path.Combine(baseDir, "Instance.id");
+            return File.Exists(filePath) && Guid.TryParse(File.ReadAllText(filePath).Trim(), out var id) ? id : (Guid?)null;
+        }
+
         public Guid GetInstanceID()
         {
             Directory.CreateDirectory(_BaseDir);
@@ -42,13 +49,8 @@ namespace InstanceUtils.Utils.Identification
             var filePath = Path.Combine(_BaseDir, $"Instance.id");
 
             // Load existing ID
-            if (File.Exists(filePath))
-            {
-                var existing = File.ReadAllText(filePath).Trim();
-
-                if (Guid.TryParse(existing, out var guid))
-                    return guid;
-            }
+            if (ReadExisting(_BaseDir) is Guid existing)
+                return existing;
 
             // Create new ID
             var newGuid = Guid.NewGuid();

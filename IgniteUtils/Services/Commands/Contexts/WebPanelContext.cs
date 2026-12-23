@@ -46,6 +46,9 @@ namespace InstanceUtils.Services.Commands.Contexts
         /// <summary>Runs the command and waits until it has finished.</summary>
         public async Task RunCommandAsync(IServiceProvider serviceProvider)
         {
+            if (Command.CommandType?.HasFlag(CommandTypeEnum.WebPanel) != true)
+                throw new InvalidOperationException($"The command '{socketmsg.Command}' can't be run from the website.");
+
             var allMethodInputArgs = new List<object?>();
 
             using (var scope = serviceProvider.CreateScope())

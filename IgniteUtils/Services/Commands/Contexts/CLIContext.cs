@@ -7,9 +7,10 @@ using System;
 using System.Collections.Generic;
 using System.CommandLine;
 using System.Linq;
+using System.Reflection;
 using System.Text;
+using System.Threading.Tasks;
 using IgniteAPI.Models.Commands;
-using static SpaceEngineers.Game.VoiceChat.OpusDevice;
 
 namespace InstanceUtils.Services.Commands
 {
@@ -47,50 +48,74 @@ namespace InstanceUtils.Services.Commands
             ParseResult.InvocationConfiguration.Output.WriteLine(response);
         }
 
-        public void Fail(string reason) => RespondLine(reason);
+        public bool Failed { get; private set; }
 
-        public void RunCommand(IServiceProvider serviceProvider)
+        public void Fail(string reason)
         {
-            List<object?> allMethodInputArgs = new List<object?>();
+            Failed = true;
+            RespondLine(reason);
+        }
 
-            //Create scope for DI
-            using (var scope = serviceProvider.CreateScope())
+        /// <summary>Runs the command and waits until it has finished. Errors are shown to whoever typed it.</summary>
+        public async Task RunCommandAsync(IServiceProvider serviceProvider)
+        {
+            try
             {
-                //Set the context accessor
-                var accessor = scope.ServiceProvider.GetRequiredService<CommandContextAccessor>();
-                accessor.context = this;
-
-                //Get instance of the declaring type
-                var declaringInstance = ServiceExtensions.CreateInstance(Command.DeclaringType, scope.ServiceProvider);
-
-                //Build method input args
-                var methodParams = Command.Method.GetParameters();
-                foreach (var arg in methodParams)
+                //Create scope for DI
+                using (var scope = serviceProvider.CreateScope())
                 {
-                    var option = Command.Options.FirstOrDefault(o => o.ArgName == arg.Name);
-                    if (option != null)
-                    {
-                        var value = ParseResult.GetValue<object?>(option.Name);
-                        allMethodInputArgs.Add(value);
-                    }
-                    else
-                    {
-                        allMethodInputArgs.Add(null);
-                    }
+                    //Set the context accessor
+                    var accessor = scope.ServiceProvider.GetRequiredService<CommandContextAccessor>();
+                    accessor.context = this;
 
+                    //Get instance of the declaring type
+                    var declaringInstance = ServiceExtensions.CreateInstance(Command.DeclaringType, scope.ServiceProvider);
+
+                    var args = Command.Method.GetParameters().Select(GetArgument).ToArray();
+                    if (Command.Method.Invoke(declaringInstance, args) is Task task)
+                        await task;
                 }
-
-                //Invoke the method
-                try
-                {
-                    Command.Method.Invoke(declaringInstance, allMethodInputArgs.ToArray());
-
-                }
-                catch (Exception ex)
-                {
-                    _logger.Fatal(ex);
-                } 
             }
+            catch (Exception ex)
+            {
+                // Reflection wraps what the command threw.
+                var error = ex is TargetInvocationException && ex.InnerException != null ? ex.InnerException : ex;
+                _logger.Error(error, $"The command '{CommandName}' failed");
+                Fail($"The command failed: {error.Message}");
+            }
+        }
+
+        private object? GetArgument(ParameterInfo parameter)
+        {
+            var input = Command.Inputs.FirstOrDefault(i => i.ArgName == parameter.Name);
+            if (input != null)
+            {
+                var result = ParseResult.GetResult(CLICommand.Arguments.First(a => a.Name == input.Name));
+                return result?.Tokens.Count > 0 ? GetValue(input.Name, input.InputType) : GetDefault(parameter);
+            }
+
+            var option = Command.Options.FirstOrDefault(o => o.ArgName == parameter.Name);
+            if (option != null)
+            {
+                var result = ParseResult.GetResult(CLICommand.Options.First(o => o.Name == option.CliName));
+                return result?.Implicit == false ? GetValue(option.CliName, option.OptionType) : GetDefault(parameter);
+            }
+
+            return GetDefault(parameter);
+        }
+
+        // The parser only converts to the type that the argument was declared with.
+        private object? GetValue(string name, Type type) =>
+            typeof(ParseResult).GetMethod(nameof(System.CommandLine.ParseResult.GetValue), new[] { typeof(string) })
+                .MakeGenericMethod(type)
+                .Invoke(ParseResult, new object[] { name });
+
+        private static object? GetDefault(ParameterInfo parameter)
+        {
+            if (parameter.HasDefaultValue)
+                return parameter.DefaultValue;
+
+            return parameter.ParameterType.IsValueType ? Activator.CreateInstance(parameter.ParameterType) : null;
         }
     }
 }
