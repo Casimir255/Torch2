@@ -91,4 +91,4 @@ namespace HelloPlugin
 
 ## More
 
-`Examples/WelcomePlugin` in the [Torch2 repository](https://github.com/Casimir255/Torch2) is a larger example, with stored data, tables, forms, and a part that runs in the website. For people, the [wiki](https://github.com/Casimir255/Torch2/wiki) explains how to use plugins and write one.
+`Examples/WelcomePlugin` in the [Torch2 repository](https://github.com/Casimir255/Torch2) is a larger example, with stored data, tables, forms, and a part that runs in the website. For people, the wiki has [Writing a plugin](https://github.com/Casimir255/Torch2/wiki/Writing-a-plugin) and [Plugins](https://github.com/Casimir255/Torch2/wiki/Plugins).
