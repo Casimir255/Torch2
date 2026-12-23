@@ -27,7 +27,7 @@
             }
             @if (_unreachable.Count > 0)
             {
-                <MudText Typo="Typo.caption" Color="Color.Secondary">Not shown because they can't be reached: @string.Join(", ", _unreachable)</MudText>
+                <MudText Class="mud-text-secondary" Typo="Typo.caption">Not shown because they can't be reached: @string.Join(", ", _unreachable)</MudText>
             }
         </MudStack>
     </DialogContent>

@@ -80,7 +80,7 @@
                         }
                         else
                         {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                            <MudText Class="mud-text-secondary" Typo="Typo.body2">
                                 @(world.Mods.ModListName.Length > 0 ? world.Mods.ModListName : world.Mods.Installed is { Count: > 0 } mods ? $"{mods.Count} mods, no list" : "None")
                             </MudText>
                         }

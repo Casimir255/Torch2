@@ -21,7 +21,7 @@
         <MudMenuItem Icon="@Icons.Material.Filled.Public" OnClick="ImportAsync">From a server's world</MudMenuItem>
     </MudMenu>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">Make a list once and use it on as many servers as you like.</MudText>
+<MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">Make a list once and use it on as many servers as you like.</MudText>
 
 @if (_loading)
 {
@@ -50,7 +50,7 @@ else
                 <MudLink Href="@Address(context.Id)" Typo="Typo.body1">@context.Name</MudLink>
                 @if (!string.IsNullOrEmpty(context.Description))
                 {
-                    <MudText Typo="Typo.caption" Color="Color.Secondary" Style="display: block">@context.Description</MudText>
+                    <MudText Class="mud-text-secondary" Typo="Typo.caption" Style="display: block">@context.Description</MudText>
                 }
             </MudTd>
             <MudTd DataLabel="Mods">@context.Mods.Count</MudTd>
@@ -64,7 +64,7 @@ else
                     var worlds = _usage.Worlds.Where(w => w.Uses(context)).ToList();
                     var behind = worlds.Count(w => WorldModsService.NeedsUpdate(w.Mods, context));
                     <MudTooltip Text="@string.Join(", ", worlds.Select(w => w.Title))" Disabled="@(worlds.Count == 0)">
-                        <MudText Typo="Typo.body2" Color="@(worlds.Count == 0 ? Color.Secondary : Color.Default)">@Count(worlds.Count, "world")</MudText>
+                        <MudText Typo="Typo.body2" Class="@(worlds.Count == 0 ? "mud-text-secondary" : "")">@Count(worlds.Count, "world")</MudText>
                     </MudTooltip>
                     @if (behind > 0)
                     {
@@ -90,7 +90,7 @@ else
 
     @if (_usage?.Unreachable.Count > 0)
     {
-        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-2">
+        <MudText Typo="Typo.caption" Class="mud-text-secondary mt-2">
             "Used by" leaves out servers that can't be reached: @string.Join(", ", _usage.Unreachable)
         </MudText>
     }

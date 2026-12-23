@@ -18,7 +18,7 @@
                     <MudCheckBox T="bool" Value="_chosen.Contains(world)" ValueChanged="v => Choose(world, v)" Disabled="_busy" Label="@world.Title" />
                     @if (world.Mods.ModListName.Length > 0 && !world.Uses(List))
                     {
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">Now uses @world.Mods.ModListName</MudText>
+                        <MudText Class="mud-text-secondary" Typo="Typo.caption">Now uses @world.Mods.ModListName</MudText>
                     }
                     @if (_chosen.Contains(world))
                     {

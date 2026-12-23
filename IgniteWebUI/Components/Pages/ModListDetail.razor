@@ -37,7 +37,7 @@ else
     </MudStack>
     @if (!string.IsNullOrEmpty(_list.Description))
     {
-        <MudText Typo="Typo.body2" Color="Color.Secondary">@_list.Description</MudText>
+        <MudText Class="mud-text-secondary" Typo="Typo.body2">@_list.Description</MudText>
     }
 
     <MudPaper Elevation="1" Class="pa-4 my-4">
@@ -59,7 +59,7 @@ else
         }
         else if (Users.Count == 0)
         {
-            <MudText Typo="Typo.body2" Color="Color.Secondary">No server uses this list yet.</MudText>
+            <MudText Class="mud-text-secondary" Typo="Typo.body2">No server uses this list yet.</MudText>
         }
         else
         {
@@ -74,7 +74,7 @@ else
         }
         @if (_usage?.Unreachable.Count > 0)
         {
-            <MudText Typo="Typo.caption" Color="Color.Secondary">Can't be reached: @string.Join(", ", _usage.Unreachable)</MudText>
+            <MudText Class="mud-text-secondary" Typo="Typo.caption">Can't be reached: @string.Join(", ", _usage.Unreachable)</MudText>
         }
     </MudPaper>
 
@@ -97,7 +97,7 @@ else
                     <MudTextField @bind-Value="_search" Placeholder="@($"Search {_list.Mods.Count} mods")" Immediate="true" Clearable="true" Adornment="Adornment.Start"
                                   AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Text" Style="max-width: 360px" />
                     <MudSpacer />
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">@FormatSize(_list.Mods.Sum(m => SizeOf(m)))</MudText>
+                    <MudText Class="mud-text-secondary" Typo="Typo.caption">@FormatSize(_list.Mods.Sum(m => SizeOf(m)))</MudText>
                 }
             </ToolBarContent>
             <HeaderContent>
@@ -124,7 +124,7 @@ else
                         }
                         else
                         {
-                            <MudIcon Icon="@Icons.Material.Filled.Extension" Color="Color.Secondary" Style="width: 64px" />
+                            <MudIcon Class="mud-text-secondary" Icon="@Icons.Material.Filled.Extension" Style="width: 64px" />
                         }
                         <div>
                             @if (string.IsNullOrEmpty(context.Url))
@@ -135,7 +135,7 @@ else
                             {
                                 <MudLink Href="@context.Url" Target="_blank" rel="noopener noreferrer">@context.DisplayName</MudLink>
                             }
-                            <MudText Typo="Typo.caption" Color="Color.Secondary" Style="display: block">
+                            <MudText Class="mud-text-secondary" Typo="Typo.caption" Style="display: block">
                                 @(context.Source == ModSources.ModIO ? "mod.io" : "Steam") @context.ModId
                             </MudText>
                         </div>

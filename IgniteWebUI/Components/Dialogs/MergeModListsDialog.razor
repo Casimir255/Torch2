@@ -5,7 +5,7 @@
 <MudDialog>
     <DialogContent>
         <MudStack Spacing="3">
-            <MudText Typo="Typo.body2" Color="Color.Secondary">Mods are added in the order you tick the lists. A mod that is in several lists is only added once.</MudText>
+            <MudText Class="mud-text-secondary" Typo="Typo.body2">Mods are added in the order you tick the lists. A mod that is in several lists is only added once.</MudText>
             <MudPaper Outlined="true" Class="pa-2" Style="max-height: 260px; overflow-y: auto">
                 @foreach (var list in Lists)
                 {
@@ -17,7 +17,7 @@
                         {
                             <MudChip T="string" Size="Size.Small" Color="Color.Primary">@(place + 1)</MudChip>
                         }
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">@list.Mods.Count mods</MudText>
+                        <MudText Class="mud-text-secondary" Typo="Typo.caption">@list.Mods.Count mods</MudText>
                     </MudStack>
                 }
             </MudPaper>
@@ -72,7 +72,7 @@
             var all = _chosen.SelectMany(id => Lists.First(l => l.Id == id).Mods).ToList();
             var total = all.Select(m => (m.Source, m.ModId)).Distinct().Count();
             var rest = _target == 0 ? "The lists you ticked stay as they are." : "The other lists stay as they are.";
-            return $"The result has {total} mods. {all.Count - total} duplicates are left out. {rest}";
+            return $"The result has {total} mods. {(all.Count - total == 1 ? "1 duplicate is" : $"{all.Count - total} duplicates are")} left out. {rest}";
         }
     }
 
