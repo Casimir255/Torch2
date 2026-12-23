@@ -77,6 +77,17 @@ button.drag-copy small { display: none; }
 .server-row a:hover { text-decoration: underline; }
 .server-row > span { font-size: .8125rem; opacity: .8; }
 
+.server-line { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--mud-palette-lines-default); }
+.server-line:last-child { border-bottom: 0; }
+.server-line > div { flex: 1; min-width: 0; }
+.server-line a, .server-line p { display: block; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.server-line a { color: inherit; }
+.server-line a:hover { text-decoration: underline; }
+.server-line p { font-size: .8125rem; color: var(--mud-palette-text-secondary); }
+.server-line p > span + span::before { content: "·"; margin: 0 6px; color: var(--mud-palette-text-secondary); }
+.server-line p .warning { color: var(--mud-palette-warning); }
+.server-line p .error { color: var(--mud-palette-error); }
+
 .server-message { margin: 6px 0 0; font-size: .8125rem; overflow-wrap: anywhere; opacity: .8; }
 
 .bars > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; margin-bottom: 10px; font-size: .875rem; }
@@ -94,6 +105,8 @@ button.drag-copy small { display: none; }
 @container (max-width: 380px) {
     .log-lines .from { display: none; }
     .server-row:has(button) > span { display: none; }
+    /* The green dot already says that it runs. */
+    .server-line .running .state, .server-line .running .state + span::before { display: none; }
 }
 
 .details { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px 16px; margin: 0; }

@@ -47,8 +47,16 @@ h1:focus { outline: none; }
 .server-card h3 a { color: inherit; }
 .server-card h3 a:hover { text-decoration: underline; }
 .server-card .message { margin: 0; font-size: .8125rem; overflow-wrap: anywhere; }
+.server-card h3 small { display: block; font-size: .8125rem; font-weight: 400; color: var(--mud-palette-text-secondary); }
 .server-card .details { grid-template-columns: 1fr 1fr; }
-.server-card footer { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.server-card .numbers { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin: 0; padding: 12px 0; border: solid var(--mud-palette-lines-default); border-width: 1px 0; }
+.server-card .numbers > div { display: flex; flex-direction: column-reverse; }
+.server-card .numbers dt { font-size: .75rem; color: var(--mud-palette-text-secondary); }
+.server-card .numbers dd { margin: 0; font-size: 1.125rem; font-weight: 500; line-height: 1.4; white-space: nowrap; }
+.server-card .numbers .warning { color: var(--mud-palette-warning); }
+.server-card .numbers .error { color: var(--mud-palette-error); }
+.server-card footer { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 4px; }
+.server-card footer > :last-child { margin-left: auto; }
 
 @media (max-width: 599.98px) {
     .mud-main-content.page { padding-left: 16px !important; padding-right: 16px !important; }

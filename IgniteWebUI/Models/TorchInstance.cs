@@ -9,6 +9,9 @@ namespace IgniteWebUI.Models
         /// <summary>What the server is busy with, or why it failed.</summary>
         public string? StateMessage { get; set; }
 
+        /// <summary>When the server got into its state, or null when that isn't known.</summary>
+        public DateTime? StateSince { get; set; }
+
         /// <summary>The world the game has loaded. It differs from the chosen one until the server restarts.</summary>
         public string LoadedWorld { get; set; } = "";
 

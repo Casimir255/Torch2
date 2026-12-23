@@ -17,6 +17,9 @@ namespace IgniteAPI.DTOs.Instances
 
         public ushort PlayersOnline { get; set; }
 
+        /// <summary>How many players fit, or 0 when that isn't known.</summary>
+        public ushort MaxPlayers { get; set; }
+
         public uint TotalGrids { get; set; }
 
 

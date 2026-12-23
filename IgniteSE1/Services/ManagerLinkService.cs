@@ -134,6 +134,7 @@ namespace IgniteSE1.Services
                     GameUpTime = running ? _serverState.GetGameRunningTime() : TimeSpan.Zero,
                     SimSpeed = running ? _game.SimSpeed : 0,
                     PlayersOnline = running ? (ushort)_game.PlayersOnline : (ushort)0,
+                    MaxPlayers = running ? (ushort)_game.MaxPlayers : (ushort)0,
                     TotalGrids = running ? (uint)_game.TotalGrids : 0
                 });
             }
