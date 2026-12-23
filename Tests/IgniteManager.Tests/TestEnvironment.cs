@@ -15,7 +15,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace IgniteManager.Tests;
 
 /// <summary>A game with a link, run by the FakeGameHost process.</summary>
-internal class FakeGame : IGameModule, IWorldBackups, IPlayerMessages, IServerRequests, IServerFiles
+internal class FakeGame : IGameModule, IWorldBackups, IPlayerMessages, IServerRequests, IServerFiles, IGameAddOns
 {
     public ServerFileRules GetFileRules(ServerContext server, string? world, IReadOnlyList<IgniteAPI.Plugins.PluginChoice> plugins) => new()
     {
@@ -34,6 +34,7 @@ internal class FakeGame : IGameModule, IWorldBackups, IPlayerMessages, IServerRe
 
     public static string HostPath => Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "FakeGameHost.exe" : "FakeGameHost");
 
+    public string AddOnFolder { get; set; } = "";
     public bool IgnoreStop { get; set; }
     public Func<CancellationToken, Task> Install { get; set; } = _ => Task.CompletedTask;
     public string[] InstallOutput { get; set; } = [];
@@ -151,6 +152,7 @@ internal sealed class TestEnvironment : IAsyncDisposable
     public TestEnvironment()
     {
         Config = new ManagerConfig { DataDirectory = Folder, SE1HostPath = FakeGame.HostPath };
+        Game.AddOnFolder = Path.Combine(Folder, "Host", "Loaders");
         Supervisor = CreateSupervisor();
     }
 

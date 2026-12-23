@@ -1,5 +1,6 @@
 using IgniteAPI.Games;
 using IgniteAPI.Plugins;
+using IgniteManager.AddOns;
 using IgniteManager.Backups;
 using IgniteManager.Configs;
 using IgniteManager.Files;
@@ -83,6 +84,7 @@ public static class Program
             builder.Services.AddSingleton<IGameModule>(new AppGameModule(app));
 
         builder.Services.AddSingleton<ServerSupervisor>();
+        builder.Services.AddSingleton<AddOnService>();
         builder.Services.AddSingleton<BackupStore>();
         builder.Services.AddSingleton<BackupService>();
 

@@ -164,6 +164,14 @@ Add a plugin's zip file once, on the website's Plugins page. Then choose it on t
 - "Update automatically" uses every new version that you add to the website, from the server's next start.
 - Some plugins also have a part for the website. It is off until you turn it on on the Plugins page and restart the website, because it can do anything that the website can.
 
+#### Add-ons
+
+An add-on lets the servers of a game run plugins that were made for something else. The manager comes with them, but they are off. To turn one on, open the menu of a machine on the **Machines** page and choose **Add-ons**. All servers of the game on that machine share it, and use it from their next start. After an update of the manager, the same place offers to update the add-on.
+
+A server that is using an add-on has to be stopped before the add-on can be updated or uninstalled. The website says which servers those are.
+
+An add-on is a folder in `AddOns` next to the manager, with `addon.json` and a `.Loader.dll` that has an `IPluginLoader`. The folder's name is the format of the plugins it loads.
+
 ### Writing a plugin
 
 A plugin is a .NET Framework 4.8.1 library that references `Torch2.PluginsAPI`. Its zip file has `plugin.json`, the library and what it needs in `server`, and optionally a part for the website in `web`. `Examples/WelcomePlugin` uses everything below, and building its `Web` project makes the zip file.

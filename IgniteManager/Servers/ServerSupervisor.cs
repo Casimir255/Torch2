@@ -259,7 +259,7 @@ public sealed class ServerSupervisor(
         // already in use may be in the middle of a build, and that doesn't matter until then.
         var isNew = plugin.Folder.Length == 0 || !server.Definition.Plugins.Any(p => p.Id == plugin.Id && p.Folder == plugin.Folder);
         if (isNew)
-            plugin = await plugins.FetchAsync(plugin, server.Definition.GameId, ct);
+            plugin = await plugins.FetchAsync(plugin, server.Definition, server.Game, ct);
         await ChangePluginsAsync(server, all =>
         {
             var index = all.FindIndex(p => p.Id == plugin.Id);
