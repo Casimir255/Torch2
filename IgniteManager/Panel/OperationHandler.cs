@@ -145,6 +145,10 @@ public class OperationHandler(ServerSupervisor supervisor, ServerStore store, Ba
                 backups.Delete(request.ServerId, Payload<BackupRequest>(request).BackupId);
                 return OperationResult.Ok();
 
+            case MachineOperations.ReadBackup:
+                var piece = Payload<BackupPartRequest>(request);
+                return OperationResult.Ok(backups.Read(request.ServerId, piece.BackupId, piece.Offset));
+
             case MachineOperations.SaveBackupOptions:
                 backups.SaveOptions(request.ServerId, Payload<BackupOptions>(request));
                 return OperationResult.Ok();

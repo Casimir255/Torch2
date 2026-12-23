@@ -7,6 +7,7 @@ using IgniteAPI.Games;
 using IgniteAPI.Machines;
 using IgniteAPI.Models;
 using IgniteAPI.Plugins;
+using IgniteManager.Backups;
 using IgniteManager.Configs;
 using IgniteManager.Panel;
 using IgniteManager.Servers;
@@ -493,7 +494,7 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         Assert.Empty((await files.ListAsync(place)).Files);
 
         // Big enough to need several parts.
-        var content = new byte[LogFolder.PartSize * 2 + 12345];
+        var content = new byte[FilePart.MaxSize * 2 + 12345];
         new Random(1).NextBytes(content);
         var data = Path.Combine(_folder, "manager", "Servers", id, "data");
         Directory.CreateDirectory(Path.Combine(data, "Logs"));
@@ -541,6 +542,57 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         await manager.StopAsync();
         await WaitAsync(() => Get<MachineRegistry>().Machines.Count == 0, "the manager to go");
         Assert.Equal("The machine isn't connected.", (await files.ListAsync(place)).Problem);
+    }
+
+    [Fact]
+    public async Task Backups_AreSavedFromTheirMachine()
+    {
+        using var manager = await StartManagerAsync();
+        await WaitAsync(() => Get<MachineRegistry>().Machines.Count == 1, "the manager to connect");
+        var server = await manager.Services.GetRequiredService<ServerSupervisor>().CreateAsync(new CreateServerRequest
+        {
+            GameId = "se1",
+            Configuration = new() { Name = "Space: one", Settings = { ["port"] = SettingValues.ToElement(1004) } }
+        });
+        var id = server.Definition.Id;
+        await WaitAsync(() => Get<InstanceManager>().GetInstanceByID(id) != null, "the server");
+
+        // Doesn't get smaller in a zip, so it needs several parts.
+        var content = new byte[FilePart.MaxSize * 2 + 12345];
+        new Random(1).NextBytes(content);
+        var world = Path.Combine(_folder, "source");
+        Directory.CreateDirectory(Path.Combine(world, BackupArchive.WorldFolder));
+        await File.WriteAllBytesAsync(Path.Combine(world, BackupArchive.WorldFolder, "Sandbox.sbc"), content);
+        var store = manager.Services.GetRequiredService<BackupStore>();
+        var backup = new WorldBackup { Id = BackupStore.NewId(DateTime.UtcNow), World = "Home", CreatedUtc = DateTime.UtcNow };
+        await store.AddAsync(id, world, new BackupManifest { Backup = backup }, TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(store.Folder(id), "..", "secret.zip"), "secret");
+
+        await CreateUserAsync();
+        using var browser = Browser();
+        var link = BackupDownloads.Link(id, backup);
+        Assert.Equal(HttpStatusCode.Redirect, (await browser.GetAsync(link)).StatusCode);
+
+        await SignInAsync(browser, Password);
+        var response = await browser.GetAsync(link);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal($"Space_ one {backup.Id}.zip", response.Content.Headers.ContentDisposition!.FileNameStar);
+        var saved = await response.Content.ReadAsByteArrayAsync();
+        Assert.Equal(await File.ReadAllBytesAsync(store.ZipPath(id, backup)), saved);
+        using (var zip = new ZipArchive(new MemoryStream(saved)))
+        {
+            var copy = new MemoryStream();
+            await using (var entry = zip.GetEntry("World/Sandbox.sbc")!.Open())
+                await entry.CopyToAsync(copy);
+            Assert.Equal(content, copy.ToArray());
+        }
+
+        foreach (var name in new[] { "gone", "../secret", "..\\secret" })
+            Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync(BackupDownloads.Link(id, new WorldBackup { Id = name }))).StatusCode);
+
+        await manager.StopAsync();
+        await WaitAsync(() => Get<MachineRegistry>().Machines.Count == 0, "the manager to go");
+        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync(link)).StatusCode);
     }
 
     [Fact]

@@ -132,6 +132,7 @@ namespace IgniteWebUI
             app.MapLogin();
             app.MapPluginDownloads();
             app.MapLogDownloads();
+            app.MapBackupDownloads();
             app.MapHub<MachineHub>(MachineProtocol.HubPath);
 
             app.MapStaticAssets().AllowAnonymous();
