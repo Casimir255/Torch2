@@ -13,6 +13,7 @@ RUN install -d -o $APP_UID -g $APP_UID /data
 ENV IGNITE_MANAGER_HOME=/data
 WORKDIR /app
 COPY --from=build /out/manager .
+COPY LICENSE THIRD-PARTY-NOTICES.md LGPL-2.1.txt ./
 USER $APP_UID
 VOLUME /data
 ENTRYPOINT ["./IgniteManager"]
@@ -28,6 +29,7 @@ ENV TORCH2_HOME=/data \
     HOME=/data
 WORKDIR /app
 COPY --from=build /out/website .
+COPY LICENSE THIRD-PARTY-NOTICES.md LGPL-2.1.txt ./
 USER $APP_UID
 VOLUME /data
 EXPOSE 7076

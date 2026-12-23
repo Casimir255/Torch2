@@ -122,7 +122,9 @@ Invoke-Dotnet publish IgniteSE1\IgniteSE1.csproj -c Release -o "$stage\Manager-w
 Copy-Item LegacyTorch\bin\Loaders "$stage\Manager-win-x64\AddOns" -Recurse
 foreach ($program in "Website", "Manager-win-x64") { Copy-Item LegacyTorch\bin\PluginFormats "$stage\$program" -Recurse }
 New-Item -ItemType Directory "$stage\LegacyTorch" | Out-Null
-Copy-Item LegacyTorch\bin\Loaders, LegacyTorch\bin\PluginFormats, LegacyTorch\Torch\LICENSE, LegacyTorch\Torch\NOTICE "$stage\LegacyTorch" -Recurse
+Copy-Item LegacyTorch\bin\Loaders, LegacyTorch\bin\PluginFormats "$stage\LegacyTorch" -Recurse
+# The licences of the libraries ask for their text next to the programs.
+foreach ($folder in Get-ChildItem $stage -Directory) { Copy-Item LICENSE, THIRD-PARTY-NOTICES.md, LGPL-2.1.txt $folder.FullName }
 
 # The game's files aren't ours to give away.
 $gameFiles = @(Get-ChildItem $stage -Recurse -File | Where-Object { Test-Path -LiteralPath "$game\$($_.Name)" } | Where-Object { $_.Name -match '^(Sandbox|SpaceEngineers|VRage|Havok)' })
