@@ -9,6 +9,7 @@
     <link href=@Assets["_content/MudBlazor/MudBlazor.min.css"] rel="stylesheet" />
     <link href=@Assets["dashboard.css"] rel="stylesheet" />
     <link href=@Assets["site.css"] rel="stylesheet" />
+    <link href=@Assets["live.css"] rel="stylesheet" />
     <ImportMap />
     <link rel="icon" type="image/ico" href="favicon.ico" />
     <HeadOutlet @rendermode="PageRenderMode" />
@@ -21,10 +22,6 @@
     <script>
         window.saveDisplayMode = function (mode) {
             document.cookie = "Torch2.Mode=" + mode + "; path=/; max-age=31536000; samesite=lax";
-        };
-        window.scrollElementIntoView = function (id) {
-            var el = document.getElementById(id);
-            if (el) el.scrollIntoView({ behavior: 'instant', block: 'end' });
         };
     </script>
 </body>
