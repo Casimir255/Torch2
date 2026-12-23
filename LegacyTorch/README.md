@@ -32,7 +32,15 @@ It needs the game's files in `IgniteSE1/DedicatedServer64`, the same as IgniteSE
 
 ## Installing
 
-The build puts two folders in `LegacyTorch/bin`:
+Build Torch2 first and close its programs. Then run this from the repository's folder:
+
+    powershell -ExecutionPolicy Bypass -File LegacyTorch\Install.ps1
+
+It builds this folder and copies the result next to the manager, the website and the `IgniteSE1.exe` that the manager
+is set up to start. Run it again after pulling changes. It uses the Release build. Add `-Configuration Debug` for the
+other one, or `-Manager`, `-Website` and `-Server` for programs in other folders.
+
+To do it by hand, the build puts two folders in `LegacyTorch/bin`:
 
 - Copy `Loaders` next to the `IgniteSE1.exe` that the manager starts, normally in `Hosts/SE1`.
 - Copy `PluginFormats` next to the manager's program and next to the website's program.
