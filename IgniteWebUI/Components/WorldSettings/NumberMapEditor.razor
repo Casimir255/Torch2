@@ -1,0 +1,52 @@
+@using System.Text.Json
+
+@* Edits names that each have a number, such as a limit per kind of block. *@
+<div class="number-map">
+    @foreach (var row in _rows)
+    {
+        <div @key="row">
+            <MudTextField T="string" Value="row.Name" ValueChanged="v => { row.Name = v; return SendAsync(); }" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          UserAttributes="@(new() { ["aria-label"] = "Name" })" />
+            <MudNumericField T="int?" Value="row.Number" ValueChanged="v => { row.Number = v; return SendAsync(); }" Variant="Variant.Outlined" Margin="Margin.Dense"
+                             Min="@((int?)Min)" Max="@((int?)Max)" HideSpinButtons="true" UserAttributes="@(new() { ["aria-label"] = $"Number for {row.Name}" })" />
+            <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" aria-label="@($"Remove {row.Name}")" OnClick="() => { _rows.Remove(row); return SendAsync(); }" />
+        </div>
+    }
+    <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="() => _rows.Add(new Row())">Add</MudButton>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public JsonElement Value { get; set; }
+    [Parameter] public EventCallback<JsonElement> ValueChanged { get; set; }
+    [Parameter] public double? Min { get; set; }
+    [Parameter] public double? Max { get; set; }
+
+    private List<Row> _rows = [];
+
+    protected override void OnParametersSet()
+    {
+        // Rows without a name aren't in the value yet, so they only go when the value came from somewhere else.
+        if (!JsonElement.DeepEquals(ToValue(), Value))
+        {
+            _rows = Value.ValueKind == JsonValueKind.Object
+                ? [.. Value.EnumerateObject().Select(v => new Row { Name = v.Name, Number = v.Value.TryGetInt32(out var number) ? number : null })]
+                : [];
+        }
+    }
+
+    private Task SendAsync() => ValueChanged.InvokeAsync(ToValue());
+
+    private JsonElement ToValue()
+    {
+        var map = new Dictionary<string, int>();
+        foreach (var row in _rows.Where(r => !string.IsNullOrWhiteSpace(r.Name)))
+            map[row.Name.Trim()] = row.Number ?? 0;
+        return JsonSerializer.SerializeToElement(map);
+    }
+
+    private sealed class Row
+    {
+        public string Name { get; set; } = "";
+        public int? Number { get; set; }
+    }
+}

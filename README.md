@@ -101,7 +101,7 @@ The manager also restarts a server after a crash, and when the game stops respon
 
 ### Backups
 
-The manager backs up the active world while the server runs, and before game updates and mod changes. The **Backups** page goes back to one of them.
+The manager backs up the active world while the server runs, and before game updates and mod changes. The **Backups** page goes back to one of them. **Download** in a backup's menu saves it as a zip file. Its `World` folder is the whole world.
 
 Set a second backup folder there to get a copy of each backup on another drive or computer. If the manager runs as a Windows service, its account needs access to that folder. To use the copies after losing the first folder, copy the zip files to `Backups/<server's id>` in the manager's data folder.
 

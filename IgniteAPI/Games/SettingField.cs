@@ -22,7 +22,13 @@ namespace IgniteAPI.Games
         /// The world the server runs. It is typed when a server is created, and after that chosen from the server's
         /// worlds. The game creates it on the first start when the server has no worlds at all.
         /// </summary>
-        World
+        World,
+
+        /// <summary>Any number of the field's options at the same time. The value is a list of their names.</summary>
+        Flags,
+
+        /// <summary>Names that each have a whole number, such as a limit per kind of block. The value is an object.</summary>
+        NumberMap
     }
 
     /// <summary>Describes one value a user can enter, for a server setting or a feature action.</summary>
@@ -38,7 +44,7 @@ namespace IgniteAPI.Games
         public double? Min { get; set; }
         public double? Max { get; set; }
 
-        /// <summary>The allowed values when <see cref="Type"/> is <see cref="SettingType.Choice"/>.</summary>
+        /// <summary>The allowed values when <see cref="Type"/> is <see cref="SettingType.Choice"/> or <see cref="SettingType.Flags"/>.</summary>
         public List<string> Options { get; set; } = new();
 
         /// <summary>Only asked when a server is created, for example what its first world should look like.</summary>

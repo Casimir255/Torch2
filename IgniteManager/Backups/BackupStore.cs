@@ -66,6 +66,15 @@ public class BackupStore(ManagerConfig config, ILogger<BackupStore> logger)
 
     public string ZipPath(string serverId, WorldBackup backup) => Path.Combine(Folder(serverId), backup.Id + ".zip");
 
+    /// <summary>Reads the piece of a backup's zip that starts at the offset.</summary>
+    public FilePart Read(string serverId, string id, long offset)
+    {
+        // Looked up in the folder instead of made into a path, so no id can lead outside of it.
+        var folder = new DirectoryInfo(Folder(serverId));
+        var zip = folder.Exists ? folder.EnumerateFiles("*.zip").FirstOrDefault(f => f.Name == id + ".zip") : null;
+        return (zip == null ? null : FilePart.Read(zip, offset)) ?? throw new GameOperationException("That backup no longer exists.");
+    }
+
     public static string NewId(DateTime utc) => $"{utc.ToLocalTime():yyyy-MM-dd_HH-mm-ss}_{Guid.NewGuid().ToString("N")[..4]}";
 
     /// <summary>Zips the folder and checks the result. It only counts as a backup once that worked.</summary>

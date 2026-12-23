@@ -1,0 +1,247 @@
+@page "/instances/{InstanceId}/worlds/settings"
+@using System.Text.Json
+@using IgniteAPI.Games
+@using IgniteAPI.Machines
+@using IgniteWebUI.Components.WorldSettings
+@using WorldValues = IgniteAPI.Games.WorldSettings
+@layout InstanceLayout
+@implements IDisposable
+@inject InstanceManager Instances
+@inject InstanceCommandService Commands
+@inject MachineRegistry Machines
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<NavigationLock ConfirmExternalNavigation="HasChanges" OnBeforeInternalNavigation="ConfirmLeavingAsync" />
+
+<PageHeader Title="@($"Settings of '{World}'")" Description="@Description">
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ArrowBack" Href="@($"/instances/{InstanceId}/worlds")">Worlds</MudButton>
+</PageHeader>
+
+@if (_problem != null)
+{
+    <EmptyState Title="The settings can't be shown" Description="@_problem" IsProblem="true">
+        <MudButton Variant="Variant.Outlined" OnClick="LoadAsync">Try again</MudButton>
+    </EmptyState>
+}
+else if (_world == null)
+{
+    <Loading Text="Loading the world's settings..." />
+}
+else
+{
+    <div class="world-settings">
+        <nav class="panel" aria-label="Groups of settings">
+            <MudTextField @bind-Value="_search" Placeholder="Search all settings" Immediate="true" DebounceInterval="200" Clearable="true"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                          UserAttributes="@(new() { ["aria-label"] = "Search all settings" })" />
+            <div class="groups">
+                <button type="button" aria-pressed="@Pressed(ChangedGroup)" @onclick="() => Open(ChangedGroup)">
+                    Changed from default <span>@_world.Fields.Count(f => !IsStandard(f))</span>
+                </button>
+                @foreach (var group in Groups)
+                {
+                    <button type="button" @key="group" aria-pressed="@Pressed(group)" @onclick="() => Open(group)">
+                        @group <span>@_world.Fields.Count(f => f.Group == group)</span>
+                    </button>
+                }
+            </div>
+        </nav>
+
+        <div class="list">
+            @if (Shown.Count == 0)
+            {
+                <EmptyState Title="@(IsSearching ? "No setting matches your search" : "Every setting has its default value")"
+                            Description="@(IsSearching ? "Try fewer or other words. The search looks at names and descriptions." : null)" />
+            }
+            @foreach (var group in Shown.GroupBy(f => f.Group).OrderBy(g => Groups.ToList().IndexOf(g.Key)))
+            {
+                <section class="panel" @key="group.Key">
+                    <h3>@group.Key</h3>
+                    @foreach (var field in group)
+                    {
+                        <SettingRow @key="field.Key" Field="field" Value="Get(field)" ValueChanged="v => Set(field, v)"
+                                    IsUnsaved="IsUnsaved(field)" IsPending="IsRunning && _world.Pending.Contains(field.Key)" />
+                    }
+                </section>
+            }
+
+            <MudPaper Class="panel pa-3 save" Elevation="4">
+                <MudStack Row AlignItems="AlignItems.Center">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(_busy || !HasChanges)">Save</MudButton>
+                    @if (HasChanges)
+                    {
+                        <MudButton OnClick="() => _changes.Clear()" Disabled="_busy">Discard</MudButton>
+                        <MudText Typo="Typo.body2" Color="Color.Warning">@(_changes.Count == 1 ? "1 unsaved change" : $"{_changes.Count} unsaved changes")</MudText>
+                    }
+                    else if (IsRunning && _world.Pending.Count > 0)
+                    {
+                        <MudText Typo="Typo.body2">@(_world.Pending.Count == 1 ? "1 saved change waits" : $"{_world.Pending.Count} saved changes wait") for a restart.</MudText>
+                    }
+                </MudStack>
+            </MudPaper>
+        </div>
+    </div>
+}
+
+<style>
+    .world-settings { display: grid; grid-template-columns: 240px minmax(0, 860px); gap: 16px; align-items: start; }
+    .world-settings nav { position: sticky; top: 80px; padding: 12px; }
+    .world-settings .groups { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; }
+    .world-settings .groups button { display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; text-align: left; color: inherit; font-size: .875rem; border-radius: 6px; white-space: nowrap; }
+    .world-settings .groups button:first-child { margin-bottom: 8px; }
+    .world-settings .groups button span { color: var(--mud-palette-text-secondary); }
+    .world-settings .groups button:hover { background: var(--mud-palette-action-default-hover); }
+    .world-settings .groups button[aria-pressed=true] { color: var(--mud-palette-primary); background: color-mix(in srgb, var(--mud-palette-primary) 14%, transparent); }
+    .world-settings button:focus-visible { outline: 2px solid var(--mud-palette-primary); outline-offset: 1px; }
+    .world-settings .list { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    .world-settings section h3 { margin: 0; padding: 14px 16px 10px; font-size: 1rem; font-weight: 500; }
+    .world-settings .save { position: sticky; bottom: 0; z-index: 5; }
+    .setting-row { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 8px 24px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--mud-palette-lines-default); }
+    .setting-row h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; font-size: .9375rem; font-weight: 500; }
+    .setting-row p { margin: 2px 0 0; font-size: .8125rem; color: var(--mud-palette-text-secondary); overflow-wrap: anywhere; }
+    .setting-row .default { display: flex; flex-wrap: wrap; gap: 0 12px; }
+    .setting-row .default .changed { color: var(--mud-palette-text-primary); }
+    .setting-row .default button { color: var(--mud-palette-primary); }
+    .setting-row .default button:hover { text-decoration: underline; }
+    .setting-row.wide { grid-template-columns: minmax(0, 1fr); }
+    .setting-row .flags { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+    .number-map { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 8px 16px; justify-items: start; }
+    .number-map > div { display: grid; grid-template-columns: minmax(0, 1fr) 96px auto; gap: 8px; align-items: center; width: 100%; }
+
+    @@media (max-width: 959.98px) {
+        .world-settings { grid-template-columns: minmax(0, 1fr); }
+        .world-settings nav { position: static; }
+        .world-settings .groups { flex-direction: row; overflow-x: auto; }
+        .world-settings .groups button:first-child { margin-bottom: 0; }
+    }
+
+    @@media (max-width: 599.98px) {
+        .setting-row { grid-template-columns: minmax(0, 1fr); }
+    }
+</style>
+
+@code {
+    private const string ChangedGroup = "";
+
+    [Parameter] public string InstanceId { get; set; } = default!;
+    [SupplyParameterFromQuery] public string? World { get; set; }
+
+    private TorchInstance? _instance;
+    private WorldValues? _world;
+    private readonly Dictionary<string, JsonElement> _changes = [];
+    private (string Id, string? World) _loaded;
+    private string _group = "";
+    private string? _search;
+    private string? _problem;
+    private bool _busy;
+
+    // Settings that were changed back to their default stay in the list of changes until it is opened again.
+    private HashSet<string> _listed = [];
+
+    private IEnumerable<string> Groups => _world!.Fields.Select(f => f.Group).Distinct().OrderBy(g => g is "Others" or "Misc").ThenBy(g => g);
+
+    private bool HasChanges => _changes.Count > 0;
+
+    private bool IsSearching => !string.IsNullOrWhiteSpace(_search);
+
+    private bool IsRunning => _instance?.LoadedWorld is { Length: > 0 } loaded && loaded.Equals(World, StringComparison.OrdinalIgnoreCase);
+
+    private string Description => "Saved in the world itself, so backups and copies have them too. "
+        + (IsRunning ? "This world is running and uses changes after a restart." : "The world uses changes the next time it loads.");
+
+    private List<SettingField> Shown => IsSearching ? [.. _world!.Fields.Where(f => SettingText.Matches(f, _search!))]
+        : _group == ChangedGroup ? [.. _world!.Fields.Where(f => !IsStandard(f) || _listed.Contains(f.Key))]
+        : [.. _world!.Fields.Where(f => f.Group == _group)];
+
+    protected override void OnInitialized() => Instances.OnChange += OnInstanceChanged;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded == (InstanceId, World))
+            return;
+        _loaded = (InstanceId, World);
+        _changes.Clear();
+        await LoadAsync();
+        Open(_world == null ? ChangedGroup : Groups.First());
+    }
+
+    private async Task LoadAsync()
+    {
+        _problem = null;
+        _world = null;
+        _instance = Instances.GetInstanceByID(InstanceId);
+        if (_instance == null || string.IsNullOrEmpty(World))
+        {
+            _problem = _instance == null ? "That server doesn't exist." : "Open the settings from the list of worlds.";
+            return;
+        }
+
+        var result = await Machines.ExecuteAsync(_instance.MachineId, MachineOperations.GetWorldSettings, _instance.InstanceID, new WorldSettingsRequest { World = World });
+        if (result.Success)
+            _world = result.Data!.Value.Deserialize<WorldValues>(MachineProtocol.JsonOptions);
+        else
+            _problem = result.Message;
+    }
+
+    private void OnInstanceChanged(string id) => InvokeAsync(async () =>
+    {
+        // Compared because the status arrives every second. After a start, the changes that waited are in the world.
+        var before = IsRunning;
+        var current = Instances.GetInstanceByID(InstanceId);
+        if (current == null || current.InstanceID != id)
+            return;
+
+        _instance = current;
+        if (before == IsRunning || _world == null)
+            return;
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    public void Dispose() => Instances.OnChange -= OnInstanceChanged;
+
+    private void Open(string group)
+    {
+        _group = group;
+        _search = null;
+        _listed = _world == null || group != ChangedGroup ? [] : [.. _world.Fields.Where(f => !IsStandard(f)).Select(f => f.Key)];
+    }
+
+    private string Pressed(string group) => !IsSearching && _group == group ? "true" : "false";
+
+    private JsonElement Saved(SettingField field) => _world!.Values.TryGetValue(field.Key, out var value) ? value : field.Default ?? default;
+
+    private JsonElement Get(SettingField field) => _changes.TryGetValue(field.Key, out var value) ? value : Saved(field);
+
+    private bool IsUnsaved(SettingField field) => _changes.ContainsKey(field.Key);
+
+    private bool IsStandard(SettingField field) => field.Default is not { } standard || JsonElement.DeepEquals(standard, Get(field));
+
+    private void Set(SettingField field, JsonElement value)
+    {
+        if (JsonElement.DeepEquals(value, Saved(field)))
+            _changes.Remove(field.Key);
+        else
+            _changes[field.Key] = value;
+    }
+
+    private async Task ConfirmLeavingAsync(LocationChangingContext context)
+    {
+        if (HasChanges && !await Dialogs.ConfirmAsync("Leave without saving?", "Your changes to this world's settings are lost.", "Leave", cancelText: "Stay"))
+            context.PreventNavigation();
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        var result = await Commands.RunAsync(_instance, MachineOperations.SaveWorldSettings, new WorldSettingsChange { World = World!, Settings = new(_changes) });
+        _busy = false;
+        if (!result.Success)
+            return;
+
+        _changes.Clear();
+        Snackbar.Add(result.Message ?? "Saved.", Severity.Success);
+        await LoadAsync();
+    }
+}

@@ -55,6 +55,12 @@ namespace IgniteAPI.Machines
         public const string GetMods = "server.mods.get";
         public const string SetMods = "server.mods.set";
 
+        /// <summary>Takes a <see cref="WorldSettingsRequest"/> and answers with <see cref="WorldSettings"/>.</summary>
+        public const string GetWorldSettings = "server.world.settings.get";
+
+        /// <summary>Takes a <see cref="WorldSettingsChange"/>.</summary>
+        public const string SaveWorldSettings = "server.world.settings.save";
+
         /// <summary>Answered with a <see cref="PlayerList"/>. The manager asks the server's process with the same name.</summary>
         public const string GetPlayers = "server.players.get";
 
@@ -77,7 +83,7 @@ namespace IgniteAPI.Machines
         /// <summary>Lists the log files of a server, or of the manager itself when no server is given.</summary>
         public const string GetLogFiles = "logs.get";
 
-        /// <summary>Takes a <see cref="LogFileRequest"/> and returns a <see cref="LogFilePart"/>.</summary>
+        /// <summary>Takes a <see cref="LogFileRequest"/> and returns a <see cref="FilePart"/>.</summary>
         public const string ReadLogFile = "logs.read";
 
         public const string GetBackups = "backups.get";
@@ -87,6 +93,9 @@ namespace IgniteAPI.Machines
         public const string KeepBackup = "backups.keep";
         public const string DeleteBackup = "backups.delete";
         public const string SaveBackupOptions = "backups.options";
+
+        /// <summary>Takes a <see cref="BackupPartRequest"/> and returns a <see cref="FilePart"/> of the backup's zip.</summary>
+        public const string ReadBackup = "backups.read";
         public const string DismissUndo = "backups.dismiss";
     }
 

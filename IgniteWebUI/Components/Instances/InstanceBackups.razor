@@ -11,6 +11,7 @@
 @inject MachineRegistry Machines
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
+@inject NavigationManager Navigation
 
 <PageHeader Title="Backups" Description="Go back to an earlier moment when something goes wrong." />
 
@@ -94,6 +95,7 @@
                         <MudText Typo="Typo.body2" Class="mud-text-secondary">@ReadableSize(backup.SizeBytes)</MudText>
                         <MudButton Variant="Variant.Text" Color="Color.Primary" Disabled="IsBusy" OnClick="() => RestoreAsync(backup)">Restore</MudButton>
                         <MudMenu Icon="@Icons.Material.Filled.MoreHoriz" AriaLabel="@($"More for {When(backup.CreatedUtc)}")" Disabled="IsBusy">
+                            <MudMenuItem OnClick="() => DownloadAsync(backup)">Download</MudMenuItem>
                             <MudMenuItem OnClick="() => OpenAsWorldAsync(backup)">Open as a new world</MudMenuItem>
                             <MudMenuItem OnClick="() => KeepAsync(backup)">@(backup.Kept ? "Stop keeping forever" : "Keep forever")</MudMenuItem>
                             <MudMenuItem OnClick="() => DeleteAsync(backup)">Delete</MudMenuItem>
@@ -289,6 +291,13 @@
         _sending = false;
         if (result.Success)
             Snackbar.Add($"Added the world '{result.Message}'. You can choose it on the Worlds page. Your current world wasn't touched.", Severity.Success);
+    }
+
+    private async Task DownloadAsync(WorldBackup backup)
+    {
+        // Tried first, because a browser doesn't show why a download failed.
+        if (await SendAsync(MachineOperations.ReadBackup, new BackupPartRequest { BackupId = backup.Id }))
+            Navigation.NavigateTo(BackupDownloads.Link(_instance!.InstanceID, backup), forceLoad: true);
     }
 
     private Task KeepAsync(WorldBackup backup) =>

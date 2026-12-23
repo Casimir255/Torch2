@@ -11,7 +11,7 @@ using IgniteManager.Steam;
 namespace IgniteManager.Games.SE1;
 
 /// <summary>Space Engineers. Each server is an IgniteSE1 process, which loads the game and talks back over the link.</summary>
-public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGameMods, IWorldBackups, IPlayerMessages, IServerRequests
+public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGameMods, IWorldBackups, IPlayerMessages, IServerRequests, IWorldSettings
 {
     private const int DedicatedServerAppId = 298740;
     private const string World = "world";
@@ -34,6 +34,7 @@ public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGame
     private readonly MachineSteamCmd _steam;
     private readonly InstallUsage _installs;
     private readonly SE1ModStore _mods;
+    private readonly SE1SettingDescriptions _worldSettings;
 
     public GameDescriptor Descriptor { get; }
     public IReadOnlyList<IGameFeature> Features { get; }
@@ -44,6 +45,7 @@ public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGame
         _steam = steam;
         _installs = installs;
         _mods = mods;
+        _worldSettings = new SE1SettingDescriptions(HostPath);
         Features = SE1Features.Create();
 
         var reason = !OperatingSystem.IsWindows() ? "Space Engineers servers only run on Windows."
@@ -60,6 +62,7 @@ public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGame
             SupportsInstall = true,
             SupportsSetupMode = true,
             SupportsMods = true,
+            SupportsWorldSettings = true,
             SupportsPlugins = true,
             Settings =
             [
@@ -125,6 +128,37 @@ public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGame
         selection.World = WorldNames(server).FirstOrDefault(w => w.Equals(selection.World, StringComparison.OrdinalIgnoreCase))
             ?? throw new GameOperationException($"This server has no world called '{selection.World}'.");
         new SE1WorldMods(new SE1ServerFolder(server.DataDirectory)).Choose(selection);
+    }
+
+    public async Task<WorldSettings> GetWorldSettingsAsync(ServerContext server, string world, CancellationToken ct)
+    {
+        var (folder, name) = FindWorld(server, world);
+        return new SE1WorldSettings(folder).Read(name, await _worldSettings.GetAsync(InstallFolder(server), ct));
+    }
+
+    public async Task SaveWorldSettingsAsync(ServerContext server, WorldSettingsChange change, CancellationToken ct)
+    {
+        var (folder, name) = FindWorld(server, change.World);
+        var settings = await _worldSettings.GetAsync(InstallFolder(server), ct);
+
+        // Only what changed is checked. The world may have other values that the game's own limits don't allow.
+        var unknown = change.Settings.Keys.FirstOrDefault(key => settings.All(s => s.Field.Key != key));
+        if (unknown != null)
+            throw new GameOperationException($"The installed version of the game has no setting called '{unknown}'. Open the page again.");
+        var fields = settings.Select(s => s.Field).Where(f => change.Settings.ContainsKey(f.Key)).ToList();
+        if (!SettingValues.TryMerge(fields, new Dictionary<string, JsonElement>(), change.Settings, out var values, out var error))
+            throw new GameOperationException(error);
+        SettingValues.KeepEmptyTexts(fields, values);
+        new SE1WorldSettings(folder).Change(name, settings, values);
+    }
+
+    private static (SE1ServerFolder Folder, string World) FindWorld(ServerContext server, string world)
+    {
+        var folder = new SE1ServerFolder(server.DataDirectory);
+        var name = folder.GetWorldNames().FirstOrDefault(w => w.Equals(world, StringComparison.OrdinalIgnoreCase))
+            ?? throw new GameOperationException(
+                $"This server has no world called '{world}'. A new server creates its first world when it starts for the first time.");
+        return (folder, name);
     }
 
     /// <summary>The server's worlds. A new server has none yet, but mods can already be chosen for its first one.</summary>
@@ -202,7 +236,11 @@ public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGame
     {
         // The mods chosen for the world, and which choice is already in it. They only make sense together.
         ["mods.json"] = ModsFile(server, world, ".json"),
-        ["mods.applied"] = ModsFile(server, world, ".applied")
+        ["mods.applied"] = ModsFile(server, world, ".applied"),
+
+        // Changed settings that wait for the world's next start.
+        ["settings.json"] = Settings(server).PendingFile(world),
+        ["settings.applying.json"] = Settings(server).ApplyingFile(world)
     };
 
     public bool HasPendingMods(ServerContext server, string world)
@@ -242,6 +280,8 @@ public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGame
 
     private static string ModsFile(ServerContext server, string world, string extension) =>
         Path.Combine(server.DataDirectory, "WorldMods", world + extension);
+
+    private static SE1WorldSettings Settings(ServerContext server) => new(new SE1ServerFolder(server.DataDirectory));
 
     private static IServerLink Link(ServerContext server) =>
         server.Link ?? throw new GameOperationException("The server isn't running.");

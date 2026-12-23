@@ -175,6 +175,26 @@ public sealed class ServerSupervisor(
         }
     }
 
+    public Task<WorldSettings> GetWorldSettingsAsync(string serverId, string world, CancellationToken ct)
+    {
+        var server = GetUpgraded(serverId);
+        return WorldSettings(server).GetWorldSettingsAsync(server.CreateContext(), world, ct);
+    }
+
+    public async Task SaveWorldSettingsAsync(string serverId, WorldSettingsChange change, CancellationToken ct)
+    {
+        await _changes.WaitAsync(ct);
+        try
+        {
+            var server = GetUpgraded(serverId);
+            await WorldSettings(server).SaveWorldSettingsAsync(server.CreateContext(), change, ct);
+        }
+        finally
+        {
+            _changes.Release();
+        }
+    }
+
     public List<PluginStatus> GetPlugins(string serverId)
     {
         var server = Get(serverId);
@@ -247,6 +267,9 @@ public sealed class ServerSupervisor(
 
     private static IGameMods Mods(ManagedServer server) =>
         server.Game as IGameMods ?? throw new GameOperationException($"{server.Game.Descriptor.Name} doesn't support mod lists.");
+
+    private static IWorldSettings WorldSettings(ManagedServer server) =>
+        server.Game as IWorldSettings ?? throw new GameOperationException($"The worlds of {server.Game.Descriptor.Name} have no settings.");
 
     public async Task DeleteAsync(string serverId)
     {

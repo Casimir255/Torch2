@@ -62,7 +62,7 @@ public sealed class LogTests : IDisposable
         var copy = new MemoryStream();
         while (LogFolder.Read(_folder, "Keen-2026-01-01.log", copy.Length) is { Data.Length: > 0 } part)
         {
-            Assert.True(part.Data.Length <= LogFolder.PartSize);
+            Assert.True(part.Data.Length <= FilePart.MaxSize);
             Assert.Equal(content.Length, part.Size);
             copy.Write(part.Data);
         }
