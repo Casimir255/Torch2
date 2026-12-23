@@ -7,7 +7,6 @@ using IgniteWebUI.Configs;
 using IgniteWebUI.Services.InstanceServices;
 using IgniteWebUI.Services.Machines;
 using Microsoft.AspNetCore.Http.Features;
-using Microsoft.Net.Http.Headers;
 
 namespace IgniteWebUI.Logging
 {
@@ -70,33 +69,17 @@ namespace IgniteWebUI.Logging
         }
 
         /// <returns>The piece of the file that starts at the offset, or the reason why there is none.</returns>
-        public async Task<(LogFilePart? Part, string? Problem)> ReadAsync(LogPlace place, string name, long offset)
+        public async Task<(FilePart? Part, string? Problem)> ReadAsync(LogPlace place, string name, long offset)
         {
             if (place.Kind == LogPlaceKind.Website)
                 return LogFolder.Read(WebsiteFolder, name, offset) is { } part ? (part, null) : (null, "That log file no longer exists.");
 
-            return await AskAsync<LogFilePart>(place, MachineOperations.ReadLogFile, new LogFileRequest { Name = name, Offset = offset });
+            return await AskAsync<FilePart>(place, MachineOperations.ReadLogFile, new LogFileRequest { Name = name, Offset = offset });
         }
 
         /// <summary>Writes a file as it is right now. The piece is its first one. Returns false when the rest can't be read any more.</summary>
-        public async Task<bool> CopyAsync(LogPlace place, string name, LogFilePart? part, Stream target, CancellationToken ct)
-        {
-            // The file can grow in the meantime. People get what was there when they asked.
-            var size = part?.Size ?? 0;
-            for (long offset = 0; offset < size;)
-            {
-                if (part is not { Data.Length: > 0 })
-                    return false;
-
-                var count = (int)Math.Min(size - offset, part.Data.Length);
-                await target.WriteAsync(part.Data.AsMemory(0, count), ct);
-                offset += count;
-                if (offset < size)
-                    (part, _) = await ReadAsync(place, name, offset);
-            }
-
-            return true;
-        }
+        public Task<bool> CopyAsync(LogPlace place, string name, FilePart? part, Stream target, CancellationToken ct) =>
+            FileDownloads.CopyAsync(part, async offset => (await ReadAsync(place, name, offset)).Part, target, ct);
 
         private async Task<(T? Data, string? Problem)> AskAsync<T>(LogPlace place, string operation, object? payload) where T : class
         {
@@ -126,7 +109,7 @@ namespace IgniteWebUI.Logging
                 if (part == null)
                     return Results.Text(problem, statusCode: StatusCodes.Status404NotFound);
 
-                SetHeaders(http.Response, MediaTypeNames.Text.Plain + "; charset=utf-8", $"{place.Name} {name}");
+                FileDownloads.SetHeaders(http.Response, MediaTypeNames.Text.Plain + "; charset=utf-8", $"{place.Name} {name}");
                 http.Response.ContentLength = part.Size;
                 if (!await files.CopyAsync(place, name, part, http.Response.Body, http.RequestAborted))
                     http.Abort(); // Too late for an error page, but the browser shows that the download failed.
@@ -142,7 +125,7 @@ namespace IgniteWebUI.Logging
                     return Results.NotFound();
 
                 var missing = lists.Where(l => l.Found.Problem != null).Select(l => $"{l.Place.Name}: {l.Found.Problem}").ToList();
-                SetHeaders(http.Response, MediaTypeNames.Application.Zip, $"{(server == null ? "Logs" : places[0].Name)} {day:yyyy-MM-dd}.zip");
+                FileDownloads.SetHeaders(http.Response, MediaTypeNames.Application.Zip, $"{(server == null ? "Logs" : places[0].Name)} {day:yyyy-MM-dd}.zip");
 
                 // ZipArchive still ends each file with a few small writes that aren't asynchronous.
                 if (http.Features.Get<IHttpBodyControlFeature>() is { } body)
@@ -157,8 +140,8 @@ namespace IgniteWebUI.Logging
                 {
                     if (!folders.TryGetValue(place, out var folder))
                     {
-                        folder = FileName(place.Name);
-                        folders[place] = folder = folders.ContainsValue(folder) ? $"{folder} {FileName(place.Id)}" : folder;
+                        folder = FileDownloads.FileName(place.Name);
+                        folders[place] = folder = folders.ContainsValue(folder) ? $"{folder} {FileDownloads.FileName(place.Id)}" : folder;
                     }
 
                     var (part, problem) = await files.ReadAsync(place, file.Name, 0);
@@ -182,19 +165,5 @@ namespace IgniteWebUI.Logging
                 return Results.Empty;
             });
         }
-
-        private static void SetHeaders(HttpResponse response, string type, string fileName)
-        {
-            response.ContentType = type;
-            response.Headers.CacheControl = "no-store";
-            response.Headers.XContentTypeOptions = "nosniff";
-            var disposition = new ContentDispositionHeaderValue("attachment");
-            disposition.SetHttpFileName(FileName(fileName));
-            response.Headers.ContentDisposition = disposition.ToString();
-        }
-
-        // Written out, because Linux allows characters that Windows can't save. Dots alone would lead to another folder.
-        private static string FileName(string name) =>
-            string.Concat(name.Select(c => c < ' ' || "\\/:*?\"<>|".Contains(c) ? '_' : c)).Trim(' ', '.') is { Length: > 0 } safe ? safe : "_";
     }
 }

@@ -114,6 +114,13 @@ namespace IgniteAPI.Machines
         public bool Keep { get; set; }
     }
 
+    /// <summary>For <see cref="MachineOperations.ReadBackup"/>.</summary>
+    public class BackupPartRequest
+    {
+        public string BackupId { get; set; } = "";
+        public long Offset { get; set; }
+    }
+
     public class DeleteServerRequest
     {
         public bool DeleteBackups { get; set; }
