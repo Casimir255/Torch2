@@ -314,6 +314,14 @@ public sealed class ServerSupervisor(
         return await feature.InvokeAsync(context, action.Id, args, ct);
     }
 
+    public Task<PlayerList> GetPlayersAsync(string serverId, CancellationToken ct)
+    {
+        var server = Get(serverId);
+        var feature = server.Game.Features.OfType<IPlayerFeature>().FirstOrDefault()
+            ?? throw new GameOperationException($"{server.Game.Descriptor.Name} can't show its players.");
+        return feature.GetPlayersAsync(server.CreateContext(), ct);
+    }
+
     internal void RaiseEvent(ServerEvent serverEvent) => EventRaised?.Invoke(serverEvent);
 
     private ManagedServer GetUpgraded(string serverId)

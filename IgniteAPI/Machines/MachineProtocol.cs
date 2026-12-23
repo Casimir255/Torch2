@@ -61,6 +61,9 @@ namespace IgniteAPI.Machines
         /// <summary>Takes a <see cref="WorldSettingsChange"/>.</summary>
         public const string SaveWorldSettings = "server.world.settings.save";
 
+        /// <summary>Answered with a <see cref="PlayerList"/>. The manager asks the server's process with the same name.</summary>
+        public const string GetPlayers = "server.players.get";
+
         public const string GetPlugins = "plugins.get";
 
         /// <summary>Takes a <see cref="PluginChoice"/>. Adds the plugin to the server, or changes how it is used.</summary>
@@ -73,6 +76,15 @@ namespace IgniteAPI.Machines
         public const string OpenPluginPage = PluginRequests.OpenPage;
         public const string RunPluginPageAction = PluginRequests.RunPageAction;
         public const string CallPlugin = PluginRequests.Call;
+
+        /// <summary>Takes a <see cref="PerformanceRequest"/>. Without a server it is about the whole machine.</summary>
+        public const string GetPerformance = "performance.get";
+
+        /// <summary>Lists the log files of a server, or of the manager itself when no server is given.</summary>
+        public const string GetLogFiles = "logs.get";
+
+        /// <summary>Takes a <see cref="LogFileRequest"/> and returns a <see cref="LogFilePart"/>.</summary>
+        public const string ReadLogFile = "logs.read";
 
         public const string GetBackups = "backups.get";
         public const string CreateBackup = "backups.create";

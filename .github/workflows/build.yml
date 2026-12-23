@@ -107,3 +107,34 @@ jobs:
             throw
           }
           "Published $($release.html_url)"
+
+  # Posts releases and failures to Discord, and passing builds too when the repository variable NOTIFY_BUILDS is "true".
+  # Needs the secret DISCORD_WEBHOOK_URL.
+  notify:
+    needs: [build, release]
+    if: always()
+    runs-on: [self-hosted, windows, x64]
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # For the failed steps.
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # For the list of changes.
+          sparse-checkout: .github/scripts
+
+      - name: Post to Discord
+        shell: powershell
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_USERNAME: ${{ vars.DISCORD_USERNAME }}
+          DISCORD_AVATAR_URL: ${{ vars.DISCORD_AVATAR_URL }}
+          NOTIFY_BUILDS: ${{ vars.NOTIFY_BUILDS }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          RELEASE_RESULT: ${{ needs.release.result }}
+          VERSION: ${{ needs.build.outputs.version }}
+          BEFORE_SHA: ${{ github.event.before }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: .\.github\scripts\Send-DiscordNotification.ps1

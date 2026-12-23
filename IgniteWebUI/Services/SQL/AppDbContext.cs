@@ -16,6 +16,7 @@ namespace IgniteWebUI.Services.SQL
 
         public DbSet<Machine> Machines { get; set; }
         public DbSet<User> Users { get; set; }
+        public DbSet<KnownPlayer> KnownPlayers { get; set; }
 
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
         {
@@ -31,6 +32,7 @@ namespace IgniteWebUI.Services.SQL
         {
             // Configured here because IgniteAPI, where the class lives, has no reference to EF Core.
             modelBuilder.Entity<ConfiguredInstance>().HasKey(i => i.InstanceID);
+            modelBuilder.Entity<KnownPlayer>().HasKey(p => new { p.ServerId, p.PlayerId });
             modelBuilder.Entity<User>().Property(u => u.Name).UseCollation("NOCASE");
         }
 

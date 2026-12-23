@@ -40,7 +40,8 @@ internal class FakeGame : IGameModule, IWorldBackups, IPlayerMessages, IServerRe
                 new() { Id = "fail", Name = "Fail" },
                 new() { Id = "slow", Name = "Slow" }
             ]
-        }, "test")
+        }, "test"),
+        new LinkPlayersFeature(new ActionDescriptor { Id = "kick", Name = "Kick" })
     ];
 
     public GameDescriptor Descriptor { get; } = new()

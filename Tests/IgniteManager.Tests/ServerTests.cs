@@ -102,6 +102,27 @@ public sealed class ServerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Players_ComeFromTheServerAndCanBeKicked()
+    {
+        var server = await _env.CreateAsync();
+        var id = server.Definition.Id;
+        Assert.Contains("isn't running", (await Assert.ThrowsAsync<GameOperationException>(() => _env.Supervisor.GetPlayersAsync(id, Ct))).Message);
+
+        await server.StartAsync(LaunchMode.Normal);
+        await WaitForAsync(server, ServerState.Running);
+        var player = Assert.Single((await _env.Supervisor.GetPlayersAsync(id, Ct)).Players);
+        Assert.Equal(("7", "Ann", true), (player.Id, player.Name, player.IsOnline));
+
+        Task<string?> Kick(object args) => _env.Supervisor.InvokeFeatureAsync(
+            id, new FeatureRequest { Feature = WellKnownFeatures.Players, Action = "kick", Args = Args(args) }, Ct);
+        Assert.Equal("players.kick {\"player\":\"7\"}", await Kick(new { player = "7" }));
+        Assert.Equal("Player is required.", (await Assert.ThrowsAsync<GameOperationException>(() => Kick(new { }))).Message);
+
+        var app = await _env.CreateAsync("app:echo", port: 1009);
+        await Assert.ThrowsAsync<GameOperationException>(() => _env.Supervisor.GetPlayersAsync(app.Definition.Id, Ct));
+    }
+
+    [Fact]
     public async Task Crash_RestartsTheServer()
     {
         var server = await _env.CreateAsync(restartOnCrash: true);

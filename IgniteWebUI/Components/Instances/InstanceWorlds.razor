@@ -138,7 +138,8 @@
         InstanceManager.OnChange += OnInstanceUpdated;
 
         await LoadModsAsync();
-        await CommandService.SendCommand(_instance, "Config/Worlds/List");
+        if (_instance is { ServerStatus: not (ServerStatusEnum.Stopped or ServerStatusEnum.Offline) })
+            await CommandService.SendCommand(_instance, "Config/Worlds/List");
     }
 
     private void OnInstanceUpdated(string updatedId)

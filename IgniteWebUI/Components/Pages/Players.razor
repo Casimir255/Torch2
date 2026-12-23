@@ -1,0 +1,203 @@
+@page "/players"
+@inherits RefreshingComponent
+@inject PlayerDirectory Directory
+@inject InstanceManager Instances
+
+@* The website's own record of who plays where, so it also has the players of servers that aren't running. *@
+<PageHeader Title="Players" Description="Everyone who has been on your servers. Choose one to see all their servers." />
+
+@if (_players == null)
+{
+    <Loading Text="Loading the players..." />
+    return;
+}
+
+@if (_players.Count == 0)
+{
+    <EmptyState Title="No players yet" Description="They show here once one of your servers has run and somebody has been on it." Icon="@Icons.Material.Outlined.People" />
+    return;
+}
+
+<MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Spacing="3" Class="mb-3">
+    <MudToggleGroup T="Shown" @bind-Value="_shown" Color="Color.Primary" Size="Size.Small" CheckMark="false" Style="flex: none">
+        <MudToggleItem Value="Shown.Online">Online (@_players.Count(p => p.IsOnline))</MudToggleItem>
+        <MudToggleItem Value="Shown.Everyone">Everyone (@_players.Count)</MudToggleItem>
+        <MudToggleItem Value="Shown.Banned">Banned (@_players.Count(p => p.Bans > 0))</MudToggleItem>
+    </MudToggleGroup>
+    <MudTextField @bind-Value="_search" Placeholder="Search by name or ID" Immediate="true" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                  Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Style="max-width: 320px"
+                  UserAttributes="@(new() { ["aria-label"] = "Search players" })" />
+</MudStack>
+
+<MudTable T="PlayerOverview" Items="Rows" Elevation="0" Class="panel player-list" Dense="true" Hover="true" Breakpoint="Breakpoint.None" RowsPerPage="50"
+          OnRowClick="args => Toggle(args.Item)" RowStyle="cursor: pointer">
+    <HeaderContent>
+        <MudTh>Player</MudTh>
+        <MudTh>ID</MudTh>
+        <MudTh>Status</MudTh>
+        <MudTh>Last server</MudTh>
+        <MudTh></MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd Class="player-name"><b>@Name(context)</b></MudTd>
+        <MudTd Class="player-id">
+            @if (context.ProfileUrl is { } url && url.StartsWith("https://"))
+            {
+                <a href="@url" target="_blank" rel="noopener noreferrer" title="Open the profile" @onclick:stopPropagation="true">@context.Id</a>
+            }
+            else
+            {
+                @context.Id
+            }
+        </MudTd>
+        <MudTd Class="player-status">
+            @if (context.Bans > 0)
+            {
+                <span class="mr-2"><StatusBadge Color="Color.Error" Text="@(context.Servers.Count == 1 ? "Banned" : $"Banned on {context.Bans} of {context.Servers.Count}")" /></span>
+            }
+            @if (context.IsOnline)
+            {
+                <StatusBadge Color="Color.Success" Text="Online" />
+            }
+            else
+            {
+                <span class="muted small">@Seen(context.LastSeen)</span>
+            }
+        </MudTd>
+        <MudTd Class="player-rank">
+            @if (context.LastSeen != null)
+            {
+                <a href="@Link(context.Latest)" @onclick:stopPropagation="true">@context.Latest.ServerName</a>
+            }
+            @if (context.Servers.Count > 1)
+            {
+                <span class="muted small ml-2">+@(context.Servers.Count - 1) more</span>
+            }
+        </MudTd>
+        <MudTd Class="player-menu">
+            @* The button keeps its click to itself, so the row doesn't also get it. *@
+            <MudIconButton OnClick="() => Toggle(context)" Icon="@(IsOpen(context) ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)" Size="Size.Small"
+                           aria-label="@($"Servers of {Name(context)}")" aria-expanded="@(IsOpen(context) ? "true" : "false")" />
+        </MudTd>
+    </RowTemplate>
+    <ChildRowContent>
+        @if (IsOpen(context))
+        {
+            <tr class="player-servers">
+                <td colspan="5">
+                    @foreach (var server in context.Servers)
+                    {
+                        <div @key="server.Player.ServerId">
+                            <a href="@Link(server)">@server.ServerName</a>
+                            @if (server.IsOnline)
+                            {
+                                <StatusBadge Color="Color.Success" Text="Online" />
+                            }
+                            else
+                            {
+                                <span class="muted small">@Seen(server.Player.LastSeen)</span>
+                            }
+                            <span class="small">@server.Player.Rank</span>
+                            @if (server.Player.IsBanned)
+                            {
+                                <StatusBadge Color="Color.Error" Text="Banned" />
+                            }
+                        </div>
+                    }
+                </td>
+            </tr>
+        }
+    </ChildRowContent>
+    <NoRecordsContent>@Nobody</NoRecordsContent>
+    <PagerContent>
+        @if (Rows.Count > 50)
+        {
+            <MudTablePager PageSizeOptions="[50, 100, 250]" />
+        }
+    </PagerContent>
+</MudTable>
+
+<PlayerTableStyle />
+<style>
+    .player-servers td { padding: 4px 16px 10px 32px; border-bottom: 1px solid var(--mud-palette-table-lines); }
+    .player-servers div { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 3px 0; }
+
+    @@media (max-width: 700px) {
+        .player-servers, .player-servers td { display: block; }
+    }
+</style>
+
+@code {
+    private enum Shown { Online, Everyone, Banned }
+
+    private List<PlayerOverview>? _players;
+    private readonly HashSet<string> _open = [];
+    private Shown _shown = Shown.Everyone;
+    private string? _search;
+    private Timer? _timer;
+    private int _stale = 1;
+
+    private List<PlayerOverview> Rows => _players!
+        .Where(p => _shown switch { Shown.Online => p.IsOnline, Shown.Banned => p.Bans > 0, _ => true })
+        .Where(p => string.IsNullOrWhiteSpace(_search)
+            || p.Servers.Any(s => s.Player.Name.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase)) || p.Id.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase))
+        .OrderByDescending(p => p.IsOnline).ThenByDescending(p => p.IsOnline ? null : p.LastSeen).ThenBy(Name, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
+    private string Nobody => !string.IsNullOrWhiteSpace(_search) ? "No player matches the search."
+        : _shown == Shown.Online ? "Nobody is online right now." : "Nobody is banned.";
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Servers report every second, so the list is read at most every few seconds.
+        Directory.Changed += MarkStale;
+        Instances.OnChange += OnServerChanged;
+        OnRemoved(() =>
+        {
+            Directory.Changed -= MarkStale;
+            Instances.OnChange -= OnServerChanged;
+            _timer?.Dispose();
+        });
+        await LoadAsync();
+        _timer = new Timer(_ => _ = InvokeAsync(LoadAsync), null, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3));
+    }
+
+    private readonly Dictionary<string, ServerStatusEnum> _statuses = [];
+
+    private void MarkStale() => Interlocked.Exchange(ref _stale, 1);
+
+    /// <summary>Nobody is online any more on a server that stopped.</summary>
+    private void OnServerChanged(string serverId)
+    {
+        var status = Instances.ActiveInstances.TryGetValue(serverId, out var server) ? server.ServerStatus : ServerStatusEnum.Offline;
+        lock (_statuses)
+        {
+            if (_statuses.TryGetValue(serverId, out var before) && before == status)
+                return;
+            _statuses[serverId] = status;
+        }
+
+        MarkStale();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (Interlocked.Exchange(ref _stale, 0) == 0)
+            return;
+        _players = await Directory.GetAsync();
+        StateHasChanged();
+    }
+
+    private static string Name(PlayerOverview player) => player.Name.Length > 0 ? player.Name : "Unknown name";
+    private static string Key(PlayerOverview player) => $"{player.Latest.Player.GameId}/{player.Id}";
+    private static string Seen(DateTime? time) => time is { } seen ? $"Last seen {Display.Ago(seen)}" : "Never seen";
+    private static string Link(PlayerOnServer server) => $"/instances/{server.Player.ServerId[^6..]}/players";
+
+    private bool IsOpen(PlayerOverview player) => _open.Contains(Key(player));
+
+    private void Toggle(PlayerOverview? player)
+    {
+        if (player != null && !_open.Remove(Key(player)))
+            _open.Add(Key(player));
+    }
+}

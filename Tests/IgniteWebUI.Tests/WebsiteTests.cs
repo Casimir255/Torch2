@@ -11,11 +11,13 @@ using IgniteManager.Configs;
 using IgniteManager.Panel;
 using IgniteManager.Servers;
 using IgniteWebUI.Configs;
+using IgniteWebUI.Logging;
 using IgniteWebUI.Services.Accounts;
 using IgniteWebUI.Services.InstanceServices;
 using IgniteWebUI.Services.Machines;
 using IgniteWebUI.Services.ModServices;
 using IgniteWebUI.Services.Plugins;
+using IgniteWebUI.Services.Setup;
 using IgniteWebUI.Models.DTOs;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.SignalR.Client;
@@ -187,6 +189,47 @@ public sealed partial class WebsiteTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task SetupGuide_LeadsFromTheFirstUserToARunningServer()
+    {
+        using var browser = Browser();
+        var created = await SubmitAsync(browser, "/setup",
+            ("Form.Code", Get<SetupCode>().Value), ("Form.Name", "Garrison"), ("Form.Password", Password), ("Form.Repeat", Password));
+        Assert.EndsWith("/setup-guide", created.Headers.Location!.ToString());
+        Assert.Contains("Waiting for the manager", await browser.GetStringAsync("/setup-guide"));
+        Assert.Contains("href=\"/setup-guide\"", await browser.GetStringAsync("/"));
+
+        using var manager = await StartManagerAsync();
+        await WaitAsync(() => Get<MachineRegistry>().Machines.Count == 1, "the machine");
+        Assert.Contains("Create server", await browser.GetStringAsync("/setup-guide"));
+
+        var machine = Get<MachineRegistry>().Machines.Single();
+        var result = await Get<MachineRegistry>().ExecuteAsync(machine.Id, MachineOperations.CreateServer, payload: new CreateServerRequest
+        {
+            GameId = "app:echo",
+            Configuration = new() { Name = "First", Settings = new() { ["port"] = JsonSerializer.SerializeToElement(27016) } }
+        });
+        Assert.True(result.Success, result.Message);
+        await WaitAsync(() => !Get<InstanceManager>().ActiveInstances.IsEmpty, "the server");
+        Assert.Contains("Start server", await browser.GetStringAsync("/setup-guide"));
+
+        var server = Get<InstanceManager>().ActiveInstances.Values.Single();
+        await Get<MachineRegistry>().ExecuteAsync(machine.Id, MachineOperations.StartServer, server.InstanceID);
+        await WaitAsync(() => !Get<SetupGuide>().IsUnfinished, "the guide to end");
+        Assert.Contains("Your server is running", await browser.GetStringAsync("/setup-guide"));
+        Assert.DoesNotContain("href=\"/setup-guide\"", await browser.GetStringAsync("/"));
+        await manager.StopAsync();
+    }
+
+    [Fact]
+    public async Task SetupGuide_DoesNotShowOnAWebsiteFromBeforeIt()
+    {
+        await CreateUserAsync();
+        using var browser = Browser();
+        await SignInAsync(browser, Password);
+        Assert.DoesNotContain("href=\"/setup-guide\"", await browser.GetStringAsync("/"));
+    }
+
+    [Fact]
     public async Task Login_ChecksThePasswordAndEndsWhenItChanges()
     {
         var id = await CreateUserAsync();
@@ -318,7 +361,7 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         await connection.InvokeAsync(MachineProtocol.Hello, new MachineInfo
         {
             MachineName = "Box",
-            Games = [Game("full", WellKnownFeatures.Worlds, WellKnownFeatures.Chat, WellKnownFeatures.Backups, "jobs"), Game("plain")],
+            Games = [Game("full", WellKnownFeatures.Worlds, WellKnownFeatures.Chat, WellKnownFeatures.Players, WellKnownFeatures.Backups, "jobs"), Game("plain")],
             Servers =
             [
                 new() { Id = "00000000-0000-0000-0000-000000aaaaaa", Name = "Full", GameId = "full" },
@@ -334,6 +377,8 @@ public sealed partial class WebsiteTests : IAsyncLifetime
 
         Assert.Contains("/instances/AAAAAA/worlds", links);
         Assert.Contains("/instances/AAAAAA/backups", links);
+        Assert.Contains("/instances/AAAAAA/players", links);
+        Assert.DoesNotContain("/instances/BBBBBB/players", links);
         Assert.Contains("/instances/AAAAAA/plugins", links);
         Assert.DoesNotContain("/instances/BBBBBB/plugins", links);
         Assert.Contains("/instances/AAAAAA/features/jobs", links);
@@ -409,6 +454,9 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         await WaitAsync(() => logs.GetHistory(ids[0]).Any(l => l.Message == "echo hi"), "the log line");
         Assert.DoesNotContain(logs.GetHistory(ids[1]), l => l.Message == "echo hi");
 
+        var performance = await Run(MachineOperations.GetPerformance, ids[0], new PerformanceRequest());
+        Assert.Equal(ids.Order(), performance.Data!.Value.Deserialize<PerformanceReport>(MachineProtocol.JsonOptions)!.Servers.Select(s => s.ServerId).Order());
+
         await Run(MachineOperations.StopServer, ids[0]);
         await WaitAsync(() => instances.GetInstanceByID(ids[0])?.ServerStatus == ServerStatusEnum.Stopped, "the first server to stop");
         Assert.Equal(ServerStatusEnum.Running, instances.GetInstanceByID(ids[1])!.ServerStatus);
@@ -430,6 +478,74 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         Assert.Equal(ServerState.Running, manager.Services.GetRequiredService<ServerSupervisor>().Get(ids[1]).State);
 
         await manager.StopAsync();
+    }
+
+    [Fact]
+    public async Task LogFiles_AreSavedFromEveryMachine()
+    {
+        using var manager = await StartManagerAsync();
+        await WaitAsync(() => Get<MachineRegistry>().Machines.Count == 1, "the manager to connect");
+        var server = await manager.Services.GetRequiredService<ServerSupervisor>().CreateAsync(new CreateServerRequest
+        {
+            GameId = "app:echo",
+            Configuration = new() { Name = "Echo: one", Settings = { ["port"] = SettingValues.ToElement(1003) } }
+        });
+        var id = server.Definition.Id;
+        await WaitAsync(() => Get<InstanceManager>().GetInstanceByID(id) != null, "the server");
+
+        var files = Get<LogFileService>();
+        var place = files.FindServer(id)!;
+        Assert.Empty((await files.ListAsync(place)).Files);
+
+        // Big enough to need several parts.
+        var content = new byte[LogFolder.PartSize * 2 + 12345];
+        new Random(1).NextBytes(content);
+        var data = Path.Combine(_folder, "manager", "Servers", id, "data");
+        Directory.CreateDirectory(Path.Combine(data, "Logs"));
+        await File.WriteAllBytesAsync(Path.Combine(data, "Logs", "Keen-2026-01-01.log"), content);
+        await File.WriteAllTextAsync(Path.Combine(data, "secret.log"), "secret");
+        var file = Assert.Single((await files.ListAsync(place)).Files);
+        Assert.Equal(content.Length, file.Size);
+
+        await CreateUserAsync();
+        using var browser = Browser();
+        Assert.Equal(HttpStatusCode.Redirect, (await browser.GetAsync(place.Link(file))).StatusCode);
+
+        await SignInAsync(browser, Password);
+        var response = await browser.GetAsync(place.Link(file));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(content, await response.Content.ReadAsByteArrayAsync());
+        Assert.Equal("attachment", response.Content.Headers.ContentDisposition!.DispositionType);
+
+        foreach (var name in new[] { "secret.log", "../secret.log", "..\\\\secret.log" })
+            Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync(place.Link(new LogFileInfo { Name = name }))).StatusCode);
+
+        // A day's files come together, whenever they were last written, and only those.
+        await File.WriteAllTextAsync(Path.Combine(data, "Logs", "ignite-2026-01-01.log"), "hello");
+        await File.WriteAllTextAsync(Path.Combine(data, "Logs", "ignite-2026-01-02.log"), "other day");
+        var day = new DateOnly(2026, 1, 1);
+        foreach (var link in new[] { LogDownloads.DayLink(day, id), LogDownloads.DayLink(day, null) })
+        {
+            using var zip = new ZipArchive(new MemoryStream(await browser.GetByteArrayAsync(link)));
+            Assert.Equal(["Echo_ one/Keen-2026-01-01.log", "Echo_ one/ignite-2026-01-01.log"], zip.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal));
+            var copy = new MemoryStream();
+            await using (var entry = zip.GetEntry("Echo_ one/Keen-2026-01-01.log")!.Open())
+                await entry.CopyToAsync(copy);
+            Assert.Equal(content, copy.ToArray());
+        }
+
+        using (var stranger = Browser())
+            Assert.Equal(HttpStatusCode.Redirect, (await stranger.GetAsync(LogDownloads.DayLink(day, id))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync(LogDownloads.DayLink(day.AddDays(5), id))).StatusCode);
+
+        // The machine's own files and the website's can be asked for too.
+        Assert.Equal([LogPlaceKind.Server, LogPlaceKind.Machine, LogPlaceKind.Website], files.GetPlaces().Select(p => p.Kind));
+        foreach (var other in files.GetPlaces())
+            Assert.Null((await files.ListAsync(other)).Problem);
+
+        await manager.StopAsync();
+        await WaitAsync(() => Get<MachineRegistry>().Machines.Count == 0, "the manager to go");
+        Assert.Equal("The machine isn't connected.", (await files.ListAsync(place)).Problem);
     }
 
     [Fact]

@@ -95,6 +95,9 @@ link.RequestReceived = async (name, payload) =>
             link.Send(LinkNames.Alive, payload);
             return null;
 
+        case MachineOperations.GetPlayers:
+            return new PlayerList { Players = [new() { Id = "7", Name = "Ann", IsOnline = true, Actions = ["kick"] }] };
+
         case "announce":
             link.Send("announced", payload);
             return 2;

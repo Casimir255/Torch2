@@ -1,0 +1,39 @@
+@using System.Text.Json
+@using IgniteAPI.Games
+@using IgniteAPI.Machines
+@inject MachineRegistry Machines
+
+@* Only what a first server needs. Everything else has a default and is on the server's settings page. *@
+<MudTextField @bind-Value="_configuration.Name" Label="Server name" Variant="Variant.Outlined" MaxLength="100" Immediate="true" />
+<SettingsForm Fields="Game.Settings.Where(f => f.Group.Length == 0).ToList()" Values="_configuration.Settings" Creating="true" />
+
+@if (_problem != null)
+{
+    <MudAlert Severity="Severity.Error">@_problem</MudAlert>
+}
+
+<div>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateAsync" Disabled="@(_busy || string.IsNullOrWhiteSpace(_configuration.Name))">Create server</MudButton>
+</div>
+<p class="muted small">You can change all of this later, on the server's Settings page.</p>
+
+@code {
+    [Parameter, EditorRequired] public ConnectedMachine Machine { get; set; } = default!;
+    [Parameter, EditorRequired] public GameDescriptor Game { get; set; } = default!;
+
+    private readonly ServerConfiguration _configuration = new() { Name = "My server" };
+    private string? _problem;
+    private bool _busy;
+
+    private async Task CreateAsync()
+    {
+        _busy = true;
+        _problem = null;
+        var result = await Machines.ExecuteAsync(Machine.Id, MachineOperations.CreateServer,
+            payload: new CreateServerRequest { GameId = Game.Id, Configuration = _configuration });
+
+        // When it worked, the machine reports the server and the guide moves on.
+        _busy = result.Success;
+        _problem = result.Success ? null : result.Message;
+    }
+}

@@ -153,7 +153,7 @@ namespace IgniteSE1.Services
 
                 if (completed != initTask)
                 {
-                    LogAndDisplay(LogLevel.Fatal, $"[red]? Timeout:[/] {type} ({completedCount}/{total})");
+                    LogAndDisplay(LogLevel.Fatal, $"[red]Timeout:[/] {type} ({completedCount}/{total})");
                     allSucceeded = false;
                     continue;
                 }
@@ -161,13 +161,13 @@ namespace IgniteSE1.Services
                 bool result = await initTask;
                 if (!result)
                 {
-                    LogAndDisplay(LogLevel.Fatal, $"[red]? Failed:[/] {type} ({completedCount}/{total})");
+                    LogAndDisplay(LogLevel.Fatal, $"[red]Failed:[/] {type} ({completedCount}/{total})");
                     allSucceeded = false;
                 }
                 else
                 {
                     svc.IsInitialized = true;
-                    LogAndDisplay(LogLevel.Info, $"[green]+ Initialized:[/] {type} ({completedCount}/{total})");
+                    LogAndDisplay(LogLevel.Debug, $"[green]Initialized:[/] {type} ({completedCount}/{total})");
                 }
             }
 
@@ -222,11 +222,11 @@ namespace IgniteSE1.Services
 
                 if (result)
                 {
-                    LogAndDisplay(LogLevel.Info, $"[green]? {phaseName}:[/] {type} ({completedCount}/{total})");
+                    LogAndDisplay(LogLevel.Debug, $"[green]{phaseName}:[/] {type} ({completedCount}/{total})");
                 }
                 else
                 {
-                    LogAndDisplay(LogLevel.Error, $"[red]? Failed to {phaseName.ToLower()}:[/] {type} ({completedCount}/{total})");
+                    LogAndDisplay(LogLevel.Error, $"[red]Failed to {phaseName.ToLower()}:[/] {type} ({completedCount}/{total})");
                     allSucceeded = false;
                 }
 

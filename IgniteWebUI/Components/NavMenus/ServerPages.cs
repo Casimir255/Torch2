@@ -9,7 +9,7 @@ public sealed record ServerPage(string Path, string Title, string Icon);
 /// <summary>The pages a server has. They depend on what its game can do.</summary>
 public static class ServerPages
 {
-    private static readonly string[] HasOwnPage = [WellKnownFeatures.Console, WellKnownFeatures.Worlds, WellKnownFeatures.Chat, WellKnownFeatures.Backups];
+    private static readonly string[] HasOwnPage = [WellKnownFeatures.Console, WellKnownFeatures.Worlds, WellKnownFeatures.Chat, WellKnownFeatures.Players, WellKnownFeatures.Backups];
 
     public static List<ServerPage> For(GameDescriptor? game)
     {
@@ -26,6 +26,7 @@ public static class ServerPages
         }
 
         AddIf(WellKnownFeatures.Chat, new("chat", "Chat", Icons.Material.Filled.Chat));
+        AddIf(WellKnownFeatures.Players, new("players", "Players", Icons.Material.Filled.People));
         AddIf(WellKnownFeatures.Worlds, new("worlds", "Worlds", Icons.Material.Filled.Public));
         AddIf(WellKnownFeatures.Backups, new("backups", "Backups", Icons.Material.Filled.Shield));
 
@@ -36,6 +37,7 @@ public static class ServerPages
         foreach (var feature in game?.Features.Where(f => !HasOwnPage.Contains(f.Id)) ?? [])
             pages.Add(new($"features/{feature.Id}", feature.Name, Icons.Material.Filled.Tune));
 
+        pages.Add(new("performance", "Performance", Icons.Material.Filled.MonitorHeart));
         pages.Add(new("settings", "Settings", Icons.Material.Filled.Settings));
         return pages;
     }

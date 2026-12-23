@@ -1,0 +1,122 @@
+@using System.Globalization
+@using System.Text
+
+@* One value over time: a line, a light area up to its extremes, and the exact values under the mouse. *@
+<section class="panel graph" aria-label="@Title">
+    <header>
+        <h3>@Title</h3>
+        <span class="muted small">@Summary</span>
+    </header>
+    @if (_lines.Count == 0)
+    {
+        <p class="graph-empty muted">@Empty</p>
+    }
+    else
+    {
+        <div class="graph-plot">
+            <div class="graph-scale muted" aria-hidden="true"><span>@Format(Top)</span><span>@Format(Top / 2)</span><span>@Format(0)</span></div>
+            <div class="graph-area">
+                <svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label="@($"{Title}: {Summary}")">
+                    <line x1="0" x2="1000" y1="0" y2="0" />
+                    <line x1="0" x2="1000" y1="50" y2="50" />
+                    <line x1="0" x2="1000" y1="100" y2="100" />
+                    @foreach (var line in _lines)
+                    {
+                        @if (line.Any(p => p.Extreme != null))
+                        {
+                            <path class="extremes" d="@Between(line)" />
+                        }
+                        <path class="value" d="@Path(line)" />
+                    }
+                </svg>
+                @foreach (var point in Points.Where(p => p.Value != null))
+                {
+                    var x = X(point);
+                    <div @key="point.TimeUtc" class="graph-moment @(x > 500 ? "left" : "")" style="left: @Number(x / 10)%; width: @Number(_width / 10)%">
+                        <i style="top: @Number(Y(point.Value!.Value))%"></i>
+                        <div class="graph-tip">
+                            <strong>@Format(point.Value!.Value)</strong>
+                            @if (point.Extreme is { } extreme && Format(extreme) != Format(point.Value.Value))
+                            {
+                                <span>@ExtremeName @Format(extreme)</span>
+                            }
+                            <span>@Time(point.TimeUtc)</span>
+                        </div>
+                    </div>
+                }
+            </div>
+            <div class="graph-times muted" aria-hidden="true"><span>@Time(FromUtc)</span><span>@Time(FromUtc + (ToUtc - FromUtc) / 2)</span><span>@Time(ToUtc)</span></div>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public List<GraphPoint> Points { get; set; } = [];
+    [Parameter, EditorRequired] public DateTime FromUtc { get; set; }
+    [Parameter, EditorRequired] public DateTime ToUtc { get; set; }
+    [Parameter, EditorRequired] public Func<double, string> Format { get; set; } = default!;
+
+    /// <summary>The value at the top of the graph.</summary>
+    [Parameter, EditorRequired] public double Top { get; set; }
+
+    [Parameter] public string Summary { get; set; } = "";
+    [Parameter] public string ExtremeName { get; set; } = "highest";
+    [Parameter] public string Empty { get; set; } = "Nothing was measured in this time.";
+
+    private List<List<GraphPoint>> _lines = [];
+    private double _width;
+
+    protected override void OnParametersSet()
+    {
+        var length = ToUtc - FromUtc;
+        _width = 1000.0 / 120;
+
+        // The manager measures all the time, and says so when the server is off. A longer silence means it was off itself.
+        var silence = TimeSpan.FromMinutes(Math.Max(12, 2.5 * length.TotalMinutes / 120));
+        _lines = [];
+        GraphPoint? previous = null;
+        foreach (var point in Points)
+        {
+            if (point.Value != null)
+            {
+                if (previous?.Value == null || point.TimeUtc - previous.TimeUtc > silence)
+                    _lines.Add([]);
+                _lines[^1].Add(point);
+            }
+
+            previous = point;
+        }
+    }
+
+    private double X(GraphPoint point) => Math.Clamp(1000 * (point.TimeUtc - FromUtc) / (ToUtc - FromUtc), 0, 1000 - _width);
+
+    private double Y(double value) => 100 - 100 * Math.Clamp(value / Top, 0, 1);
+
+    private string Path(List<GraphPoint> line)
+    {
+        var path = new StringBuilder();
+        foreach (var point in line)
+            path.Append(path.Length == 0 ? 'M' : 'L').Append(Number(X(point) + _width / 2)).Append(' ').Append(Number(Y(point.Value!.Value)));
+
+        // A single moment is a short line, because a line without length doesn't show.
+        if (line.Count == 1)
+            path.Append('h').Append(Number(_width / 2));
+        return path.ToString();
+    }
+
+    private string Between(List<GraphPoint> line)
+    {
+        var back = Enumerable.Reverse(line).Select(p => $"L{Number(X(p) + _width / 2)} {Number(Y(p.Extreme ?? p.Value!.Value))}");
+        return Path(line) + string.Concat(back) + "Z";
+    }
+
+    private string Time(DateTime utc) => utc.ToLocalTime().ToString((ToUtc - FromUtc).TotalDays switch
+    {
+        <= 1 => "HH:mm",
+        <= 7 => "ddd HH:mm",
+        _ => "MMM d HH:mm"
+    }, CultureInfo.InvariantCulture);
+
+    private static string Number(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+}
