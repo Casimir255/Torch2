@@ -117,7 +117,7 @@ button.drag-copy small { display: none; }
 .metric-value { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 8px; }
 .metric-value strong { font-size: clamp(1.5rem, 26cqmin, 4rem); line-height: 1.1; font-weight: 500; }
 .metric-value span { font-size: .8125rem; opacity: .8; }
-.metric svg { flex: 1; width: 100%; min-height: 0; border-bottom: 1px solid var(--mud-palette-lines-default); }
+.metric > svg { flex: 1; width: 100%; min-height: 0; border-bottom: 1px solid var(--mud-palette-lines-default); }
 .metric polyline { fill: none; stroke: var(--mud-palette-primary); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .metric rect { fill: transparent; }
 .metric rect:hover { fill: var(--mud-palette-primary); fill-opacity: .25; }
