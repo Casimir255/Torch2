@@ -42,6 +42,10 @@
             @Actions
             <MudButton StartIcon="@(Live ? Icons.Material.Filled.Pause : Icons.Material.Filled.PlayArrow)" OnClick="PauseOrFollowAsync">@(Live ? "Pause" : "Resume")</MudButton>
             <MudButton StartIcon="@Icons.Material.Filled.ClearAll" OnClick="ClearAsync" Disabled="@(_items.Count == 0)" title="Empties this page only. Nothing is deleted.">Clear</MudButton>
+            @if (Help.Length > 0)
+            {
+                <Hint About="@(Title ?? "This page")" Text="@Help" />
+            }
         </div>
     </div>
 
@@ -136,6 +140,9 @@
     /// <summary>Which of the <see cref="Kinds"/> an item is. People can choose any number of them, on top of the filter.</summary>
     [Parameter] public Func<TItem, string>? KindOf { get; set; }
     [Parameter] public IReadOnlyList<string> Kinds { get; set; } = [];
+
+    /// <summary>What there is to see here, behind an info button.</summary>
+    [Parameter] public string Help { get; set; } = "";
 
     /// <summary>More buttons, next to Pause and Clear.</summary>
     [Parameter] public RenderFragment? Actions { get; set; }

@@ -1,0 +1,15 @@
+@* A field or switch with its info button behind it. *@
+<div class="hinted @(IsSwitch ? "switch" : null)">
+    <div>@ChildContent</div>
+    <Hint About="@About" Text="@Text" />
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string About { get; set; } = "";
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+
+    /// <summary>True when it is only as wide as its label. A field takes all the room there is.</summary>
+    [Parameter] public bool IsSwitch { get; set; }
+
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+}

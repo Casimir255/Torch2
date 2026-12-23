@@ -21,7 +21,7 @@
 @inject VisitorTime Times
 
 
-<PageHeader Title="Worlds" Description="The worlds saved on this server. One of them loads when it starts.">
+<PageHeader Title="Worlds" Description="The worlds saved on this server. One of them loads when it starts." Help="@HelpTexts.Worlds">
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateWorldDialog" Disabled="@(_instance == null)">New world</MudButton>
 </PageHeader>
 
@@ -35,7 +35,7 @@
         <HeaderContent>
             <MudTh>World</MudTh>
             <MudTh>Status</MudTh>
-            <MudTh>Mods</MudTh>
+            <MudTh>Mods <Hint About="Mods of a world" Text="@HelpTexts.WorldMods" /></MudTh>
             <MudTh>Created</MudTh>
             <MudTh>Last changed</MudTh>
             <MudTh></MudTh>
@@ -117,9 +117,13 @@
                     <MudButton @key="world.Mods.World" Variant="Variant.Outlined" Class="ma-1" StartIcon="@Icons.Material.Filled.Tune" Href="@SettingsPage(world.Mods.World)">@world.Mods.World</MudButton>
                 }
             }
-            else
+            else if (IsOn)
             {
                 @:No worlds yet. Choose "New world" to make one.
+            }
+            else
+            {
+                @:No worlds to show while the server is off. A new server makes its first world when it starts for the first time.
             }
         </NoRecordsContent>
 </MudTable>
@@ -182,6 +186,8 @@
         if (saved.Success)
             Snackbar.Add(saved.Message ?? "Saved.", Severity.Success);
     }
+
+    private bool IsOn => _instance!.ServerStatus is ServerStatusEnum.Running or ServerStatusEnum.Idle;
 
     private bool HasSettings => Machines.FindGame(_instance!.MachineId, _instance.GameId)?.SupportsWorldSettings == true;
 

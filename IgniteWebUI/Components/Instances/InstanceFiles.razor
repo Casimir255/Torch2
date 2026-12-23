@@ -14,7 +14,7 @@
 @inject NavigationManager Navigation
 @inject AuthenticationStateProvider Login
 
-<PageHeader Title="Files" Description="The files of this server, such as the settings of mods and plugins. Files that Torch2 looks after itself aren't shown.">
+<PageHeader Title="Files" Description="The files of this server, such as the settings of mods and plugins. Files that Torch2 looks after itself aren't shown." Help="@HelpTexts.Files">
     @if (_instance != null)
     {
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.History" OnClick="ShowChangesAsync">Recent changes</MudButton>
