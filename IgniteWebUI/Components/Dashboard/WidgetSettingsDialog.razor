@@ -1,0 +1,94 @@
+@using System.ComponentModel.DataAnnotations
+@using System.Globalization
+@using System.Reflection
+@using System.Text.Json
+@inject WidgetCatalog Catalog
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="4">
+            <MudTextField T="string" Label="Title" Variant="Variant.Outlined" Placeholder="@Type.Info.Name" MaxLength="60" @bind-Value="_title" />
+            @foreach (var setting in Type.Settings)
+            {
+                var name = setting.Name;
+                var label = setting.Info.Label;
+                @if (_options.TryGetValue(name, out var options))
+                {
+                    <MudSelect T="string" Label="@label" Variant="Variant.Outlined" Value="@((string)_values[name]!)" ValueChanged="v => _values[name] = v">
+                        <MudSelectItem T="string" Value="@("")">@(OnServerPage && setting.Info.Options == typeof(ServerOptions) ? "This page's server" : setting.Info.Empty)</MudSelectItem>
+                        @foreach (var option in options)
+                        {
+                            <MudSelectItem T="string" @key="option.Value" Value="@option.Value">@option.Label</MudSelectItem>
+                        }
+                    </MudSelect>
+                }
+                else if (setting.Type == typeof(bool))
+                {
+                    <MudSwitch T="bool" Label="@label" Color="Color.Primary" Value="@((bool)_values[name]!)" ValueChanged="v => _values[name] = v" />
+                }
+                else if (setting.Type.IsEnum)
+                {
+                    <MudSelect T="string" Label="@label" Variant="Variant.Outlined" Value="@_values[name]!.ToString()" ValueChanged="v => _values[name] = Enum.Parse(setting.Type, v!)">
+                        @foreach (var option in Enum.GetNames(setting.Type))
+                        {
+                            <MudSelectItem T="string" Value="@option">@NameOf(setting.Type, option)</MudSelectItem>
+                        }
+                    </MudSelect>
+                }
+                else if (setting.Type == typeof(int))
+                {
+                    <MudNumericField T="int" Label="@label" Variant="Variant.Outlined" Value="@((int)_values[name]!)" ValueChanged="v => _values[name] = v" />
+                }
+                else if (setting.Type == typeof(double))
+                {
+                    <MudNumericField T="double" Label="@label" Variant="Variant.Outlined" Value="@((double)_values[name]!)" ValueChanged="v => _values[name] = v" Culture="CultureInfo.InvariantCulture" />
+                }
+                else
+                {
+                    <MudTextField T="string" Label="@label" Variant="Variant.Outlined" Lines="@(setting.Info.Multiline ? 5 : 1)" Value="@((string)_values[name]!)" ValueChanged="v => _values[name] = v" />
+                }
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Apply">Apply</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter] public WidgetType Type { get; set; } = default!;
+    [Parameter] public WidgetPlacement Placement { get; set; } = default!;
+    [Parameter] public bool OnServerPage { get; set; }
+
+    private readonly Dictionary<string, List<WidgetOption>> _options = [];
+    private Dictionary<string, object?> _values = [];
+    private string? _title;
+
+    protected override void OnInitialized()
+    {
+        _title = Placement.Title;
+        _values = Type.ReadSettings(Placement);
+        foreach (var setting in Type.Settings.Where(s => s.Info.Options != null))
+        {
+            var options = Catalog.OptionsOf(setting);
+
+            // Keep a choice that is gone for now, such as a server on a machine that was removed.
+            if (_values[setting.Name] is string { Length: > 0 } value && options.All(o => o.Value != value))
+                options.Add(new(value, $"Unknown ({value})"));
+            _options[setting.Name] = options;
+        }
+    }
+
+    private void Apply()
+    {
+        var settings = Type.Settings
+            .Where(s => !Equals(_values[s.Name] ?? "", s.Default))
+            .ToDictionary(s => s.Name, s => JsonSerializer.SerializeToElement(_values[s.Name], s.Type, WidgetPlacement.Json));
+        Dialog.Close(DialogResult.Ok(Placement with { Title = string.IsNullOrWhiteSpace(_title) ? null : _title.Trim(), Settings = settings }));
+    }
+
+    private static string NameOf(Type type, string value) =>
+        type.GetField(value)?.GetCustomAttribute<DisplayAttribute>()?.GetName() ?? value;
+}

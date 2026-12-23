@@ -1,0 +1,14 @@
+@inject InstanceCommandService Commands
+
+<MudIconButton Icon="@Icons.Material.Filled.PlayArrow" Size="Size.Small" Color="Color.Success"
+               Disabled="@(Server.ServerStatus is not (ServerStatusEnum.Idle or ServerStatusEnum.Stopped or ServerStatusEnum.Error))"
+               title="Start" aria-label="@($"Start {Server.Name}")" OnClick="@(() => Commands.SendCommand(Server, "Server/Start"))" />
+<MudIconButton Icon="@Icons.Material.Filled.RestartAlt" Size="Size.Small" Disabled="@(Server.ServerStatus != ServerStatusEnum.Running)"
+               title="Restart" aria-label="@($"Restart {Server.Name}")" OnClick="@(() => Commands.SendCommand(Server, "Server/Restart"))" />
+<MudIconButton Icon="@Icons.Material.Filled.Stop" Size="Size.Small" Color="Color.Warning"
+               Disabled="@(Server.ServerStatus is not (ServerStatusEnum.Running or ServerStatusEnum.Starting or ServerStatusEnum.Initializing or ServerStatusEnum.Installing or ServerStatusEnum.Idle))"
+               title="Stop" aria-label="@($"Stop {Server.Name}")" OnClick="@(() => Commands.SendCommand(Server, "Server/Stop"))" />
+
+@code {
+    [Parameter, EditorRequired] public TorchInstance Server { get; set; } = default!;
+}

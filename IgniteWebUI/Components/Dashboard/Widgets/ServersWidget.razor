@@ -1,0 +1,37 @@
+@inherits WidgetBase
+@inject InstanceManager Servers
+@attribute [Widget("core.servers", "Servers", Category = WidgetCategories.AllServers, Description = "State of the servers, with buttons to start and stop them", Icon = Icons.Material.Filled.Dns, Width = 6, Height = 4, MinWidth = 3, Link = "/instances")]
+
+@if (Shown.Count == 0)
+{
+    <div class="widget-empty">@(Server.Length > 0 ? "This server is gone." : "There are no servers yet.")</div>
+}
+@foreach (var server in Shown)
+{
+    <div class="server-row" @key="server.InstanceID">
+        <MudIcon Icon="@Icons.Material.Filled.Circle" Color="@ServerStatusColors.Of(server.ServerStatus)" Style="font-size: .75rem" />
+        <a href="/instances/@server.GetShortId()">@server.Name</a>
+        <span>@server.ServerStatus</span>
+        @if (ShowActions)
+        {
+            <ServerButtons Server="server" />
+        }
+    </div>
+}
+
+@code {
+    [Parameter, WidgetSetting("Server", Options = typeof(ServerOptions), Empty = "All servers")] public string Server { get; set; } = "";
+    [Parameter, WidgetSetting("Show buttons")] public bool ShowActions { get; set; } = true;
+
+    private List<TorchInstance> Shown => ServerOrPage(Server) is { Length: > 0 } id
+        ? Servers.GetInstanceByID(id) is { } one ? [one] : []
+        : [.. Servers.ActiveInstances.Values.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)];
+
+    protected override void OnInitialized()
+    {
+        Servers.OnChange += OnServerChanged;
+        OnRemoved(() => Servers.OnChange -= OnServerChanged);
+    }
+
+    private void OnServerChanged(string _) => Refresh();
+}

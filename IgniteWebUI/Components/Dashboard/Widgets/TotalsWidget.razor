@@ -1,0 +1,21 @@
+@inherits WidgetBase
+@inject InstanceManager Servers
+@attribute [Widget("core.totals", "Totals", Category = WidgetCategories.AllServers, Description = "Counts over all servers", Icon = Icons.Material.Filled.BarChart, Width = 6, Height = 2, Link = "/instances")]
+
+@{ var all = Servers.ActiveInstances.Values; }
+<div class="totals">
+    <div><strong>@all.Count</strong>Servers</div>
+    <div><strong>@all.Count(s => s.ServerStatus == ServerStatusEnum.Running)</strong>Running</div>
+    <div><strong>@all.Count(s => s.ServerStatus == ServerStatusEnum.Error)</strong>Failed</div>
+    <div><strong>@all.Sum(s => s.PlayersOnline)</strong>Players</div>
+</div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        Servers.OnChange += OnServerChanged;
+        OnRemoved(() => Servers.OnChange -= OnServerChanged);
+    }
+
+    private void OnServerChanged(string _) => Refresh();
+}

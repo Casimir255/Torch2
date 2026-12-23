@@ -1,0 +1,41 @@
+@using IgniteAPI.DTOs.Chat
+@inherits WidgetBase
+@inject InstanceChatService Chat
+@inject InstanceManager Servers
+@attribute [Widget("core.chat", "Chat", Category = WidgetCategories.LogsAndChat, Description = "The newest chat messages of one or all servers", Icon = Icons.Material.Filled.Chat, Width = 6, Height = 4, MinWidth = 3, Link = "/GameChat")]
+
+@{
+    var serverId = Servers.GetInstanceByID(ServerOrPage(Server))?.InstanceID ?? ServerOrPage(Server);
+    var messages = (serverId.Length > 0 ? Chat.GetHistory(serverId) : Chat.GetAllHistory()).TakeLast(MaxMessages).Reverse().ToList();
+}
+@if (messages.Count == 0)
+{
+    <div class="widget-empty">Nobody has said anything yet.</div>
+}
+<div class="log-lines">
+    @foreach (var message in messages)
+    {
+        <div title="@message.Message">
+            <time>@message.Timestamp.ToLocalTime().ToString("HH:mm:ss")</time>
+            @if (serverId.Length == 0)
+            {
+                <span class="from">@message.InstanceName</span>
+            }
+            <span><strong>@message.DisplayName</strong> @message.Message</span>
+        </div>
+    }
+</div>
+
+@code {
+    private const int MaxMessages = 100;
+
+    [Parameter, WidgetSetting("Server", Options = typeof(ServerOptions), Empty = "All servers")] public string Server { get; set; } = "";
+
+    protected override void OnInitialized()
+    {
+        Chat.OnChat += OnChat;
+        OnRemoved(() => Chat.OnChat -= OnChat);
+    }
+
+    private void OnChat(string serverId, ChatMessage message) => Refresh();
+}

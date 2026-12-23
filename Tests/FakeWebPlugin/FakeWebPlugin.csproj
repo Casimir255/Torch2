@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- The website brings these itself, so they don't go in the plugin's folder. -->
+    <ProjectReference Include="..\..\IgniteWebUI\IgniteWebUI.csproj" Private="false" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+</Project>

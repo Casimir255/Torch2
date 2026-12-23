@@ -77,6 +77,30 @@ Without `--server`, commands go to the server started by hand from the same fold
 Implement `IGameModule` from `IgniteAPI/Games` in the manager. It says which settings a server has, how to install it and how to start it, and the website builds its forms from that. Settings that live in the game's own files go through `IGameSettings`, and anything only one game can do is an `IGameFeature`. A game server that uses `LinkClient` from `IgniteAPI/Links` can also report its state and log and take commands. Programs that need none of this can be listed under `apps` in the manager's settings file instead.
 
 
+### Adding a dashboard widget
+
+A website plugin is a Razor class library that references `IgniteWebUI`. Put its build output in `Plugins/<Name>/<Name>.dll` next to the website and restart it. Plugins run with the same rights as the website, so only install ones you trust. These are separate from plugins of a game server.
+
+Every component that inherits `WidgetBase` and has `[Widget]` can be put on a dashboard:
+
+```razor
+@inherits WidgetBase
+@inject InstanceManager Servers
+@attribute [Widget("myplugin.world", "World name", Width = 3, Height = 2)]
+
+<p>@Servers.GetInstanceByID(ServerOrPage(Server))?.TargetWorld</p>
+
+@code {
+    [Parameter, WidgetSetting("Server", Options = typeof(ServerOptions), Empty = "Choose a server", Required = true)]
+    public string Server { get; set; } = "";
+}
+```
+
+Add `[ReadyWidget("Alpha votes", nameof(Site), "alpha")]` for a ready-made version with its settings filled in. Users see both in the list, under the plugin's name unless the widget sets a `Category`.
+
+The dashboard draws the frame and builds the settings form from the `[WidgetSetting]` properties. To let users choose something other than a server, implement `IWidgetOptions`. Call `Refresh()` when there is something new to show, and use container units such as `cqw` to scale with the widget. `Tests/FakeWebPlugin` is a complete example.
+
+
 ## 🧠 Why Torch Web?
 
 Managing Space Engineers servers traditionally requires manual setup, local access, and scattered tooling. Torch Web consolidates everything into a single, intuitive dashboard so you can:

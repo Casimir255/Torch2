@@ -1,12 +1,11 @@
 @page "/instances/{InstanceId}"
 @using IgniteWebUI.Models.Contexts
 @using IgniteWebUI.Components.Dashboard
-@using MudBlazor.Charts
+@using IgniteWebUI.Widgets
 @layout InstanceLayout
 @implements IDisposable
 
 @inject InstanceManager InstanceManager
-@inject DashboardLayoutService LayoutService
 <PageTitle>Instance Overview</PageTitle>
 
 @if (_instance is null)
@@ -16,7 +15,7 @@
 else
 {
     <!-- Widget Grid for Instance Overview Page -->
-    <WidgetGrid LayoutService="LayoutService" LayoutId="@_layoutId" Name="Overview" />
+    <DashboardGrid Id="@_instance.GetShortId()" Title="Overview" Default="DefaultDashboards.Server" />
 }
 
     @code {
@@ -26,15 +25,12 @@ else
     public InstanceContext Context { get; set; } = default!;
 
     private TorchInstanceBase? _instance;
-    private string _layoutId = string.Empty;
 
 
     // -- Lifecycle -------------------------------------------------------
     protected override void OnInitialized()
     {
         _instance = InstanceManager.GetInstanceByID(Context.InstanceId);
-        _layoutId = $"instance-overview-{Context.InstanceId}";
-        LayoutService.SwitchLayout(_layoutId);
 
         InstanceManager.OnChange += OnInstanceUpdated;
     }
