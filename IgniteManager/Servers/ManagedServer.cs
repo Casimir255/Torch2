@@ -514,16 +514,7 @@ public sealed class ManagedServer(
             exited = _exited;
         }
 
-        try
-        {
-            store.SaveProcess(definition.Id, null);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // A file that stays behind does no harm, because TryReattach checks what it says.
-            logger.LogWarning("Couldn't delete the process file of {Server}: {Reason}", definition.Name, ex.Message);
-        }
-
+        store.SaveProcess(definition.Id, null);
         installs.Release(definition.Id);
 
         if (expected)
