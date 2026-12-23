@@ -6,7 +6,7 @@
             <MudText>Everything that happened in @Backup.World after @When will be undone. The world as it is now is backed up first, so you can change your mind.</MudText>
             @if (IsRunning)
             {
-                <MudText Color="Color.Secondary">Players online get a one minute warning. Then the server stops, goes back and starts again.</MudText>
+                <MudText Class="mud-text-secondary">Players online get a one minute warning. Then the server stops, goes back and starts again.</MudText>
             }
             <MudCheckBox @bind-Value="_withSettings" Label="Also bring back the server settings from then" Color="Color.Primary" />
         </MudStack>

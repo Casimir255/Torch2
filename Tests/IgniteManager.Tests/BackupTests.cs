@@ -177,6 +177,20 @@ public sealed class BackupTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task DeletedWorld_ComesBackWithNothingToUndo()
+    {
+        var server = await CreateWithWorldAsync();
+        var backup = await BackUpAsync(server);
+        Directory.Delete(World(server), recursive: true);
+
+        var status = await RestoreAsync(server, backup.Id);
+
+        Assert.Equal("first", Read(World(server)));
+        Assert.Equal("", status.LastRestore!.UndoId);
+        Assert.Single(status.Backups);
+    }
+
+    [Fact]
     public async Task OpenAsWorld_LeavesTheCurrentWorldAlone()
     {
         var server = await CreateWithWorldAsync();

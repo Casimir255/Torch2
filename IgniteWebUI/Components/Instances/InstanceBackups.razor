@@ -38,7 +38,10 @@
         <MudAlert Severity="Severity.Success" ShowCloseIcon="true" CloseIconClicked="DismissUndoAsync">
             <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3">
                 <span>@restore.World is back to @When(restore.ToUtc).</span>
-                <MudButton Variant="Variant.Outlined" Color="Color.Inherit" Size="Size.Small" OnClick="() => UndoAsync(restore)">Undo</MudButton>
+                @if (restore.UndoId.Length > 0)
+                {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Inherit" Size="Size.Small" OnClick="() => UndoAsync(restore)">Undo</MudButton>
+                }
             </MudStack>
         </MudAlert>
     }
@@ -48,7 +51,7 @@
             <MudIcon Icon="@Summary.Icon" Color="Summary.Color" Style="font-size: 3rem" />
             <div style="flex: 1 1 260px">
                 <MudText Typo="Typo.h6">@Summary.Title</MudText>
-                <MudText Typo="Typo.body2" Color="Color.Secondary">@Summary.Text</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">@Summary.Text</MudText>
             </div>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="IsBusy" OnClick="CreateAsync">
                 @(_status.Problem != null ? "Try again" : "Back up now")
@@ -74,14 +77,14 @@
                             <MudText Typo="Typo.body2">@Why(backup)</MudText>
                             @if (!IsCurrentWorld(backup))
                             {
-                                <MudText Typo="Typo.caption" Color="Color.Secondary">World: @backup.World</MudText>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">World: @backup.World</MudText>
                             }
                         </div>
                         @if (backup.Kept)
                         {
                             <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">Kept forever</MudChip>
                         }
-                        <MudText Typo="Typo.body2" Color="Color.Secondary">@ReadableSize(backup.SizeBytes)</MudText>
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary">@ReadableSize(backup.SizeBytes)</MudText>
                         <MudButton Variant="Variant.Text" Color="Color.Primary" Disabled="IsBusy" OnClick="() => RestoreAsync(backup)">Restore</MudButton>
                         <MudMenu Icon="@Icons.Material.Filled.MoreHoriz" AriaLabel="@($"More for {When(backup.CreatedUtc)}")" Disabled="IsBusy">
                             <MudMenuItem OnClick="() => OpenAsWorldAsync(backup)">Open as a new world</MudMenuItem>
@@ -105,7 +108,7 @@
             {
                 <MudRadio T="BackupHistory" Value="history" Color="Color.Primary">
                     <b>@history</b>@(history == BackupHistory.Normal ? " (recommended)" : "")
-                    <MudText Typo="Typo.body2" Color="Color.Secondary">@text</MudText>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">@text</MudText>
                 </MudRadio>
             }
         </MudRadioGroup>
@@ -128,7 +131,7 @@
                     </MudSelect>
                     <MudCheckBox T="bool" Label="Back up before game updates" Color="Color.Primary" Value="_status.Options.BeforeUpdates" ValueChanged="v => ChangeAsync(o => o.BeforeUpdates = v)" />
                     <MudCheckBox T="bool" Label="Back up before mod changes" Color="Color.Primary" Value="_status.Options.BeforeModChanges" ValueChanged="v => ChangeAsync(o => o.BeforeModChanges = v)" />
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">On @_instance?.MachineName, the backups are normal zip files in @_status.Folder</MudText>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">On @_instance?.MachineName, the backups are normal zip files in @_status.Folder</MudText>
                 </MudStack>
             </MudExpansionPanel>
         </MudExpansionPanels>
@@ -276,7 +279,7 @@
         var result = await Commands.RunAsync(_instance, MachineOperations.OpenBackupAsWorld, new BackupRequest { BackupId = backup.Id });
         _sending = false;
         if (result.Success)
-            Snackbar.Add($"Added the world '{result.Data?.GetString()}'. You can choose it on the Worlds page. Your current world wasn't touched.", Severity.Success);
+            Snackbar.Add($"Added the world '{result.Message}'. You can choose it on the Worlds page. Your current world wasn't touched.", Severity.Success);
     }
 
     private Task KeepAsync(WorldBackup backup) =>

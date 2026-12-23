@@ -74,7 +74,7 @@ namespace IgniteAPI.Machines
 
         public DateTime? ProblemUtc { get; set; }
 
-        /// <summary>The last restore, while it can be undone.</summary>
+        /// <summary>The last restore, until it is dismissed or can't be undone any more.</summary>
         public RestoreRecord? LastRestore { get; set; }
 
         /// <summary>Where the backups are on the machine.</summary>
@@ -90,7 +90,7 @@ namespace IgniteAPI.Machines
         /// <summary>The moment the world went back to.</summary>
         public DateTime ToUtc { get; set; }
 
-        /// <summary>The backup of how the world was just before.</summary>
+        /// <summary>The backup of how the world was just before, or empty when the world didn't exist then.</summary>
         public string UndoId { get; set; } = "";
 
         /// <summary>True when the server's settings went back too, so undoing it brings those back as well.</summary>
