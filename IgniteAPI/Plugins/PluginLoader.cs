@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Threading.Tasks;
 
 namespace IgniteAPI.Plugins
@@ -35,6 +37,9 @@ namespace IgniteAPI.Plugins
 
         /// <summary>The folder for everything that belongs to this server.</summary>
         string DataFolder { get; }
+
+        /// <summary>Adds a way to find libraries, which is asked before the server looks itself. It returns null for those it doesn't know.</summary>
+        void AddResolver(Func<AssemblyName, Assembly?> resolver);
 
         /// <summary>Shows what the server is waiting for.</summary>
         void ShowProgress(string message);

@@ -12,6 +12,7 @@ namespace InstanceUtils.Plugins
     {
         private static readonly object Sync = new();
         private static readonly Dictionary<string, List<string>> Folders = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly List<Func<AssemblyName, Assembly?>> Resolvers = new();
 
         static PluginAssemblies() => AppDomain.CurrentDomain.AssemblyResolve += (_, args) => Resolve(args);
 
@@ -21,9 +22,21 @@ namespace InstanceUtils.Plugins
                 Folders[folder] = new[] { folder }.Concat(dependencies.SelectMany(d => Folders.TryGetValue(d, out var known) ? known : new List<string>())).Distinct().ToList();
         }
 
+        internal static void Add(Func<AssemblyName, Assembly?> resolver)
+        {
+            lock (Sync)
+                Resolvers.Add(resolver);
+        }
+
         /// <summary>Returns null when no plugin asked, or when its plugins don't have it.</summary>
         public static Assembly? Resolve(ResolveEventArgs args)
         {
+            Func<AssemblyName, Assembly?>[] resolvers;
+            lock (Sync)
+                resolvers = Resolvers.ToArray();
+            if (resolvers.Select(r => r(new AssemblyName(args.Name))).FirstOrDefault(a => a != null) is { } found)
+                return found;
+
             if (args.RequestingAssembly is not { IsDynamic: false, Location: { Length: > 0 } location })
                 return null;
 

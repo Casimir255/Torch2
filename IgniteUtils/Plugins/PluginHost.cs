@@ -232,6 +232,8 @@ namespace InstanceUtils.Plugins
 
         string IPluginLoaderHost.DataFolder => _game.DataFolder;
 
+        void IPluginLoaderHost.AddResolver(Func<System.Reflection.AssemblyName, System.Reflection.Assembly?> resolver) => PluginAssemblies.Add(resolver);
+
         void IPluginLoaderHost.ShowProgress(string message) => Progress?.Invoke(message);
 
         bool IPluginLoaderHost.ChatReceived(ulong steamId, string text, string channel) =>
