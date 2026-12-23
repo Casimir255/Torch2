@@ -22,6 +22,9 @@ namespace IgniteAPI.DTOs.Instances
 
         public uint TotalGrids { get; set; }
 
+        /// <summary>Bytes that the game's C# code uses, with its mods and plugins, or 0 when that isn't known.</summary>
+        public long ManagedMemory { get; set; }
+
 
         public string GetFormattedGameUptime()
         {

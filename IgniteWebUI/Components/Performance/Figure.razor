@@ -1,6 +1,15 @@
-@* One number that matters now. *@
+@* One number that matters now, with an info button when there is more to say about it. The browser opens and closes that itself. *@
 <div class="panel figure">
-    <span class="muted small">@Name</span>
+    <span class="muted small figure-name">
+        @Name
+        @if (ChildContent != null)
+        {
+            <button type="button" class="info-button" popovertarget="@_id" aria-label="@($"What makes up: {Name}")" title="Show what makes this up">
+                <MudIcon Icon="@Icons.Material.Outlined.Info" Size="Size.Small" />
+            </button>
+            <div id="@_id" popover class="info-popup" role="group" aria-label="@Name">@ChildContent</div>
+        }
+    </span>
     <strong>@Text</strong>
     <span class="muted small">@Detail</span>
 </div>
@@ -9,4 +18,7 @@
     [Parameter, EditorRequired] public string Name { get; set; } = "";
     [Parameter, EditorRequired] public string Text { get; set; } = "";
     [Parameter] public string Detail { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private readonly string _id = $"info-{Guid.NewGuid():N}";
 }

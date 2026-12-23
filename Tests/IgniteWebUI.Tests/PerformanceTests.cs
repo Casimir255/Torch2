@@ -1,4 +1,5 @@
 using Bunit;
+using IgniteAPI.Machines;
 using IgniteWebUI.Components.Performance;
 using Xunit;
 
@@ -55,5 +56,41 @@ public sealed class PerformanceTests : IAsyncLifetime
         Assert.Equal("512 MB", PerformanceText.Size(512 * PerformanceText.Megabyte));
         Assert.Equal("4.5 GB", PerformanceText.Size(4.5 * PerformanceText.Gigabyte));
         Assert.Equal("1.8 TB", PerformanceText.Size(1843 * PerformanceText.Gigabyte));
+    }
+
+    [Fact]
+    public void DiskParts_AreNamedByWhatTheyAreFor()
+    {
+        var worlds = Enumerable.Range(1, 10).Select(i => new FolderSize { Name = $"W{i}", Bytes = 100 * i }).ToList();
+        var disk = new ServerDiskUse
+        {
+            Folders =
+            [
+                new() { Name = "Worlds", Bytes = 5500, Parts = worlds },
+                new() { Name = "Plugins", Bytes = 10 }, new() { Name = "PluginData", Bytes = 5 },
+                new() { Name = "Config", Bytes = 3 }, new() { Name = "Other files", Bytes = 4 }, new() { Name = "Logs", Bytes = 50 }
+            ],
+            Backups = 2000,
+            Total = 7572
+        };
+
+        var parts = PerformanceText.DiskParts(disk);
+        Assert.Equal(disk.Total, parts.Sum(p => p.Bytes));
+        Assert.Equal(["Backups on this machine", "World: W10"], parts.Take(2).Select(p => p.Name));
+        Assert.Equal(300, parts.Single(p => p.Name == "Smaller worlds").Bytes);
+        Assert.Equal(15, parts.Single(p => p.Name == "Plugins and their data").Bytes);
+        Assert.Equal(7, parts.Single(p => p.Name == "Settings and other files").Bytes);
+        Assert.Equal("under 1 MB", PerformanceText.PartSize(15));
+    }
+
+    [Fact]
+    public void Memory_IsSplitOnlyWhenTheGameReportsIt()
+    {
+        var server = new ServerPerformance { Now = new() { Memory = 300 << 20 }, ManagedMemory = 100 << 20 };
+        var split = _browser.Render<MemoryBreakdown>(p => p.Add(m => m.Server, server));
+        Assert.Equal(["100 MB", "200 MB"], split.FindAll(".use-row strong").Select(e => e.TextContent));
+
+        server.ManagedMemory = null;
+        Assert.Empty(_browser.Render<MemoryBreakdown>(p => p.Add(m => m.Server, server)).FindAll(".use-row"));
     }
 }
