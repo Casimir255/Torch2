@@ -28,6 +28,7 @@ namespace IgniteWebUI
             var dataDirectory = Path.Combine(AppContext.BaseDirectory, "Data");
             if (args is [PasswordReset.Command, ..])
             {
+                LogManager.GlobalThreshold = NLog.LogLevel.Off; // Only the answer should show.
                 await using var website = await CreateAppAsync([], config, dataDirectory);
                 Environment.ExitCode = await PasswordReset.RunAsync(website.Services.GetRequiredService<AccountService>(), args[1..], Console.Out);
                 return;
