@@ -1,0 +1,9 @@
+# Only what the images in Docker are built from. The game's files must never get into an image.
+*
+!Directory.*
+!IgniteAPI
+!IgniteManager
+!IgniteWebUI
+**/bin
+**/obj
+!obj/package/Manager-win-x64

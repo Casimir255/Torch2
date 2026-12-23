@@ -26,10 +26,18 @@ public class ManagerConfig : ConfigBase<ManagerConfig>
     [YamlMember(Description = "Other programs the website may run on this machine. They can only be added here, never from the website")]
     public List<AppDefinition> Apps { get; set; } = [];
 
-    [YamlIgnore]
-    public string FullDataDirectory => Resolve(DataDirectory);
+    /// <summary>
+    /// Where the manager keeps its settings, its key and its data. A container sets it to a folder that outlives the
+    /// container. Otherwise it is the manager's own folder.
+    /// </summary>
+    public static string Home => Environment.GetEnvironmentVariable("IGNITE_MANAGER_HOME") is { Length: > 0 } home
+        ? Path.GetFullPath(home)
+        : AppContext.BaseDirectory;
 
-    /// <summary>Relative paths start at the manager's own folder, wherever it is started from.</summary>
+    [YamlIgnore]
+    public string FullDataDirectory => Path.GetFullPath(DataDirectory, Home);
+
+    /// <summary>Finds a program. Relative paths start at the manager's own folder, wherever it is started from.</summary>
     public static string Resolve(string path) => Path.GetFullPath(path, AppContext.BaseDirectory);
 }
 

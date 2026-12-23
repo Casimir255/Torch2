@@ -23,10 +23,13 @@ namespace IgniteWebUI
         //Main entry point for the Web UI application. Sets up the web host, configures services, and starts the application.
         public static async Task Main(string[] args)
         {
-            // Load Web Yaml configuration
-            IgniteWebUICfg config = IgniteWebUICfg.LoadYaml(Path.Combine(AppContext.BaseDirectory, "IgniteWebUI.yml"));
+            // Settings, data and plugins. A container sets it to a folder that outlives the container.
+            var home = Environment.GetEnvironmentVariable("TORCH2_HOME") is { Length: > 0 } folder ? Path.GetFullPath(folder) : AppContext.BaseDirectory;
 
-            var dataDirectory = Path.Combine(AppContext.BaseDirectory, "Data");
+            // Load Web Yaml configuration
+            IgniteWebUICfg config = IgniteWebUICfg.LoadYaml(Path.Combine(home, "IgniteWebUI.yml"));
+
+            var dataDirectory = Path.Combine(home, "Data");
             if (args is [PasswordReset.Command, ..])
             {
                 LogManager.GlobalThreshold = NLog.LogLevel.Off; // Only the answer should show.
@@ -38,7 +41,7 @@ namespace IgniteWebUI
             LogFiles.Configure(Path.Combine(AppContext.BaseDirectory, "nlog.config"), config.Logging);
 
             Console.WriteLine("Starting Torch2 Web UI...");
-            var app = await CreateAppAsync(args, config, dataDirectory, Path.Combine(AppContext.BaseDirectory, "Plugins"));
+            var app = await CreateAppAsync(args, config, dataDirectory, Path.Combine(home, "Plugins"));
 
             LogViewerTarget.Register(app.Services.GetRequiredService<InstanceLogService>());
             Console.WriteLine($"ConfigPath: {config.filePath}");

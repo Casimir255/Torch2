@@ -1,8 +1,34 @@
-# Depending on the operating system of the host machines(s) that will build or run the containers, the image specified in the FROM statement may need to be changed.
-# For more information, please see https://aka.ms/containercompat
+# The website and the manager on Linux. Build with the repository's main folder as the context:
+#   docker build -f Docker/Dockerfile --target website -t torch2-website .
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY . .
+# Shown by the programs, like the version of Build.ps1. Empty means 1.0.0.
+ARG Torch2Version
+RUN dotnet publish IgniteWebUI/IgniteWebUI.csproj -c Release -o /out/website \
+ && dotnet publish IgniteManager/IgniteManager.csproj -c Release -o /out/manager
 
-FROM mcr.microsoft.com/dotnet/framework/runtime:4.8-windowsservercore-ltsc2019
-ARG source
+FROM mcr.microsoft.com/dotnet/runtime:10.0 AS manager
+RUN install -d -o $APP_UID -g $APP_UID /data
+ENV IGNITE_MANAGER_HOME=/data
 WORKDIR /app
-COPY ${source:-obj/Docker/publish} .
-ENTRYPOINT ["C:\\app\\IgniteSE1.exe"]
+COPY --from=build /out/manager .
+USER $APP_UID
+VOLUME /data
+ENTRYPOINT ["./IgniteManager"]
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS website
+RUN install -d -o $APP_UID -g $APP_UID /data
+# HOME is where ASP.NET keeps the keys that logins are signed with. The empty HTTP_PORTS lets TORCH2_WEB_PORT count,
+# because the base image sets it to 8080.
+ENV TORCH2_HOME=/data \
+    TORCH2_LOG_DIRECTORY=/data/Logs \
+    TORCH2_HTTPS_REDIRECT=false \
+    ASPNETCORE_HTTP_PORTS= \
+    HOME=/data
+WORKDIR /app
+COPY --from=build /out/website .
+USER $APP_UID
+VOLUME /data
+EXPOSE 7076
+ENTRYPOINT ["./IgniteWebUI"]

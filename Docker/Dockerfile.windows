@@ -1,0 +1,24 @@
+# escape=`
+# The manager with Space Engineers servers. Needs Windows containers, and the output of Build.ps1, because IgniteSE1 can
+# only be built with the game's files. In the repository's main folder:
+#   docker build -f Docker/Dockerfile.windows -t torch2-manager-windows .
+# Without -m and --cpus, Windows gives the container 1 GB and 2 processors.
+#   docker run -d --name torch2-manager --hostname torch2-manager -m 8g --cpus 4 --stop-timeout 180 -v torch2-manager:C:\data -p 27016:27016/udp torch2-manager-windows
+FROM mcr.microsoft.com/dotnet/framework/runtime:4.8.1-windowsservercore-ltsc2025
+
+# The game needs two versions of the Visual C++ runtime, 2013 for Havok and the current one for the rest.
+# Without the longer timeout, Windows ends the servers before they have saved.
+RUN curl.exe -fsSLo C:\vc2013.exe https://aka.ms/highdpimfc2013x64enu `
+ && curl.exe -fsSLo C:\vc.exe https://aka.ms/vs/17/release/vc_redist.x64.exe `
+ && start /wait C:\vc2013.exe /install /quiet /norestart `
+ && start /wait C:\vc.exe /install /quiet /norestart `
+ && del C:\vc2013.exe C:\vc.exe `
+ && reg add HKLM\SYSTEM\CurrentControlSet\Control /v WaitToKillServiceTimeout /t REG_SZ /d 180000 /f
+
+COPY --from=mcr.microsoft.com/dotnet/runtime:10.0-nanoserver-ltsc2025 ["C:/Program Files/dotnet", "C:/Program Files/dotnet"]
+
+ENV IGNITE_MANAGER_HOME=C:\data
+WORKDIR C:\app
+COPY obj/package/Manager-win-x64 .
+VOLUME C:\data
+ENTRYPOINT ["C:\\app\\IgniteManager.exe"]

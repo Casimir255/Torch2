@@ -1,6 +1,36 @@
+# The website:                docker compose -f Docker/docker-compose.yml up -d --build
+# With a manager on Linux:    add --profile manager before "up"
+name: torch2
 services:
-  ignitese1:
-    image: ${DOCKER_REGISTRY-}ignitese1
+  website:
+    image: torch2-website
     build:
-      context: ../IgniteSE1
-      dockerfile: ../Docker/Dockerfile
+      context: ..
+      dockerfile: Docker/Dockerfile
+      args: [Torch2Version]
+      target: website
+    restart: unless-stopped
+    ports:
+      - "7076:7076"
+    volumes:
+      - website:/data
+
+  # Can't run Space Engineers servers, which need Windows. See Dockerfile.windows for those.
+  manager:
+    image: torch2-manager
+    profiles: [manager]
+    build:
+      context: ..
+      dockerfile: Docker/Dockerfile
+      args: [Torch2Version]
+      target: manager
+    restart: unless-stopped
+    hostname: torch2-manager # The name on the website.
+    # Longer than stopTimeoutSeconds in manager.yml, so servers can save.
+    stop_grace_period: 3m
+    volumes:
+      - manager:/data
+
+volumes:
+  website:
+  manager:

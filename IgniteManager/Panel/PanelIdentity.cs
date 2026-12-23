@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using IgniteAPI.Machines;
+using IgniteManager.Configs;
 
 namespace IgniteManager.Panel;
 
@@ -19,7 +20,7 @@ public class PanelIdentity
     /// </summary>
     public string? CertificateFingerprint { get; set; }
 
-    public static string FilePath => Path.Combine(AppContext.BaseDirectory, "machine.json");
+    public static string FilePath => Path.Combine(ManagerConfig.Home, "machine.json");
 
     public static PanelIdentity? Load(string? path = null)
     {

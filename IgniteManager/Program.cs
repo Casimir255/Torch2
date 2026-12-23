@@ -24,7 +24,7 @@ public static class Program
 
     public static async Task<int> Main(string[] args)
     {
-        var config = ManagerConfig.LoadYaml(Path.Combine(AppContext.BaseDirectory, "manager.yml"));
+        var config = ManagerConfig.LoadYaml(Path.Combine(ManagerConfig.Home, "manager.yml"));
         if (args.Length > 0)
             return args[0] == "enroll" ? await EnrollAsync(args[1..], config) : ShowUsage();
 

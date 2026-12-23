@@ -12,7 +12,7 @@ It provides a centralized control panel that lets server administrators manage m
   Start, stop, restart, configure and monitor multiple Torch instances from a single web interface.
 
 - **Game Console**  
-  Manage instances through console-level controls, including CLI commands, environment variables, and runtime configuration. Supports Docker (Windows docker for SE1 Game)
+  Manage instances through console-level controls, including CLI commands, environment variables, and runtime configuration. Supports Docker (Windows containers for Space Engineers)
 
 - **Web-Based Control Panel**  
   No RDP or local access required — manage your servers securely through your browser.
@@ -49,6 +49,23 @@ To keep the manager running in the background:
 
 - **Windows** (as administrator): `sc.exe create IgniteManager binPath= "C:\Ignite\IgniteManager.exe" start= auto`
 - **Linux**: a systemd unit with `Type=notify` and `ExecStart=/opt/ignite/IgniteManager`. If you set `stopServersOnExit: false`, add `KillMode=process`, or systemd ends the servers together with the manager.
+
+### Docker
+
+The files are in the `Docker` folder. Run these commands in the repository's main folder.
+
+**The website** (Linux containers): `docker compose -f Docker/docker-compose.yml up -d --build`, then `docker compose -f Docker/docker-compose.yml logs website` shows the setup code. The `TORCH2_…` environment variables change its settings.
+
+**The manager on Linux** can't run Space Engineers servers. Add `--profile manager` after `docker compose` to start it too.
+
+**The manager with Space Engineers servers** needs Windows containers. Run `Build.ps1` first, then the two commands at the top of `Docker/Dockerfile.windows`. The game isn't in the image: the manager downloads it into the volume when you create a server. Publish the port of every server with `-p`.
+
+To link a manager, run the command from the **Machines** page in its container, with an address of the website that the container can reach, then restart it:
+
+- Linux: `docker compose -f Docker/docker-compose.yml exec manager ./IgniteManager enroll http://website:7076 <code> --allow-http`
+- Windows: `docker exec torch2-manager IgniteManager.exe enroll <website> <code>`
+
+Everything that has to be kept is in the `/data` volume (`C:\data` on Windows), so an update is a new image and a new container. The website has no encryption of its own there. Put a reverse proxy with HTTPS in front of it before you open it to the internet.
 
 ### Servers and worlds
 
