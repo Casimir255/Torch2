@@ -7,6 +7,7 @@ folder refers to it. Torch2 builds and runs without it.
   `92afa6ca578dcab7a2d45078e8d041352139b868` (version 1.3.1.407). Its license is in `Torch/LICENSE`.
 - `Torch2.LegacyTorch.Format/` lets the manager and the website read a Torch plugin's zip.
 - `Torch2.LegacyTorch.Loader/` starts Torch inside of a server that has such plugins. Other servers never load it.
+- `Torch2.LegacyTorch.Tests/` tests reading the zip files.
 
 ## What was changed in Torch
 

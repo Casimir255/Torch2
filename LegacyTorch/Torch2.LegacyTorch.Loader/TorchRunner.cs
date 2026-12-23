@@ -26,12 +26,12 @@ namespace Torch2.LegacyTorch
 
         private readonly IPluginLoaderHost _host;
         private readonly TorchServer _server;
-        private readonly string _names;
+        private readonly IReadOnlyList<PluginToLoad> _plugins;
 
         private TorchRunner(IPluginLoaderHost host, IReadOnlyList<PluginToLoad> plugins)
         {
             _host = host;
-            _names = string.Join(", ", plugins.Select(p => p.Name));
+            _plugins = plugins;
 
             Torch2Host.PluginFolder = CopyPlugins(Path.Combine(host.DataFolder, PluginFolder), plugins);
             Torch2Host.IsProvided = Libraries.IsProvided;
@@ -64,7 +64,9 @@ namespace Torch2.LegacyTorch
         public void StartGame()
         {
             // Some plugins hold the start here until they are ready.
-            _host.ShowProgress($"Waiting for {_names}");
+            var names = _plugins.Where(p => p.Problem == null).Select(p => p.Name).ToList();
+            if (names.Count > 0)
+                _host.ShowProgress($"Waiting for {string.Join(", ", names)}");
             _server.LoadInstance();
             _server.Start();
         }
