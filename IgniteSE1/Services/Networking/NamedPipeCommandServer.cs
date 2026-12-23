@@ -10,15 +10,16 @@ namespace IgniteSE1.Services.Networking
 {
     public class NamedPipeCommandServer
     {
-        private const string PipeNamePrefix = "ignite-cli-pipe-";
         private readonly CommandService _commandService;
         private readonly string _pipeName;
+        private readonly string _serverName;
         private CancellationTokenSource _cancellationTokenSource;
 
-        public NamedPipeCommandServer(CommandService commandService, Guid instanceId)
+        public NamedPipeCommandServer(CommandService commandService, Guid instanceId, string serverName)
         {
             _commandService = commandService;
-            _pipeName = PipeNamePrefix + instanceId.ToString("N");
+            _pipeName = CommandPipe.NameFor(instanceId);
+            _serverName = serverName;
         }
 
         public void Start()
@@ -59,11 +60,13 @@ namespace IgniteSE1.Services.Networking
                         bytesRead = await server.ReadAsync(messageBuffer, 0, messageLength, cancellationToken);
                         var request = CliMessage.Deserialize(messageBuffer);
 
-                        // Execute command
-                        string result = await _commandService.InvokeCLICommand(request.Command);
+                        // Execute command. Without one, the client only wants to know which server this is.
+                        string result = null;
+                        if (request.Command?.Length > 0)
+                            result = await _commandService.InvokeCLICommand(request.Command);
 
                         // Send response
-                        var response = new CliMessage { Result = result };
+                        var response = new CliMessage { Result = result, ServerName = _serverName };
                         byte[] responseData = response.Serialize();
                         byte[] responseLength = BitConverter.GetBytes(responseData.Length);
 

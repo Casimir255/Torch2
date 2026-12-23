@@ -6,6 +6,7 @@ using InstanceUtils.Commands.TestCommand;
 using InstanceUtils.Models.Server;
 using InstanceUtils.Services;
 using InstanceUtils.Services.Networking;
+using InstanceUtils.Services.WebPanel;
 using InstanceUtils.Utils.CommandUtils;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -29,8 +30,12 @@ namespace IgniteSE1
     {
         public const string AppName = "IgniteSE1";
 
-        static async Task Main(string[] args)
+        static async Task<int> Main(string[] args)
         {
+            // Arguments are always for a server that already runs. Only the manager's own servers ignore them.
+            if (args.Length > 0 && !ManagedEnvironment.IsManaged)
+                return await new CommandLineClient(AppContext.BaseDirectory).RunAsync(args);
+
             ConsoleManager.TryConsole(Console.Clear);
 
             //Setup directories and logging
@@ -41,8 +46,8 @@ namespace IgniteSE1
             ConsoleManager IgniteConsole = new ConsoleManager(AppName, ConfigService);
 
             // Initialize Console
-            if (!await IgniteConsole.InitConsole(args))
-                return;
+            if (!IgniteConsole.InitConsole())
+                return 0;
 
             IHostBuilder builder = Host.CreateDefaultBuilder(args).UseConsoleLifetime();
             builder.ConfigureServices((hostContext, services) =>
@@ -72,11 +77,12 @@ namespace IgniteSE1
 
             // Start Named Pipe server for CLI communication
             var commandService = provider.GetService<CommandService>();
-            var namedPipeServer = new NamedPipeCommandServer(commandService, ConfigService.Identification.InstanceID);
+            var namedPipeServer = new NamedPipeCommandServer(commandService, ConfigService.Identification.InstanceID, ConfigService.InstanceName);
             namedPipeServer.Start();
             //Console.WriteLine("Named Pipe server started for CLI communication");
 
             await host.RunAsync();
+            return 0;
         }
     }
 }
