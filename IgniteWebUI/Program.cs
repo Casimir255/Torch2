@@ -13,6 +13,7 @@ using IgniteWebUI.Services;
 using IgniteWebUI.Services.Accounts;
 using IgniteWebUI.Services.InstanceServices;
 using IgniteWebUI.Services.Machines;
+using IgniteWebUI.Services.Worlds;
 using IgniteWebUI.Services.Plugins;
 using IgniteWebUI.Services.Setup;
 using IgniteWebUI.Widgets;
@@ -72,6 +73,7 @@ namespace IgniteWebUI
             builder.Services.AddSingleton<InstanceManager>();
             builder.Services.AddSingleton<InstanceChatService>();
             builder.Services.AddScoped<InstanceCommandService>();
+            builder.Services.AddSingleton<WorldSettingsCopier>();
             builder.Services.AddScoped<ServerControl>();
             builder.Services.AddSingleton<InstanceMetricsService>();
             builder.Services.AddSingleton<PlayerDirectory>();
@@ -135,6 +137,7 @@ namespace IgniteWebUI
             app.MapPluginDownloads();
             app.MapLogDownloads();
             app.MapBackupDownloads();
+            app.MapWorldSettingsDownloads();
             app.MapHub<MachineHub>(MachineProtocol.HubPath);
 
             app.MapStaticAssets().AllowAnonymous();

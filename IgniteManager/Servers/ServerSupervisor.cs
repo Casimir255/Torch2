@@ -214,6 +214,18 @@ public sealed class ServerSupervisor(
         return WorldSettings(server).GetWorldSettingsAsync(server.CreateContext(), world, ct);
     }
 
+    public Task<WorldSettingsFile> ExportWorldSettingsAsync(string serverId, string world, CancellationToken ct)
+    {
+        var server = GetUpgraded(serverId);
+        return WorldSettings(server).ExportWorldSettingsAsync(server.CreateContext(), world, ct);
+    }
+
+    public Task<WorldSettings> ReadWorldSettingsFileAsync(string serverId, WorldSettingsFile file, CancellationToken ct)
+    {
+        var server = GetUpgraded(serverId);
+        return WorldSettings(server).ReadWorldSettingsFileAsync(server.CreateContext(), file, ct);
+    }
+
     public async Task SaveWorldSettingsAsync(string serverId, WorldSettingsChange change, CancellationToken ct)
     {
         await _changes.WaitAsync(ct);

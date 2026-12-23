@@ -25,6 +25,9 @@ namespace IgniteSE1.Services
         // The game's own server tool only offers these for a new world.
         private static readonly string[] OnlyForNewWorlds = { "ProceduralDensity", "ProceduralSeed", "DepositsCountCoefficient", "DepositSizeDenominator" };
 
+        // Another value makes the game generate other asteroids and ore than the world already has.
+        private static readonly string[] ShapeWorld = [.. OnlyForNewWorlds, "VoxelGeneratorVersion"];
+
         /// <summary>Describes the settings of the game in a folder. The game itself isn't started.</summary>
         public static int Run(string gameFolder, string outputFile)
         {
@@ -80,7 +83,8 @@ namespace IgniteSE1.Services
                 Key = member.Name,
                 Label = label,
                 Description = Clean(display!.Description),
-                Group = member.GetCustomAttribute<CategoryAttribute>()?.Category ?? "Others"
+                Group = member.GetCustomAttribute<CategoryAttribute>()?.Category ?? "Others",
+                ShapesWorld = Array.IndexOf(ShapeWorld, member.Name) >= 0
             };
             var setting = new SE1WorldSetting { Field = field };
             if (Array.IndexOf(OnlyForNewWorlds, member.Name) >= 0) // Contains would come from one of the game's libraries.

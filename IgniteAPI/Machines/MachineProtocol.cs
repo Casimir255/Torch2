@@ -61,6 +61,12 @@ namespace IgniteAPI.Machines
         /// <summary>Takes a <see cref="WorldSettingsChange"/>.</summary>
         public const string SaveWorldSettings = "server.world.settings.save";
 
+        /// <summary>Takes a <see cref="WorldSettingsRequest"/> and answers with a <see cref="WorldSettingsFile"/>.</summary>
+        public const string ExportWorldSettings = "server.world.settings.export";
+
+        /// <summary>Takes a <see cref="WorldSettingsFile"/> and answers with the <see cref="WorldSettings"/> in it. Saves nothing.</summary>
+        public const string ReadWorldSettingsFile = "server.world.settings.read";
+
         /// <summary>Answered with a <see cref="PlayerList"/>. The manager asks the server's process with the same name.</summary>
         public const string GetPlayers = "server.players.get";
 
