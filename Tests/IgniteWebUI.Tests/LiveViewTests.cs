@@ -1,0 +1,174 @@
+using Bunit;
+using IgniteAPI.DTOs.Chat;
+using IgniteAPI.DTOs.Logs;
+using IgniteAPI.Machines;
+using IgniteWebUI.Components.Live;
+using IgniteWebUI.Configs;
+using IgniteWebUI.Services;
+using IgniteWebUI.Services.InstanceServices;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using MudBlazor;
+using MudBlazor.Services;
+using System.Text.Json;
+using Xunit;
+
+namespace IgniteWebUI.Tests;
+
+/// <summary>Tests for the lists on the log and chat pages.</summary>
+public sealed class LiveViewTests : IAsyncLifetime
+{
+    private static readonly DateTime Start = new(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+
+    private readonly BunitContext _browser = new();
+    private readonly InstanceLogService _logs;
+    private readonly InstanceChatService _chat;
+    private int _count;
+
+    public LiveViewTests()
+    {
+        var config = new IgniteWebUICfg();
+        config.Logging.EnableInstanceLogging = false;
+        config.Logging.InstanceLogViewerMaxEntries = 700;
+        _browser.JSInterop.Mode = JSRuntimeMode.Loose;
+        _browser.Services.AddMudServices();
+        var servers = new InstanceManager(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), NullLogger<InstanceManager>.Instance);
+        _logs = new InstanceLogService(config, servers);
+        _chat = new InstanceChatService(config);
+        _browser.Services.AddSingleton(servers).AddSingleton(_logs).AddSingleton(_chat);
+        _browser.Render<MudPopoverProvider>();
+    }
+
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
+    public ValueTask DisposeAsync() => _browser.DisposeAsync();
+
+    private void Log(string message, string level = "Info", string server = "One") =>
+        _logs.Append(server, new LogLine { LoggerName = "Game.Core", Level = level, Message = message, Timestamp = Start.AddSeconds(_count++) }, server);
+
+    private static List<string> Rows(IRenderedComponent<LogView> view) => [.. view.FindAll(".live-row .live-text").Select(r => r.TextContent.Trim())];
+
+    private static void Press(IRenderedComponent<LogView> view, string label) =>
+        view.FindAll("button").First(b => b.TextContent.Trim().StartsWith(label)).Click();
+
+    [Fact]
+    public void Levels_IncludeEverythingWorseWhateverTheGameCallsThem()
+    {
+        foreach (var level in new[] { "Trace", "Information", "Warning", "Error", "Critical" })
+            Log(level, level);
+        var view = _browser.Render<LogView>();
+        Assert.Equal(5, Rows(view).Count);
+
+        Press(view, "Warnings and errors");
+        Assert.Equal(["Warning", "Error", "Critical"], Rows(view));
+        Press(view, "Errors");
+        Assert.Equal(["Error", "Critical"], Rows(view));
+    }
+
+    [Fact]
+    public void LongMessages_OpenWhenAsked()
+    {
+        Log("It broke\r\n   at One()\r\n   at Two()", "Error");
+        var view = _browser.Render<LogView>();
+        Assert.DoesNotContain("Two()", view.Markup);
+
+        Press(view, "2 more lines");
+        Assert.Contains("Two()", view.Markup);
+        Press(view, "Show less");
+        Assert.DoesNotContain("Two()", view.Markup);
+    }
+
+    [Fact]
+    public void Search_ShowsAMatchInTheHiddenPartOfAMessage()
+    {
+        Log("Fine");
+        Log("It broke\n   at Two()", "Error");
+        var view = _browser.Render<LogView>();
+
+        view.Find("input").Input("two()");
+        view.WaitForAssertion(() => Assert.Contains("at Two()", Assert.Single(Rows(view))));
+    }
+
+    [Fact]
+    public async Task Reading_StandsStillAndCountsWhatIsNew()
+    {
+        Log("first");
+        var view = _browser.Render<LogView>();
+        var list = view.FindComponent<LiveList<LogLine>>();
+        await view.InvokeAsync(() => list.Instance.Scrolled(false));
+
+        Log("second");
+        Log("third");
+        view.WaitForAssertion(() => Assert.Contains("2 new", view.Markup));
+        Assert.Equal(["first"], Rows(view));
+
+        Press(view, "2 new");
+        view.WaitForAssertion(() => Assert.Equal(["first", "second", "third"], Rows(view)));
+
+        Press(view, "Pause");
+        Log("fourth");
+        view.WaitForAssertion(() => Assert.Contains("1 new", view.Markup));
+        Press(view, "Resume");
+        view.WaitForAssertion(() => Assert.Equal(4, Rows(view).Count));
+    }
+
+    [Fact]
+    public void OlderLines_AreDrawnWhenAsked()
+    {
+        for (var i = 0; i < 650; i++)
+            Log($"line {i}");
+        var view = _browser.Render<LogView>();
+        Assert.Equal(500, Rows(view).Count);
+        Assert.Equal("line 649", Rows(view)[^1]);
+
+        Press(view, "Show older lines");
+        Assert.Equal(650, Rows(view).Count);
+    }
+
+    [Fact]
+    public void Clear_OnlyEmptiesThePage()
+    {
+        Log("old");
+        var view = _browser.Render<LogView>();
+        Press(view, "Clear");
+        view.WaitForAssertion(() => Assert.Empty(Rows(view)));
+        Assert.Single(_logs.GetHistory("One"));
+
+        Log("new");
+        view.WaitForAssertion(() => Assert.Equal(["new"], Rows(view)));
+        Press(view, "Show cleared lines");
+        view.WaitForAssertion(() => Assert.Equal(["old", "new"], Rows(view)));
+    }
+
+    [Fact]
+    public void OneServer_OnlyShowsItsOwnLines()
+    {
+        Log("mine");
+        Log("other", server: "Two");
+        var view = _browser.Render<LogView>(p => p.Add(v => v.ServerId, "One"));
+        Log("other again", server: "Two");
+        Log("mine again");
+        view.WaitForAssertion(() => Assert.Equal(["mine", "mine again"], Rows(view)));
+    }
+
+    [Fact]
+    public void Chat_HasAButtonForEachChannelInUse()
+    {
+        foreach (var (channel, text) in new[] { ("Global", "hello"), ("GlobalScripted", "restarting"), ("SomethingNew", "hm") })
+            _chat.Append("One", new ChatMessage { DisplayName = "Mara", Channel = channel, Message = text, Timestamp = Start.AddSeconds(_count++) }, "One");
+        var view = _browser.Render<ChatView>();
+        Assert.Equal(["All 3", "Global 1", "Server 1", "SomethingNew 1"], view.FindAll(".live-filters button").Select(b => b.TextContent.Trim()));
+
+        view.FindAll(".live-filters button")[2].Click();
+        Assert.Equal("Mara: restarting", view.Find(".live-text").TextContent.Trim());
+    }
+
+    [Fact]
+    public void History_NamesTheServerAndTheLogger()
+    {
+        // Game servers put the logger's name where the server's name goes.
+        var line = new LogLine { InstanceName = "Keen", Level = "Info", Message = "hi", Timestamp = Start };
+        _logs.Handle("One", new ServerEvent { Name = ServerEvents.LogHistory, Payload = JsonSerializer.SerializeToElement(new[] { line }, MachineProtocol.JsonOptions) });
+        var saved = Assert.Single(_logs.GetHistory("One"));
+        Assert.Equal(("One", "Keen"), (saved.InstanceName, saved.LoggerName));
+    }
+}

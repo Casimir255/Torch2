@@ -54,6 +54,20 @@ link.RequestReceived = async (name, payload) =>
                 throw new InvalidOperationException("It broke.");
             return command.Path + " " + command.Args.GetRawText();
 
+        case "copy":
+            // Like a real save, this changes the world before it is copied.
+            var world = payload.GetProperty("world").GetString()!;
+            File.WriteAllText(Path.Combine(world, "world.txt"), "saved while running");
+            if (Environment.GetEnvironmentVariable("FAKE_FAIL_COPY") == "1")
+                throw new InvalidOperationException("The disk is on fire.");
+            foreach (var file in Directory.GetFiles(world))
+                File.Copy(file, Path.Combine(payload.GetProperty("destination").GetString()!, Path.GetFileName(file)));
+            return null;
+
+        case "announce":
+            link.Send("announced", payload);
+            return 2;
+
         default:
             throw new InvalidOperationException("Unknown request.");
     }

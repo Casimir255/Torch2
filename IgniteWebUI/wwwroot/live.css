@@ -1,0 +1,46 @@
+/* The log and chat pages. They follow their own width, not the window's, because the menu can be open or closed. */
+.live { container: live / inline-size; display: flex; flex-direction: column; gap: 12px; height: calc(100dvh - var(--page-top, 120px)); min-height: 420px; color: var(--mud-palette-text-primary); }
+
+.live-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.live-bar .live-search { flex: 1 1 220px; max-width: 480px; margin: 0; }
+.live-bar .live-server { flex: 0 1 220px; margin: 0; }
+.live-actions { display: flex; gap: 4px; margin-left: auto; }
+
+.live-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.live-filters button { padding: 4px 12px; font-size: .8125rem; color: inherit; border: 1px solid var(--mud-palette-lines-inputs); border-radius: 6px; }
+.live-filters button:hover { background: var(--mud-palette-action-default-hover); }
+.live-filters button[aria-pressed=true] { color: var(--mud-palette-primary); border-color: var(--mud-palette-primary); }
+.live-filters span { margin-left: 4px; opacity: .8; font-variant-numeric: tabular-nums; }
+
+.live-frame { position: relative; flex: 1; min-height: 0; }
+.live-list { height: 100%; overflow: auto; overflow-anchor: none; padding: 6px 0; font-family: monospace; font-size: .8125rem; line-height: 1.5; background: var(--mud-palette-surface); border: 1px solid var(--mud-palette-lines-default); border-radius: 8px; }
+.live-frame .live-newest { position: absolute; right: 20px; bottom: 16px; }
+.live-empty { padding: 32px 12px; text-align: center; opacity: .8; }
+.live-older { display: block; width: 100%; padding: 6px 12px; color: var(--mud-palette-primary); }
+.live-older:hover, .live-text button:hover { text-decoration: underline; }
+.live :is(button, .live-list):focus-visible { outline: 2px solid var(--mud-palette-primary); outline-offset: -2px; }
+
+.live-day { padding: 8px 12px 4px; font-weight: 600; }
+.live-row { display: flex; gap: 12px; padding: 2px 12px; border-left: 3px solid transparent; }
+.live-row:hover { background: var(--mud-palette-action-default-hover); }
+.live-row > :not(.live-text) { flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .75; }
+.live-from { width: 120px; }
+.live-kind { width: 72px; }
+.live-source { width: 130px; }
+.live-text { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.live-text button { vertical-align: baseline; color: var(--mud-palette-primary); }
+.live-to { opacity: .75; }
+
+.live-row.error { border-left-color: var(--mud-palette-error); }
+.live-row.warning { border-left-color: var(--mud-palette-warning); }
+.live-row.error .live-kind { color: var(--mud-palette-error); font-weight: 600; opacity: 1; }
+.live-row.warning .live-kind { color: var(--mud-palette-warning); font-weight: 600; opacity: 1; }
+.live-row.debug .live-text { opacity: .75; }
+
+/* Not enough room for columns: the message gets a line of its own. */
+@container live (max-width: 760px) {
+    .live-row { flex-wrap: wrap; gap: 0 10px; padding-block: 5px; }
+    .live-row > :not(.live-text) { width: auto; max-width: 45%; }
+    .live-text { flex-basis: 100%; }
+    .live-bar .live-search { max-width: none; }
+}

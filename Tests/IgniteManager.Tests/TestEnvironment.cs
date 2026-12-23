@@ -2,6 +2,7 @@ using System.Text.Json;
 using IgniteAPI.Games;
 using IgniteAPI.Links;
 using IgniteAPI.Machines;
+using IgniteManager.Backups;
 using IgniteManager.Configs;
 using IgniteManager.Games;
 using IgniteManager.Games.Apps;
@@ -12,8 +13,13 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace IgniteManager.Tests;
 
 /// <summary>A game with a link, run by the FakeGameHost process.</summary>
-internal class FakeGame : IGameModule
+internal class FakeGame : IGameModule, IWorldBackups
 {
+    public string? Version { get; set; }
+    public bool HasNewMods { get; set; }
+    public bool FailCopy { get; set; }
+    public bool FailStoppedCopy { get; set; }
+
     public static string HostPath => Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "FakeGameHost.exe" : "FakeGameHost");
 
     public bool IgnoreStop { get; set; }
@@ -44,7 +50,9 @@ internal class FakeGame : IGameModule
         Settings =
         [
             new() { Key = "port", Label = "Port", Type = SettingType.Port, Required = true, Default = SettingValues.ToElement(1000) },
-            new() { Key = "password", Label = "Password", Type = SettingType.Secret }
+            new() { Key = "password", Label = "Password", Type = SettingType.Secret },
+            new() { Key = "world", Label = "World", Type = SettingType.World, Default = SettingValues.ToElement("Home") },
+            new() { Key = "motd", Label = "Message" }
         ]
     };
 
@@ -62,7 +70,8 @@ internal class FakeGame : IGameModule
         Environment =
         {
             [LinkEnvironment.StartGame] = mode == LaunchMode.Normal ? "1" : "0",
-            ["FAKE_IGNORE_STOP"] = IgnoreStop ? "1" : "0"
+            ["FAKE_IGNORE_STOP"] = IgnoreStop ? "1" : "0",
+            ["FAKE_FAIL_COPY"] = FailCopy ? "1" : "0"
         }
     };
 
@@ -71,6 +80,37 @@ internal class FakeGame : IGameModule
         await server.Link!.RequestAsync(LinkNames.Stop, null, ct);
         return true;
     }
+
+    private static string Worlds(ServerContext server) => Path.Combine(server.DataDirectory, "Worlds");
+
+    public IReadOnlyList<string> GetWorlds(ServerContext server) =>
+        Directory.Exists(Worlds(server)) ? [.. Directory.GetDirectories(Worlds(server)).Select(w => Path.GetFileName(w))] : [];
+
+    public string GetWorldFolder(ServerContext server, string world) => Path.Combine(Worlds(server), world);
+
+    public IReadOnlyDictionary<string, string> GetCompanionFiles(ServerContext server, string world) =>
+        new Dictionary<string, string> { ["mods.json"] = Path.Combine(server.DataDirectory, "Mods", world + ".json") };
+
+    public bool HasPendingMods(ServerContext server, string world) => HasNewMods;
+
+    public bool IsWorld(string folder) => File.Exists(Path.Combine(folder, "world.txt"));
+
+    public void CopyWorld(string worldFolder, string destination)
+    {
+        if (FailStoppedCopy)
+            throw new IOException("No.");
+        IgniteAPI.Models.SE1.SE1WorldCopy.Copy(worldFolder, destination);
+    }
+
+    public Task CaptureRunningAsync(ServerContext server, string world, string destination, CancellationToken ct) =>
+        server.Link!.RequestAsync("copy", new { world = GetWorldFolder(server, world), destination }, ct);
+
+    public async Task<int> AnnounceAsync(ServerContext server, string message, CancellationToken ct) =>
+        (await server.Link!.RequestAsync("announce", message, ct)).GetInt32();
+
+    public string? GetInstalledVersion(ServerContext server) => Version;
+
+    public bool UpdatesOnStart(ServerContext server) => true;
 }
 
 internal sealed class TestEnvironment : IAsyncDisposable
@@ -103,6 +143,7 @@ internal sealed class TestEnvironment : IAsyncDisposable
             installs,
             new ServerOptions
             {
+                PlayerWarning = TimeSpan.FromMilliseconds(100),
                 StopTimeout = TimeSpan.FromSeconds(2),
                 RestartDelays = [TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(100)]
             },
@@ -115,6 +156,18 @@ internal sealed class TestEnvironment : IAsyncDisposable
         };
         return Supervisor = supervisor;
     }
+
+    /// <summary>Not started, so nothing is scheduled, but it does protect worlds before changes.</summary>
+    public BackupService CreateBackups()
+    {
+        BackupStore = new BackupStore(Config, NullLogger<BackupStore>.Instance);
+        var options = new ServerOptions { PlayerWarning = TimeSpan.FromMilliseconds(100) };
+        var backups = new BackupService(Supervisor, BackupStore, options, NullLogger<BackupService>.Instance);
+        Supervisor.Hooks = backups;
+        return backups;
+    }
+
+    public BackupStore BackupStore { get; private set; } = null!;
 
     public Task<ManagedServer> CreateAsync(string game = "fake", int? port = null, bool restartOnCrash = false, string name = "Server") =>
         Supervisor.CreateAsync(new CreateServerRequest

@@ -1,4 +1,5 @@
 using IgniteAPI.Games;
+using IgniteManager.Backups;
 using IgniteManager.Configs;
 using IgniteManager.Games.Apps;
 using IgniteManager.Games.SE1;
@@ -68,6 +69,11 @@ public static class Program
             builder.Services.AddSingleton<IGameModule>(new AppGameModule(app));
 
         builder.Services.AddSingleton<ServerSupervisor>();
+        builder.Services.AddSingleton<BackupStore>();
+        builder.Services.AddSingleton<BackupService>();
+
+        // Before the supervisor, which starts servers at once, and those starts may need a backup first.
+        builder.Services.AddHostedService(services => services.GetRequiredService<BackupService>());
         builder.Services.AddHostedService(services => services.GetRequiredService<ServerSupervisor>());
         builder.Services.AddSingleton(new PanelIdentitySource(identity));
         builder.Services.AddSingleton<OperationHandler>();

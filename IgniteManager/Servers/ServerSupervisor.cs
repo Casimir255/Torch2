@@ -28,6 +28,9 @@ public sealed class ServerSupervisor(
     public event Action? ServersChanged;
     public event Action<ServerEvent>? EventRaised;
 
+    /// <summary>Set by the backups, which need the servers themselves.</summary>
+    public IServerHooks? Hooks { get; set; }
+
     public List<GameDescriptor> Games => _games.Values.Select(g => g.Descriptor).ToList();
 
     public ICollection<ManagedServer> Servers => _servers.Values;
@@ -207,8 +210,12 @@ public sealed class ServerSupervisor(
                 throw new GameOperationException($"{input.Label} is required.");
         }
 
+        if (Hooks != null)
+            await Hooks.BeforeActionAsync(server, feature.Descriptor.Id, action.Id, args, ct);
         return await feature.InvokeAsync(server.CreateContext(), action.Id, args, ct);
     }
+
+    internal void RaiseEvent(ServerEvent serverEvent) => EventRaised?.Invoke(serverEvent);
 
     private ManagedServer GetUpgraded(string serverId)
     {
@@ -307,7 +314,7 @@ public sealed class ServerSupervisor(
 
     private ManagedServer Add(ServerDefinition definition, IGameModule game)
     {
-        var server = new ManagedServer(definition, game, store, installs, options, Upgrade, logger);
+        var server = new ManagedServer(definition, game, store, installs, options, Upgrade, () => Hooks, logger);
         server.Changed += _ => ServersChanged?.Invoke();
         server.EventRaised += e => EventRaised?.Invoke(e);
         _servers[definition.Id] = server;

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using IgniteAPI.Games;
 using IgniteAPI.Links;
 using IgniteAPI.Models.SE1;
@@ -9,7 +10,7 @@ using IgniteManager.Steam;
 namespace IgniteManager.Games.SE1;
 
 /// <summary>Space Engineers. Each server is an IgniteSE1 process, which loads the game and talks back over the link.</summary>
-public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGameMods
+public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGameMods, IWorldBackups
 {
     private const int DedicatedServerAppId = 298740;
     private const string World = "world";
@@ -179,6 +180,59 @@ public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGame
         await server.Link.RequestAsync(LinkNames.Stop, null, ct);
         return true;
     }
+
+    public IReadOnlyList<string> GetWorlds(ServerContext server) => new SE1ServerFolder(server.DataDirectory).GetWorldNames();
+
+    public string GetWorldFolder(ServerContext server, string world) =>
+        Path.Combine(new SE1ServerFolder(server.DataDirectory).Worlds, world);
+
+    public IReadOnlyDictionary<string, string> GetCompanionFiles(ServerContext server, string world) => new Dictionary<string, string>
+    {
+        // The mods chosen for the world, and which choice is already in it. They only make sense together.
+        ["mods.json"] = ModsFile(server, world, ".json"),
+        ["mods.applied"] = ModsFile(server, world, ".applied")
+    };
+
+    public bool HasPendingMods(ServerContext server, string world)
+    {
+        var chosen = ModsFile(server, world, ".json");
+        if (!File.Exists(chosen))
+            return false;
+
+        using var choice = JsonDocument.Parse(File.ReadAllText(chosen));
+        var applied = ModsFile(server, world, ".applied");
+        return !File.Exists(applied)
+            || !choice.RootElement.TryGetProperty("Revision", out var revision)
+            || revision.GetString() != File.ReadAllText(applied);
+    }
+
+    public bool IsWorld(string folder) => SE1ServerFolder.IsWorld(folder);
+
+    public void CopyWorld(string worldFolder, string destination) => SE1WorldCopy.Copy(worldFolder, destination);
+
+    public Task CaptureRunningAsync(ServerContext server, string world, string destination, CancellationToken ct) =>
+        Link(server).RequestAsync(SE1Requests.CopyWorld, new WorldCopyRequest { World = world, Destination = destination }, ct);
+
+    public async Task<int> AnnounceAsync(ServerContext server, string message, CancellationToken ct) =>
+        (await Link(server).RequestAsync(SE1Requests.Announce, message, ct)).GetInt32();
+
+    /// <summary>Steam's build number, from the file in which it keeps track of the installation.</summary>
+    public string? GetInstalledVersion(ServerContext server)
+    {
+        var file = Path.Combine(InstallFolder(server), "steamapps", $"appmanifest_{DedicatedServerAppId}.acf");
+        if (!File.Exists(file))
+            return null;
+        var build = Regex.Match(File.ReadAllText(file), "\"buildid\"\\s+\"(\\d+)\"");
+        return build.Success ? build.Groups[1].Value : null;
+    }
+
+    public bool UpdatesOnStart(ServerContext server) => server.Settings.GetBool(UpdateOnStart);
+
+    private static string ModsFile(ServerContext server, string world, string extension) =>
+        Path.Combine(server.DataDirectory, "WorldMods", world + extension);
+
+    private static IServerLink Link(ServerContext server) =>
+        server.Link ?? throw new GameOperationException("The server isn't running.");
 
     private string InstallFolder(ServerContext server)
     {

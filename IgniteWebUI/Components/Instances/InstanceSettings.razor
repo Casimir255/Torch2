@@ -135,16 +135,17 @@ else
 
     private async Task DeleteAsync()
     {
-        var parameters = new DialogParameters
+        var parameters = new DialogParameters<DeleteServerDialog>
         {
-            ["Message"] = $"Delete '{_instance!.Name}' and all its files, including its worlds? This cannot be undone."
+            { d => d.ServerName, _instance!.Name },
+            { d => d.HasBackups, _game?.Features.Any(f => f.Id == WellKnownFeatures.Backups) == true }
         };
-        var dialog = await Dialogs.ShowAsync<ConfirmDialog>("Delete server", parameters);
-        if (await dialog.Result is not { Canceled: false })
+        var dialog = await Dialogs.ShowAsync<DeleteServerDialog>("Delete server", parameters);
+        if (await dialog.Result is not { Canceled: false, Data: bool deleteBackups })
             return;
 
         _busy = true;
-        var result = await Commands.RunAsync(_instance, MachineOperations.DeleteServer);
+        var result = await Commands.RunAsync(_instance, MachineOperations.DeleteServer, new DeleteServerRequest { DeleteBackups = deleteBackups });
         _busy = false;
         if (!result.Success)
             return;

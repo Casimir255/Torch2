@@ -21,6 +21,7 @@ internal static class SE1Features
             ]
         }, "config.worlds"),
 
+        new BackupFeature(),
         new ChatFeature()
     ];
 
