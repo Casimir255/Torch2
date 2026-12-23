@@ -8,11 +8,13 @@
 @inject WebParts WebParts
 @inject InstanceManager Instances
 @inject IDialogService Dialogs
+@inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 
 <PageHeader Title="Plugins" Description="Add a plugin once and use it on as many servers as you like.">
     @if (Library.All.Count > 0)
     {
+        <MudButton Disabled="_busy" OnClick="AddFolderAsync">Add from a folder</MudButton>
         @Upload
     }
 </PageHeader>
@@ -24,8 +26,9 @@
 
 @if (Library.All.Count == 0)
 {
-    <EmptyState Title="No plugins yet" Description="Add a plugin's zip file. Then choose it on a server's Plugins page." Icon="@Icons.Material.Outlined.Power">
+    <EmptyState Title="No plugins yet" Description="Add a plugin's zip file. Then choose it on a server's Plugins page. A plugin that you are making can load from a folder instead." Icon="@Icons.Material.Outlined.Power">
         @Upload
+        <MudButton Disabled="_busy" OnClick="AddFolderAsync">Add from a folder</MudButton>
     </EmptyState>
 }
 else
@@ -155,6 +158,24 @@ else
         }
 
         _busy = false;
+    }
+
+    // A folder is on one machine, so it belongs to a server and isn't kept on the website.
+    private async Task AddFolderAsync()
+    {
+        var servers = Instances.ActiveInstances.Values.Where(s => s.IsOnline).OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        if (servers.Count == 0)
+        {
+            Snackbar.Add("A plugin from a folder needs a server on a connected machine.", Severity.Warning);
+            return;
+        }
+
+        var parameters = new DialogParameters<AddPluginFolderDialog> { { d => d.Servers, servers } };
+        var dialog = await Dialogs.ShowAsync<AddPluginFolderDialog>("Add a plugin from a folder", parameters, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        if (await dialog.Result is not { Canceled: false, Data: TorchInstance server })
+            return;
+        Snackbar.Add($"The plugin loads at the next start of {server.Name}.", Severity.Success);
+        Navigation.NavigateTo($"/instances/{server.GetShortId()}/plugins");
     }
 
     private string WebPartState(StoredPlugin plugin)
