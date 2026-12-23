@@ -1,4 +1,4 @@
-using IgniteManager.Steam;
+using IgniteAPI.Steam;
 
 namespace IgniteManager.Tests;
 
@@ -32,6 +32,12 @@ public class SteamCmdTests
             "+@ShutdownOnFailedCommand 0 +@NoPromptForPassword 1 +force_install_dir X +login anonymous "
             + "+workshop_download_item 244850 1 +workshop_download_item 244850 2 +quit",
             string.Join(' ', SteamCmd.BuildItemArguments(244850, [1, 2], "X")));
+
+    [Theory]
+    [InlineData("+quit", "\"+quit\"")]
+    [InlineData("C:\\My Games\\", "\"C:\\My Games\\\\\"")]
+    [InlineData("a\"b & c", "\"a\\\"b & c\"")]
+    public void Arguments_KeepTheirText(string argument, string expected) => Assert.Equal(expected, SteamCmd.Quote(argument));
 
     [Fact]
     public void LogFollower_ReturnsOnlyNewWholeLines()

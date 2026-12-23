@@ -31,14 +31,14 @@ public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGame
     ];
 
     private readonly ManagerConfig _config;
-    private readonly SteamCmd _steam;
+    private readonly MachineSteamCmd _steam;
     private readonly InstallUsage _installs;
     private readonly SE1ModStore _mods;
 
     public GameDescriptor Descriptor { get; }
     public IReadOnlyList<IGameFeature> Features { get; }
 
-    public SE1GameModule(ManagerConfig config, SteamCmd steam, InstallUsage installs, SE1ModStore mods)
+    public SE1GameModule(ManagerConfig config, MachineSteamCmd steam, InstallUsage installs, SE1ModStore mods)
     {
         _config = config;
         _steam = steam;

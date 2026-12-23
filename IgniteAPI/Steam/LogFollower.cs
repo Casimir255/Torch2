@@ -1,6 +1,10 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text;
 
-namespace IgniteManager.Steam;
+namespace IgniteAPI.Steam;
 
 /// <summary>Reads the lines another program adds to a log file, starting from where the file ends now.</summary>
 internal sealed class LogFollower
@@ -28,11 +32,15 @@ internal sealed class LogFollower
 
             file.Position = _position;
             var bytes = new byte[file.Length - _position];
-            var read = file.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
-            var end = includeUnfinished ? read : bytes.AsSpan(0, read).LastIndexOf((byte)'\n') + 1;
+            var read = 0;
+            for (int count; (count = file.Read(bytes, read, bytes.Length - read)) > 0;)
+                read += count;
+            var end = includeUnfinished ? read : Array.LastIndexOf(bytes, (byte)'\n', Math.Max(0, read - 1), read) + 1;
             _position += end;
             return Encoding.UTF8.GetString(bytes, 0, end)
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Split('\n')
+                .Select(line => line.Trim())
+                .Where(line => line.Length > 0)
                 .ToList();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

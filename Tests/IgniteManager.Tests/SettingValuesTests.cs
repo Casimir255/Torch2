@@ -1,6 +1,6 @@
 using System.Text.Json;
 using IgniteAPI.Games;
-using IgniteManager.Steam;
+using IgniteAPI.Steam;
 
 namespace IgniteManager.Tests;
 

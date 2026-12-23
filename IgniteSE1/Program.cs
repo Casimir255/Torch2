@@ -72,7 +72,6 @@ namespace IgniteSE1
                 services.AddSingleton<WorldCopyService>();
                 services.AddHostedService<ManagerLinkService>();
 
-                services.AddHttpClient();
 
             }).ConfigureLogging(logging => { logging.ClearProviders(); });
 
