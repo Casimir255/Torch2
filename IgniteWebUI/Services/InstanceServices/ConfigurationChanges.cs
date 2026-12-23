@@ -29,6 +29,13 @@ namespace IgniteWebUI.Services.InstanceServices
             || JsonSerializer.Serialize(before.Restarts) != JsonSerializer.Serialize(after.Restarts)
             || ChangedSettings(before, after).Count > 0;
 
+        public static bool HasChanged(ServerConfiguration before, ServerConfiguration after, SettingField field)
+        {
+            var (old, value) = (ServerFields.Get(before, field), ServerFields.Get(after, field));
+            return old.ValueKind == JsonValueKind.Undefined ? value.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null)
+                : value.ValueKind != JsonValueKind.Undefined && !Same(old, value);
+        }
+
         /// <summary>
         /// Only what was changed here. The rest may have changed on the server meanwhile, for example when the
         /// game banned a player, and saving everything would undo that.

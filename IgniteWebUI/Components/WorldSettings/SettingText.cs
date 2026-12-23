@@ -23,6 +23,7 @@ public static partial class SettingText
     {
         JsonValueKind.True => "On",
         JsonValueKind.False => "Off",
+        JsonValueKind.Number when field.Type == SettingType.Port => value.GetRawText(), // A port has no thousands.
         JsonValueKind.Number => value.GetDecimal().ToString("#,0.############", CultureInfo.InvariantCulture),
         JsonValueKind.Array => value.GetArrayLength() == 0 ? "None" : string.Join(", ", value.EnumerateArray().Select(v => Option(v.GetString()!))),
         JsonValueKind.Object => value.EnumerateObject().Any() ? string.Join(", ", value.EnumerateObject().Select(v => $"{v.Name} {v.Value}")) : "None",
@@ -48,9 +49,12 @@ public static partial class SettingText
     }
 
     /// <summary>True when every word of the search is somewhere in the setting's texts.</summary>
-    public static bool Matches(SettingField field, string search) => search
+    public static bool Matches(SettingField field, string search) =>
+        Matches(string.Join('\n', field.Label, field.Description, field.Key, field.Group), search);
+
+    public static bool Matches(string text, string search) => search
         .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-        .All(word => new[] { field.Label, field.Description, field.Key, field.Group }.Any(t => t.Contains(word, StringComparison.OrdinalIgnoreCase)));
+        .All(word => text.Contains(word, StringComparison.OrdinalIgnoreCase));
 
     [GeneratedRegex("(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")]
     private static partial Regex WordStart();

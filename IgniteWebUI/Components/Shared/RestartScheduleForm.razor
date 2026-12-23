@@ -1,7 +1,7 @@
 @using IgniteAPI.Machines
 
 <MudStack Spacing="3">
-    <MudSelect T="Mode" Label="Scheduled restarts" Variant="Variant.Outlined" Value="_mode" ValueChanged="ChooseAsync">
+    <MudSelect T="Mode" Label="Restart the server" Variant="Variant.Outlined" Value="_mode" ValueChanged="ChooseAsync">
         <MudSelectItem Value="Mode.Never">Never</MudSelectItem>
         <MudSelectItem Value="Mode.Interval">After a number of minutes</MudSelectItem>
         <MudSelectItem Value="Mode.Times">At times of the day</MudSelectItem>
