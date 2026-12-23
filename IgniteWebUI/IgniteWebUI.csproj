@@ -13,6 +13,8 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.7" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.7" />
     <PackageReference Include="MudBlazor" Version="9.4.0" />
+    <!-- Newer than the one Entity Framework asks for, which has a known vulnerability (CVE-2025-6965). -->
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" />
     <PackageReference Include="NLog" Version="6.1.2" />
     <PackageReference Include="NLog.Extensions.Logging" Version="6.1.2" />
   </ItemGroup>

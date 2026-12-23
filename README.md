@@ -38,10 +38,12 @@ There are three programs:
 | `IgniteManager` | Every machine with game servers, Windows or Linux | Installs, starts and watches any number of servers |
 | `IgniteSE1` | Started by the manager, Windows only | One Space Engineers server |
 
-1. Start the website. On the first run its log shows a setup code, which you need to create the first account.
+1. Start the website. It listens on port 7076 on all of the computer's addresses, which `port` in `IgniteWebUI.yml` changes. On the first run its log shows a setup code, which you need to create the first account.
 2. Copy the `IgniteSE1` build output to `Hosts/SE1` in the manager's folder, or change `sE1HostPath` in the manager's settings file.
 3. On the **Machines** page, choose to add a machine, then run the command it shows on that machine: `IgniteManager enroll <website> <code>`. The code works once. The machine gets its own key, and the website refuses managers without one.
 4. Start `IgniteManager`, then create servers from the website. The manager connects out to the website, so only the game ports have to be open.
+
+If nobody can sign in any more, run `IgniteWebUI reset-password <name>` on the website's computer. It shows a new password for that user.
 
 To keep the manager running in the background:
 

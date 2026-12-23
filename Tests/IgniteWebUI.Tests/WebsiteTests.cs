@@ -88,6 +88,40 @@ public sealed partial class WebsiteTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Port_IsUsedUnlessTheAddressIsSetAnotherWay()
+    {
+        async Task<string?> AddressAsync(params string[] args)
+        {
+            await using var app = await Program.CreateAppAsync(
+                ["--applicationName=IgniteWebUI", .. args], new IgniteWebUICfg { Port = 7199 }, Path.Combine(_folder, "other"));
+            return app.Configuration["urls"];
+        }
+
+        Assert.Equal("http://*:7199", await AddressAsync());
+        Assert.Equal("http://127.0.0.1:7200", await AddressAsync("--urls=http://127.0.0.1:7200"));
+        Assert.Null(await AddressAsync("--http_ports=7201"));
+    }
+
+    [Fact]
+    public async Task ResetPassword_GivesANewOne()
+    {
+        var accounts = Get<AccountService>();
+        var output = new StringWriter();
+        Assert.Equal(1, await PasswordReset.RunAsync(accounts, ["Garrison"], output));
+        Assert.Contains("no users yet", output.ToString());
+
+        await CreateUserAsync();
+        Assert.Equal(1, await PasswordReset.RunAsync(accounts, [], output));
+        Assert.Contains("Users: Garrison", output.ToString());
+
+        output = new StringWriter();
+        Assert.Equal(0, await PasswordReset.RunAsync(accounts, ["garrison"], output));
+        var password = output.ToString().Split("New password for Garrison: ")[1].Split(Environment.NewLine)[0];
+        Assert.NotNull(await accounts.VerifyAsync("Garrison", password));
+        Assert.Null(await accounts.VerifyAsync("Garrison", Password));
+    }
+
+    [Fact]
     public async Task WrongAddress_ShowsAPage()
     {
         await CreateUserAsync();
