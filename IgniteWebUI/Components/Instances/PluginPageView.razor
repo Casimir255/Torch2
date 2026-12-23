@@ -84,9 +84,10 @@ else
                                 }
                             </HeaderContent>
                             <RowTemplate Context="row">
-                                @for (var i = 0; i < row.Cells.Count; i++)
+                                @* Not a for loop, because the cells are drawn after it has ended. *@
+                                @foreach (var (column, cell) in block.Columns.Zip(row.Cells))
                                 {
-                                    <MudTd DataLabel="@block.Columns[i]">@row.Cells[i]</MudTd>
+                                    <MudTd DataLabel="@column">@cell</MudTd>
                                 }
                                 @if (hasButtons)
                                 {
