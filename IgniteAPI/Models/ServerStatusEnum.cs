@@ -22,7 +22,10 @@ namespace IgniteAPI.Models
         Running,
         Stopping,
         Stopped,
-        Error
+        Error,
+
+        /// <summary>The manager is installing or updating the game.</summary>
+        Installing
     }
 
     /// <summary>

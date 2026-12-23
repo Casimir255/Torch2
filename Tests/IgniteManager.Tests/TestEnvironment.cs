@@ -17,6 +17,7 @@ internal class FakeGame : IGameModule
 
     public bool IgnoreStop { get; set; }
     public Func<CancellationToken, Task> Install { get; set; } = _ => Task.CompletedTask;
+    public string[] InstallOutput { get; set; } = [];
 
     public IReadOnlyList<IGameFeature> Features { get; } =
     [
@@ -46,7 +47,12 @@ internal class FakeGame : IGameModule
         ]
     };
 
-    public Task InstallAsync(ServerContext server, bool update, IProgress<string> progress, CancellationToken ct) => Install(ct);
+    public Task InstallAsync(ServerContext server, bool update, IProgress<string> progress, CancellationToken ct)
+    {
+        foreach (var line in InstallOutput)
+            server.WriteLog?.Invoke(line);
+        return Install(ct);
+    }
 
     public LaunchSpec CreateLaunch(ServerContext server, LaunchMode mode) => new()
     {

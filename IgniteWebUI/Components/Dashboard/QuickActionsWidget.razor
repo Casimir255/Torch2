@@ -47,6 +47,7 @@
                 {
                     bool running = inst.ServerStatus == ServerStatusEnum.Running;
                     bool stopped = inst.ServerStatus is ServerStatusEnum.Stopped or ServerStatusEnum.Idle or ServerStatusEnum.Error;
+                    bool installing = inst.ServerStatus == ServerStatusEnum.Installing;
                     bool busy    = inst.ServerStatus is ServerStatusEnum.Starting or ServerStatusEnum.Stopping;
                     var capturedInst = inst;
 
@@ -69,7 +70,7 @@
                                 <MudTooltip Text="Stop">
                                     <MudIconButton Icon="@Icons.Material.Filled.Stop"
                                                    Color="Color.Error" Size="Size.Small"
-                                                   Disabled="@(!running || busy)"
+                                                   Disabled="@((!running || busy) && !installing)"
                                                    OnClick="@(() => CommandService.SendCommand(capturedInst, "Server/Stop"))" />
                                 </MudTooltip>
                             }

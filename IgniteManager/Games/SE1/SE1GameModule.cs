@@ -78,7 +78,8 @@ public class SE1GameModule : IGameModule
                 return;
 
             await _steam.InstallAsync(
-                DedicatedServerAppId, folder, server.Settings.GetString(Branch), server.Settings.GetString(BranchPassword), progress, ct);
+                DedicatedServerAppId, folder, server.Settings.GetString(Branch), server.Settings.GetString(BranchPassword),
+                progress, server.WriteLog, ct);
         }, ct);
     }
 

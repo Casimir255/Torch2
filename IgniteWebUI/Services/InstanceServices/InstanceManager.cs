@@ -287,7 +287,7 @@ namespace IgniteWebUI.Services.InstanceServices
         private static ServerStatusEnum ToStatus(ServerState state) => state switch
         {
             ServerState.Stopped => ServerStatusEnum.Stopped,
-            ServerState.Installing => ServerStatusEnum.Initializing,
+            ServerState.Installing => ServerStatusEnum.Installing,
             ServerState.Starting => ServerStatusEnum.Starting,
             ServerState.Ready => ServerStatusEnum.Idle,
             ServerState.Running => ServerStatusEnum.Running,

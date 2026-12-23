@@ -98,7 +98,8 @@ public sealed class ManagedServer(
                 DataDirectory = store.DataDirectory(definition.Id),
                 Settings = definition.Settings,
                 Link = _link,
-                WriteInput = _input is { } input ? input.WriteLineAsync : null
+                WriteInput = _input is { } input ? input.WriteLineAsync : null,
+                WriteLog = text => AddLog("Install", text.StartsWith("Error", StringComparison.OrdinalIgnoreCase) ? "Error" : "Info", text)
             };
         }
     }
@@ -456,22 +457,22 @@ public sealed class ManagedServer(
         try
         {
             while (await reader.ReadLineAsync() is { } text)
-            {
-                AddLog(new LogLine
-                {
-                    InstanceName = definition.Name,
-                    LoggerName = "Console",
-                    Level = level,
-                    Message = text,
-                    Timestamp = DateTime.UtcNow
-                });
-            }
+                AddLog("Console", level, text);
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
         {
             // The process ended while its output was being read.
         }
     }
+
+    private void AddLog(string source, string level, string text) => AddLog(new LogLine
+    {
+        InstanceName = definition.Name,
+        LoggerName = source,
+        Level = level,
+        Message = text,
+        Timestamp = DateTime.UtcNow
+    });
 
     private void AddLog(LogLine line)
     {

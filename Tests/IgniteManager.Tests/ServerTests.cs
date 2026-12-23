@@ -155,6 +155,24 @@ public sealed class ServerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task InstallOutput_GoesToTheServersLogWhileInstalling()
+    {
+        _env.Game.InstallOutput = ["Loading Steam API...", "ERROR! No connection"];
+        _env.Game.Install = ct => Task.Delay(Timeout.Infinite, ct);
+        var server = await _env.CreateAsync();
+        var starting = server.StartAsync(LaunchMode.Normal);
+        await WaitAsync(() => server.LogHistory().Length == 2, "the install's lines");
+
+        Assert.Equal(ServerState.Installing, server.State);
+        Assert.Equal(["Info", "Error"], server.LogHistory().Select(l => l.Level));
+        lock (_env.Events)
+            Assert.Equal(2, _env.Events.Count(e => e.Name == ServerEvents.Log));
+
+        await server.StopAsync();
+        await starting;
+    }
+
+    [Fact]
     public async Task FailedInstall_ShowsWhy()
     {
         _env.Game.Install = _ => throw new GameOperationException("Steam is down.");

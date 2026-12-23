@@ -136,7 +136,7 @@ else
                             </MudButton>
                         }
 
-                        @if (instance.ServerStatus is ServerStatusEnum.Running or ServerStatusEnum.Idle or ServerStatusEnum.Starting or ServerStatusEnum.Initializing)
+                        @if (instance.ServerStatus is ServerStatusEnum.Running or ServerStatusEnum.Idle or ServerStatusEnum.Starting or ServerStatusEnum.Initializing or ServerStatusEnum.Installing)
                         {
                             <MudButton Size="Size.Small"
                                        Variant="Variant.Text"
@@ -169,6 +169,7 @@ else
     Color GetStatusColor(ServerStatusEnum status) => status switch
     {
         ServerStatusEnum.Initializing => Color.Info,      // booting up
+        ServerStatusEnum.Installing => Color.Info,        // downloading or updating the game
         ServerStatusEnum.Idle => Color.Secondary, // waiting / standby
         ServerStatusEnum.Starting => Color.Warning,   // transition
         ServerStatusEnum.Running => Color.Success,   // healthy

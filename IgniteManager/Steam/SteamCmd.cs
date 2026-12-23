@@ -1,13 +1,14 @@
 using System.Diagnostics;
 using System.Formats.Tar;
 using System.IO.Compression;
+using System.Text.RegularExpressions;
 using IgniteAPI.Games;
 using IgniteManager.Configs;
 
 namespace IgniteManager.Steam;
 
 /// <summary>Downloads SteamCMD when it is missing, and uses it to install dedicated servers.</summary>
-public class SteamCmd(ManagerConfig config, IHttpClientFactory httpClients, ILogger<SteamCmd> logger)
+public partial class SteamCmd(ManagerConfig config, IHttpClientFactory httpClients, ILogger<SteamCmd> logger)
 {
     // SteamCMD can't run twice from the same folder.
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -15,13 +16,29 @@ public class SteamCmd(ManagerConfig config, IHttpClientFactory httpClients, ILog
     // SteamCMD often ends with this code when it updated itself first, even if the install then worked.
     private const int UpdatedItselfExitCode = 7;
 
+    // SteamCMD's other log, about its own updates, also has many lines that only matter for finding faults in it.
+    private static readonly string[] SelfUpdateLines =
+        ["Checking for", "Downloading update", "Download Complete", "Extracting", "Installing update", "Update complete"];
+
     private string Folder => Path.Combine(config.FullDataDirectory, "SteamCMD");
 
     private string Executable => Path.Combine(Folder, OperatingSystem.IsWindows() ? "steamcmd.exe" : "steamcmd.sh");
 
+    /// <param name="output">Gets every line SteamCMD prints, as it happens.</param>
     public async Task InstallAsync(
-        int appId, string folder, string? branch, string? branchPassword, IProgress<string> progress, CancellationToken ct)
+        int appId, string folder, string? branch, string? branchPassword,
+        IProgress<string> progress, Action<string>? output, CancellationToken ct)
     {
+        void OnLine(string line)
+        {
+            if (!string.IsNullOrWhiteSpace(branchPassword))
+                line = line.Replace(branchPassword, "***");
+            logger.LogInformation("SteamCMD: {Line}", line);
+            output?.Invoke(line);
+            if (DescribeProgress(line) is { } text)
+                progress.Report(text);
+        }
+
         progress.Report("Waiting for SteamCMD");
         await _gate.WaitAsync(ct);
         try
@@ -29,17 +46,18 @@ public class SteamCmd(ManagerConfig config, IHttpClientFactory httpClients, ILog
             if (!File.Exists(Executable))
             {
                 progress.Report("Downloading SteamCMD");
+                OnLine("Downloading SteamCMD");
                 await DownloadAsync(ct);
             }
 
             Directory.CreateDirectory(folder);
             progress.Report("Checking for updates");
             var arguments = BuildArguments(appId, folder, branch, branchPassword);
-            var result = await RunAsync(arguments, appId, progress, ct);
+            var result = await RunAsync(arguments, appId, OnLine, ct);
             if (!result.Succeeded && result.ExitCode == UpdatedItselfExitCode)
             {
                 logger.LogInformation("SteamCMD ended with exit code {Code}, trying once more", result.ExitCode);
-                result = await RunAsync(arguments, appId, progress, ct);
+                result = await RunAsync(arguments, appId, OnLine, ct);
             }
 
             if (result.Succeeded)
@@ -80,8 +98,35 @@ public class SteamCmd(ManagerConfig config, IHttpClientFactory httpClients, ILog
     internal static bool IsSuccess(string line, int appId) =>
         line.Contains($"Success! App '{appId}'", StringComparison.Ordinal);
 
+    /// <summary>
+    /// Turns "Update state (0x61) downloading, progress: 42.05 (123 / 456)" into a short text for the server's card.
+    /// </summary>
+    internal static string? DescribeProgress(string line)
+    {
+        if (ProgressLine().Match(line) is not { Success: true } match)
+            return null;
+
+        var step = match.Groups["step"].Value switch
+        {
+            "downloading" => "Downloading game files",
+            "verifying install" or "verifying update" => "Checking game files",
+            "committing" => "Installing game files",
+            _ => "Preparing game files"
+        };
+        return $"{step}, {match.Groups["percent"].Value}%";
+    }
+
+    /// <summary>Removes the time that SteamCMD puts before each line in its log files.</summary>
+    internal static string WithoutTime(string line) => LogTime().Replace(line, "").Trim();
+
+    [GeneratedRegex(@"^Update state \(0x[0-9a-fA-F]+\) (?<step>[^,]+), progress: (?<percent>[\d.]+)")]
+    private static partial Regex ProgressLine();
+
+    [GeneratedRegex(@"^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\]")]
+    private static partial Regex LogTime();
+
     private async Task<RunResult> RunAsync(
-        List<string> arguments, int appId, IProgress<string> progress, CancellationToken ct)
+        List<string> arguments, int appId, Action<string> onLine, CancellationToken ct)
     {
         var info = new ProcessStartInfo(Executable)
         {
@@ -93,23 +138,31 @@ public class SteamCmd(ManagerConfig config, IHttpClientFactory httpClients, ILog
         };
         arguments.ForEach(info.ArgumentList.Add);
 
+        // On Windows SteamCMD holds redirected output back until it has a few kilobytes, which can take minutes. It
+        // writes the same lines to its log files at once, so those are shown, and the output only gives the result.
+        var live = OperatingSystem.IsWindows() ? new LiveLog(Path.Combine(Folder, "logs"), onLine) : null;
+
         using var process = Process.Start(info) ?? throw new GameOperationException("SteamCMD didn't start.");
         process.StandardInput.Close();
         var lastError = "";
         var installed = false;
+        var held = new List<string>();
+        using var ended = new CancellationTokenSource();
+        var following = live?.FollowAsync(ended.Token) ?? Task.CompletedTask;
         try
         {
             while (await process.StandardOutput.ReadLineAsync(ct) is { } line)
             {
                 line = line.Trim();
+                if (line.Length == 0)
+                    continue;
+                if (live == null)
+                    onLine(line);
+                else
+                    held.Add(line);
                 if (line.StartsWith("Error", StringComparison.OrdinalIgnoreCase))
                     lastError = line;
                 installed |= IsSuccess(line, appId);
-
-                // For example: Update state (0x61) downloading, progress: 42.05 (123 / 456)
-                var at = line.IndexOf("progress: ", StringComparison.Ordinal);
-                if (at >= 0)
-                    progress.Report($"Downloading game files, {line[(at + 10)..].Split(' ')[0]}%");
             }
 
             await process.WaitForExitAsync(ct);
@@ -119,6 +172,15 @@ public class SteamCmd(ManagerConfig config, IHttpClientFactory httpClients, ILog
             process.Kill(entireProcessTree: true);
             throw;
         }
+        finally
+        {
+            ended.Cancel();
+            await following;
+        }
+
+        // Without its log files the lines come late, but they still come.
+        if (live is { HasLines: false })
+            held.ForEach(onLine);
 
         return new RunResult(process.ExitCode, installed, lastError);
     }
@@ -126,6 +188,40 @@ public class SteamCmd(ManagerConfig config, IHttpClientFactory httpClients, ILog
     private readonly record struct RunResult(int ExitCode, bool Installed, string LastError)
     {
         public bool Succeeded => Installed || ExitCode == 0;
+    }
+
+    private sealed class LiveLog(string folder, Action<string> onLine)
+    {
+        private readonly LogFollower _selfUpdate = new(Path.Combine(folder, "bootstrap_log.txt"));
+        private readonly LogFollower _console = new(Path.Combine(folder, "console_log.txt"));
+
+        public bool HasLines { get; private set; }
+
+        public async Task FollowAsync(CancellationToken ended)
+        {
+            while (!ended.IsCancellationRequested)
+            {
+                Show(includeUnfinished: false);
+                await Task.Delay(500, ended).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+
+            Show(includeUnfinished: true);
+        }
+
+        private void Show(bool includeUnfinished)
+        {
+            foreach (var line in _selfUpdate.ReadNew(includeUnfinished).Select(WithoutTime))
+            {
+                if (SelfUpdateLines.Any(start => line.StartsWith(start, StringComparison.Ordinal)))
+                    onLine(line);
+            }
+
+            foreach (var line in _console.ReadNew(includeUnfinished).Select(WithoutTime).Where(line => line.Length > 0))
+            {
+                HasLines = true;
+                onLine(line);
+            }
+        }
     }
 
     private async Task DownloadAsync(CancellationToken ct)

@@ -67,6 +67,7 @@
     {
         ServerStatusEnum.Running  => (Icons.Material.Filled.CheckCircle,  Color.Success, "Running"),
         ServerStatusEnum.Starting => (Icons.Material.Filled.HourglassTop, Color.Warning, "Starting…"),
+        ServerStatusEnum.Installing => (Icons.Material.Filled.Download, Color.Info, "Installing…"),
         ServerStatusEnum.Stopping => (Icons.Material.Filled.HourglassBottom, Color.Warning, "Stopping…"),
         ServerStatusEnum.Error    => (Icons.Material.Filled.Error,        Color.Error,   "Error"),
         _                         => (Icons.Material.Filled.Circle,       Color.Default, "Stopped"),
@@ -76,6 +77,7 @@
     {
         ServerStatusEnum.Running  => "var(--mud-palette-success)",
         ServerStatusEnum.Starting or ServerStatusEnum.Stopping => "var(--mud-palette-warning)",
+        ServerStatusEnum.Installing => "var(--mud-palette-info)",
         ServerStatusEnum.Error    => "var(--mud-palette-error)",
         _                         => "var(--mud-palette-divider)",
     };

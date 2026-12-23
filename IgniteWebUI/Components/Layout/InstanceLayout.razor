@@ -84,7 +84,7 @@
                     </MudTooltip>
                 }
 
-                @if (_instance.ServerStatus is ServerStatusEnum.Running or ServerStatusEnum.Starting or ServerStatusEnum.Initializing or ServerStatusEnum.Idle)
+                @if (_instance.ServerStatus is ServerStatusEnum.Running or ServerStatusEnum.Starting or ServerStatusEnum.Initializing or ServerStatusEnum.Installing or ServerStatusEnum.Idle)
                 {
                     <MudButton StartIcon="@Icons.Material.Filled.Stop"
                                Color="Color.Warning"
@@ -215,6 +215,7 @@
         ServerStatusEnum.Starting   => Color.Warning,
         ServerStatusEnum.Stopping   => Color.Warning,
         ServerStatusEnum.Initializing => Color.Info,
+        ServerStatusEnum.Installing => Color.Info,
         ServerStatusEnum.Idle       => Color.Secondary,
         ServerStatusEnum.Stopped    => Color.Default,
         ServerStatusEnum.Error      => Color.Error,
