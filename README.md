@@ -45,6 +45,11 @@ The [releases](https://github.com/Casimir255/Torch2/releases) have a zip file fo
 3. On the **Machines** page, choose to add a machine, then run the command it shows on that machine: `IgniteManager enroll <website> <code>`. For a website without encryption on another computer the command ends with `--allow-http`, so only use it in a network you trust. The code works once. The machine gets its own key, and the website refuses managers without one.
 4. Start `IgniteManager`, then create servers from the website. The manager connects out to the website, so only the game ports have to be open.
 
+**Website settings** has what belongs to the website itself:
+
+- **Secure address (HTTPS)**: choose a certificate, as a `.pfx` file or as the certificate and its key together (`.pem`, `.crt`, `.key`). After a restart the website also opens at `https://<its name>:7443`, which `httpsPort` in `IgniteWebUI.yml` changes. A later certificate is used at once. When something is wrong with it, `http://localhost:7076` on the website's computer always works.
+- **Backup of this website**: the website copies its users, machines, mod lists, players, dashboards, plugins and settings every day to `Data/Backups` and keeps the last 7. **Download** saves how everything is right now. To restore one, close the website, unpack the zip file over the folder with `IgniteWebUI.yml`, and start it again. The certificate and plugins you put in the website's own `Plugins` folder aren't in it.
+
 If nobody can sign in any more, run `IgniteWebUI reset-password <name>` on the website's computer. It shows a new password for that user.
 
 To keep the manager running in the background:

@@ -5,6 +5,7 @@
 @inject InstanceManager Instances
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
+@inject VisitorTime Times
 @implements IDisposable
 
 <PageHeader Title="Machines" Description="The computers that run your game servers.">
@@ -47,8 +48,8 @@ else
                     <StatusBadge Color="@(connected != null ? Color.Success : Color.Default)" Text="@(connected != null ? "Connected" : "Offline")" />
                     @if (connected == null)
                     {
-                        <div class="muted small" title="@(context.LastSeen is { } exact ? Display.Exact(exact) : null)">
-                            @(context.LastSeen is { } seen ? $"Last seen {Display.Ago(seen)}" : "Never connected")
+                        <div class="muted small" title="@(context.LastSeen is { } exact ? Times.Exact(exact) : null)">
+                            @(context.LastSeen is { } seen ? $"Last seen {Times.Ago(seen)}" : "Never connected")
                         </div>
                     }
                 </div>

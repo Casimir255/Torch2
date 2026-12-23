@@ -2,6 +2,7 @@
 @inherits WidgetBase
 @inject InstanceChatService Chat
 @inject InstanceManager Servers
+@inject VisitorTime Times
 @attribute [Widget("core.chat", "Chat", Category = WidgetCategories.LogsAndChat, Description = "The newest chat messages of one or all servers", Icon = Icons.Material.Filled.Chat, Width = 6, Height = 4, MinWidth = 3, Link = "/GameChat")]
 
 @{
@@ -16,7 +17,7 @@
     @foreach (var message in messages)
     {
         <div title="@message.Message">
-            <time>@message.Timestamp.ToLocalTime().ToString("HH:mm:ss")</time>
+            <time>@Times.Local(message.Timestamp).ToString("HH:mm:ss")</time>
             @if (serverId.Length == 0)
             {
                 <span class="from">@message.InstanceName</span>

@@ -18,6 +18,7 @@
 @inject ISnackbar Snackbar
 @inject IModsService ModLists
 @inject WorldModsService Worlds
+@inject VisitorTime Times
 
 
 <PageHeader Title="Worlds" Description="The worlds saved on this server. One of them loads when it starts.">
@@ -79,13 +80,13 @@
 
             <MudTd DataLabel="Created">
                 <MudText Typo="Typo.body2">
-                    @context.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
+                    @Times.Exact(context.CreatedUtc)
                 </MudText>
             </MudTd>
 
             <MudTd DataLabel="Last changed">
                 <MudText Typo="Typo.body2">
-                    @context.LastUpdatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
+                    @Times.Exact(context.LastUpdatedUtc)
                 </MudText>
             </MudTd>
 

@@ -10,6 +10,7 @@
 @inject IDialogService Dialogs
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
+@inject VisitorTime Times
 
 <PageHeader Title="Plugins" Description="Add a plugin once and use it on as many servers as you like.">
     @if (Library.All.Count > 0)
@@ -104,7 +105,7 @@ else
                         {
                             <div @key="plugin.Version" class="d-flex align-center" style="gap: 16px">
                                 <MudText Typo="Typo.body2" Style="min-width: 80px">@plugin.Version</MudText>
-                                <MudText Typo="Typo.body2" Class="mud-text-secondary" Style="flex: 1">Added @Display.Ago(plugin.AddedUtc)</MudText>
+                                <MudText Typo="Typo.body2" Class="mud-text-secondary" Style="flex: 1">Added @Times.Ago(plugin.AddedUtc)</MudText>
                                 <MudButton Size="Size.Small" Color="Color.Error" Disabled="_busy" OnClick="() => DeleteAsync(plugin)" aria-label="@($"Delete {plugin.Name} {plugin.Version}")">Delete</MudButton>
                             </div>
                         }

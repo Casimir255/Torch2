@@ -11,6 +11,7 @@
 @inject ISnackbar Snackbar
 @inject IDialogService Dialogs
 @inject NavigationManager Navigation
+@inject VisitorTime Times
 
 <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.ArrowBack" Href="/mods" Class="mb-2">Mod lists</MudButton>
 
@@ -136,7 +137,7 @@ else
                     </MudStack>
                 </MudTd>
                 <MudTd DataLabel="Size">@FormatSize(SizeOf(context))</MudTd>
-                <MudTd DataLabel="Updated">@(context.TimeUpdated > 0 ? DateTimeOffset.FromUnixTimeSeconds(context.TimeUpdated).LocalDateTime.ToString("d") : "")</MudTd>
+                <MudTd DataLabel="Updated">@(context.TimeUpdated > 0 ? Times.Local(DateTimeOffset.FromUnixTimeSeconds(context.TimeUpdated).UtcDateTime).ToString("d") : "")</MudTd>
                 <MudTd Style="text-align: right">
                     <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" aria-label="@($"Remove {context.DisplayName}")" OnClick="() => RemoveAsync([context])" />
                 </MudTd>

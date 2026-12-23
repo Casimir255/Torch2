@@ -2,6 +2,7 @@ using Bunit;
 using IgniteAPI.DTOs.Chat;
 using IgniteAPI.DTOs.Logs;
 using IgniteAPI.Machines;
+using IgniteWebUI.Components;
 using IgniteWebUI.Components.Live;
 using IgniteWebUI.Configs;
 using IgniteWebUI.Services;
@@ -35,7 +36,7 @@ public sealed class LiveViewTests : IAsyncLifetime
         var servers = new InstanceManager(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), NullLogger<InstanceManager>.Instance);
         _logs = new InstanceLogService(config, servers);
         _chat = new InstanceChatService(config);
-        _browser.Services.AddSingleton(servers).AddSingleton(_logs).AddSingleton(_chat);
+        _browser.Services.AddSingleton(servers).AddSingleton(_logs).AddSingleton(_chat).AddScoped<VisitorTime>();
         _browser.Render<MudPopoverProvider>();
     }
 

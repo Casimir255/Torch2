@@ -14,6 +14,10 @@ namespace IgniteWebUI.Configs
         [YamlMember(Description = "Port of the website. Not used when ASPNETCORE_URLS or --urls sets the addresses")]
         public int Port { get; set; } = 7076;
 
+        [EnvVar("TORCH2_LOGIN_DAYS")]
+        [YamlMember(Description = "Days until somebody who doesn't visit the website has to sign in again")]
+        public int LoginDays { get; set; } = 7;
+
         [YamlMember(Description = "Logging Configuration")]
         public LoggingConfig Logging { get; set; } = new LoggingConfig();
 
