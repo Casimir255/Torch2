@@ -103,6 +103,9 @@ namespace IgniteWebUI.Services.InstanceServices
                     instance.IsOnline = true;
                     instance.LastUpdate = DateTime.UtcNow;
                     instance.StateTime = Since(server.StateSince);
+                    // A machine's clock can be ahead, and a server that never ran may have no time.
+                    instance.StateSince = server.StateSince == default ? null
+                        : server.StateSince > instance.LastUpdate ? instance.LastUpdate : server.StateSince;
                     instance.GameUpTime = server.State == ServerState.Running ? instance.StateTime : TimeSpan.Zero;
                     if (server.State is not (ServerState.Running or ServerState.Stopping))
                         ClearLiveValues(instance);
@@ -133,6 +136,7 @@ namespace IgniteWebUI.Services.InstanceServices
             {
                 instance.IsOnline = false;
                 instance.ServerStatus = ServerStatusEnum.Offline;
+                instance.StateSince = DateTime.UtcNow;
                 instance.StateMessage = null;
                 instance.GameUpTime = TimeSpan.Zero;
                 ClearLiveValues(instance);
@@ -163,6 +167,7 @@ namespace IgniteWebUI.Services.InstanceServices
             instance.CurrentStateCmd = status.CurrentStateCmd;
             instance.SimSpeed = status.SimSpeed;
             instance.PlayersOnline = status.PlayersOnline;
+            instance.MaxPlayers = status.MaxPlayers;
             instance.TotalGrids = status.TotalGrids;
             instance.LastUpdate = DateTime.UtcNow;
             if (status.GameUpTime > TimeSpan.Zero)
@@ -252,6 +257,7 @@ namespace IgniteWebUI.Services.InstanceServices
             instance.LoadedWorld = "";
             instance.SimSpeed = 0;
             instance.PlayersOnline = 0;
+            instance.MaxPlayers = 0;
             instance.TotalGrids = 0;
         }
 

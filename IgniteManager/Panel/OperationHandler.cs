@@ -3,6 +3,7 @@ using IgniteAPI.Games;
 using IgniteAPI.Machines;
 using IgniteAPI.Plugins;
 using IgniteManager.Backups;
+using IgniteManager.Configs;
 using IgniteManager.Performance;
 using IgniteManager.Servers;
 
@@ -12,7 +13,8 @@ namespace IgniteManager.Panel;
 /// Carries out what the website asks for. Starting and stopping can take minutes, so those only begin here and
 /// their outcome shows in the server's state.
 /// </summary>
-public class OperationHandler(ServerSupervisor supervisor, BackupService backups, PerformanceService performance, ILogger<OperationHandler> logger)
+public class OperationHandler(
+    ServerSupervisor supervisor, ServerStore store, BackupService backups, PerformanceService performance, ILogger<OperationHandler> logger)
 {
     public async Task<OperationResult> HandleAsync(OperationRequest request, CancellationToken ct)
     {
@@ -115,6 +117,15 @@ public class OperationHandler(ServerSupervisor supervisor, BackupService backups
             case MachineOperations.GetPerformance:
                 return OperationResult.Ok(performance.Report(request.ServerId, Payload<PerformanceRequest>(request)));
 
+            case MachineOperations.GetLogFiles:
+                return OperationResult.Ok(LogFolder.List(LogDirectory(request.ServerId)));
+
+            case MachineOperations.ReadLogFile:
+                var wanted = Payload<LogFileRequest>(request);
+                return LogFolder.Read(LogDirectory(request.ServerId), wanted.Name, wanted.Offset) is { } part
+                    ? OperationResult.Ok(part)
+                    : OperationResult.Fail("That log file no longer exists.");
+
             case MachineOperations.GetBackups:
                 return OperationResult.Ok(backups.GetStatus(request.ServerId));
 
@@ -151,6 +162,9 @@ public class OperationHandler(ServerSupervisor supervisor, BackupService backups
                 return OperationResult.Fail("This machine's manager is too old for that. Update it and try again.");
         }
     }
+
+    private string LogDirectory(string serverId) =>
+        Path.Combine(serverId.Length == 0 ? ManagerConfig.Home : store.DataDirectory(supervisor.Get(serverId).Definition.Id), "Logs");
 
     private OperationResult Begin(OperationRequest request, Func<ManagedServer, Task> work, Func<ManagedServer, string?>? refuse = null)
     {

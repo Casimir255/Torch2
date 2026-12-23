@@ -6,6 +6,7 @@
 .live-bar .live-server { flex: 0 1 220px; margin: 0; }
 .live-actions { display: flex; gap: 4px; margin-left: auto; }
 
+.live-choices { display: flex; flex-wrap: wrap; gap: 8px 28px; }
 .live-filters { display: flex; flex-wrap: wrap; gap: 6px; }
 .live-filters button { padding: 4px 12px; font-size: .8125rem; color: inherit; border: 1px solid var(--mud-palette-lines-inputs); border-radius: 6px; }
 .live-filters button:hover { background: var(--mud-palette-action-default-hover); }
@@ -44,6 +45,24 @@
     .live-text { flex-basis: 100%; }
     .live-bar .live-search { max-width: none; }
 }
+
+/* The list of files to save, by day */
+.log-problem { margin: 0 0 8px; font-size: .875rem; color: var(--mud-palette-error); }
+.log-day { margin-bottom: 8px; border: 1px solid var(--mud-palette-lines-default); border-radius: 8px; overflow: hidden; }
+.log-day summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 12px; font-size: .875rem; cursor: pointer; }
+.log-day summary::before { content: "\25B8"; width: 12px; }
+.log-day[open] summary::before { content: "\25BE"; }
+.log-day summary .name { flex: 1 1 160px; font-weight: 500; }
+.log-day summary a { color: var(--mud-palette-primary); }
+.log-day summary a:hover { text-decoration: underline; }
+.log-day h3 { margin: 0; padding: 8px 12px 4px; font-size: .8125rem; font-weight: 500; color: var(--mud-palette-text-secondary); border-top: 1px solid var(--mud-palette-lines-default); }
+.log-day ul { margin: 0; padding: 0; list-style: none; }
+.log-day summary + ul { border-top: 1px solid var(--mud-palette-lines-default); }
+.log-day li a { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px; font-size: .875rem; color: inherit; }
+.log-day :is(li a, summary):hover { background: var(--mud-palette-action-default-hover); }
+.log-day :is(a, summary):focus-visible { outline: 2px solid var(--mud-palette-primary); outline-offset: -2px; }
+.log-day li .name { flex: 1 1 200px; overflow-wrap: anywhere; }
+.log-day .size { min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
 
 /* The console: a box for commands below the log. */
 .console { display: flex; flex-direction: column; gap: 12px; height: calc(100dvh - var(--page-top, 120px)); min-height: 360px; }

@@ -71,6 +71,12 @@ namespace IgniteAPI.Machines
         /// <summary>Takes a <see cref="PerformanceRequest"/>. Without a server it is about the whole machine.</summary>
         public const string GetPerformance = "performance.get";
 
+        /// <summary>Lists the log files of a server, or of the manager itself when no server is given.</summary>
+        public const string GetLogFiles = "logs.get";
+
+        /// <summary>Takes a <see cref="LogFileRequest"/> and returns a <see cref="LogFilePart"/>.</summary>
+        public const string ReadLogFile = "logs.read";
+
         public const string GetBackups = "backups.get";
         public const string CreateBackup = "backups.create";
         public const string RestoreBackup = "backups.restore";

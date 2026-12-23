@@ -30,6 +30,9 @@
     [Parameter, WidgetSetting("Server", Options = typeof(ServerOptions), Empty = "All servers")] public string Server { get; set; } = "";
     [Parameter, WidgetSetting("Only warnings and errors")] public bool ProblemsOnly { get; set; }
 
+    [Parameter, WidgetSetting("From", Options = typeof(LogSourceOptions), Empty = "Everything")] public string Source { get; set; } = "";
+    [Parameter, WidgetSetting("Also debug lines")] public bool ShowDebug { get; set; }
+
     // Newest last. Log lines arrive on other threads.
     private readonly Queue<LogLine> _lines = new();
     private string _serverId = "";
@@ -60,7 +63,7 @@
 
     private bool Add(LogLine line)
     {
-        if (ProblemsOnly && !IsProblem(line))
+        if ((ProblemsOnly && !IsProblem(line)) || (!ShowDebug && LogSources.IsDebug(line)) || (Source.Length > 0 && LogSources.Of(line) != Source))
             return false;
         _lines.Enqueue(line);
         if (_lines.Count > MaxLines)

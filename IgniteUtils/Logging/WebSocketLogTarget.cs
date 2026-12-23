@@ -16,7 +16,7 @@ namespace InstanceUtils.Logging
         {
             LogBuffer.Instance.Add(new LogLine
             {
-                InstanceName = logEvent.LoggerName ?? string.Empty,
+                LoggerName   = logEvent.LoggerName ?? string.Empty,
                 Level        = logEvent.Level.Name,
                 Message      = RenderLogEvent(Layout, logEvent),
                 Timestamp    = logEvent.TimeStamp.ToUniversalTime()

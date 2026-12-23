@@ -75,6 +75,7 @@ namespace IgniteSE1.Services
 
         public float SimSpeed => Math.Min(Sync.ServerSimulationRatio, 1);
         public int PlayersOnline => MyMultiplayer.Static?.MemberCount ?? 0;
+        public int MaxPlayers => MyMultiplayer.Static?.MemberLimit ?? 0;
 
         /// <summary>Why the server didn't start, when the reason is known.</summary>
         public string StartProblem { get; private set; }

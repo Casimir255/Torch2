@@ -14,6 +14,7 @@ using IgniteWebUI.Services.Accounts;
 using IgniteWebUI.Services.InstanceServices;
 using IgniteWebUI.Services.Machines;
 using IgniteWebUI.Services.Plugins;
+using IgniteWebUI.Services.Setup;
 using IgniteWebUI.Widgets;
 
 namespace IgniteWebUI
@@ -77,6 +78,7 @@ namespace IgniteWebUI
             builder.Services.AddSingleton<WidgetCatalog>();
             builder.Services.AddSingleton(s => new DashboardStore(dataDirectory, s.GetRequiredService<ILogger<DashboardStore>>()));
             builder.Services.AddSingleton(s => new PluginLibrary(dataDirectory, s.GetRequiredService<ILogger<PluginLibrary>>()));
+            builder.Services.AddSingleton(s => new SetupGuide(dataDirectory, s.GetRequiredService<InstanceManager>(), s.GetRequiredService<ILogger<SetupGuide>>()));
             builder.Services.AddSingleton(config);
             builder.Services.AddServerEventHandlers(typeof(Program).Assembly);
             builder.Services.SetupSQL(dataDirectory);
@@ -85,6 +87,7 @@ namespace IgniteWebUI
             builder.Services.AddSingleton<MachineKeys>();
             builder.Services.AddSingleton<MachineRegistry>();
             builder.Services.AddSingleton<ServerEventDispatcher>();
+            builder.Services.AddSingleton<LogFileService>();
             builder.Services.AddSignalR()
                 .AddHubOptions<MachineHub>(options => options.MaximumReceiveMessageSize = 4 * 1024 * 1024)
                 .AddJsonProtocol(options => MachineProtocol.Configure(options.PayloadSerializerOptions));
@@ -128,6 +131,7 @@ namespace IgniteWebUI
             app.MapControllers();
             app.MapLogin();
             app.MapPluginDownloads();
+            app.MapLogDownloads();
             app.MapHub<MachineHub>(MachineProtocol.HubPath);
 
             app.MapStaticAssets().AllowAnonymous();
@@ -139,6 +143,7 @@ namespace IgniteWebUI
             var metricsService = app.Services.GetRequiredService<InstanceMetricsService>();
             instanceManager.SetMetricsService(metricsService);
             await instanceManager.LoadAsync();
+            app.Services.GetRequiredService<SetupGuide>(); // It has to see servers start, also when nobody has a page open.
 
             if (!await app.Services.GetRequiredService<AccountService>().AnyAsync())
             {
