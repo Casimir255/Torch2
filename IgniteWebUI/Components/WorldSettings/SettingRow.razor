@@ -1,8 +1,8 @@
 @using System.Text.Json
 @using IgniteAPI.Games
 
-@* One setting of a world: what it does on the left, and its value on the right. *@
-<div class="setting-row @(IsWide ? "wide" : null)">
+@* One setting: what it does on the left, and its value on the right. *@
+<div class="setting-row @(IsWide ? "wide" : HasLongValue ? "long" : null)">
     <div class="about">
         <h4 id="@($"setting-{Field.Key}")">
             @Field.Label
@@ -18,6 +18,10 @@
         @if (Field.Description.Length > 0)
         {
             <p>@Field.Description</p>
+        }
+        @if (Field.Type == SettingType.World && Field.Options.Count > 0 && !Field.Options.Contains(Text))
+        {
+            <p class="problem">The server has no world with this name. Choose another one.</p>
         }
         <p class="default">
             @if (Limits.Length > 0)
@@ -40,47 +44,74 @@
     </div>
 
     <div class="value">
-        @switch (Field.Type)
+        @if (Editor != null)
         {
-            case SettingType.Boolean:
-                <MudSwitch T="bool" Color="Color.Primary" Value="@(Value.ValueKind == JsonValueKind.True)" ValueChanged="Set" UserAttributes="Label" />
-                break;
+            @Editor
+        }
+        else
+        {
+            switch (Field.Type)
+            {
+                case SettingType.Boolean:
+                    <MudSwitch T="bool" Color="Color.Primary" Value="@(Value.ValueKind == JsonValueKind.True)" ValueChanged="Set" UserAttributes="Label" />
+                    break;
 
-            case SettingType.Integer or SettingType.Decimal:
-                <MudNumericField T="decimal?" Value="@(Value.ValueKind == JsonValueKind.Number ? Value.GetDecimal() : null)" ValueChanged="SetNumber"
-                                 Min="@((decimal?)Field.Min)" Max="@((decimal?)Field.Max)" Format="@(Field.Type == SettingType.Decimal ? "0.############" : "0")"
-                                 Culture="System.Globalization.CultureInfo.InvariantCulture" HideSpinButtons="true"
-                                 Variant="Variant.Outlined" Margin="Margin.Dense" UserAttributes="Label" />
-                break;
+                case SettingType.Integer or SettingType.Decimal or SettingType.Port:
+                    <MudNumericField T="decimal?" Value="@(Value.ValueKind == JsonValueKind.Number ? Value.GetDecimal() : null)" ValueChanged="SetNumber"
+                                     Min="@((decimal?)Field.Min ?? (Field.Type == SettingType.Port ? 1 : null))" Max="@((decimal?)Field.Max ?? (Field.Type == SettingType.Port ? 65535 : null))" Format="@(Field.Type == SettingType.Decimal ? "0.############" : "0")"
+                                     Culture="System.Globalization.CultureInfo.InvariantCulture" HideSpinButtons="true"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense" UserAttributes="Label" />
+                    break;
 
-            case SettingType.Choice:
-                <MudSelect T="string" Value="@Value.GetString()" ValueChanged="Set" ToStringFunc="@(v => SettingText.Option(v ?? ""))"
-                           Variant="Variant.Outlined" Margin="Margin.Dense" UserAttributes="Label">
-                    @foreach (var option in Field.Options)
+                case SettingType.Choice:
+                    <MudSelect T="string" Value="@Value.GetString()" ValueChanged="Set" ToStringFunc="@(v => SettingText.Option(v ?? ""))"
+                               Variant="Variant.Outlined" Margin="Margin.Dense" UserAttributes="Label">
+                        @foreach (var option in Field.Options)
+                        {
+                            <MudSelectItem T="string" Value="@option">@SettingText.Option(option)</MudSelectItem>
+                        }
+                    </MudSelect>
+                    break;
+
+                case SettingType.Flags:
+                    <div class="flags" role="group" aria-labelledby="@($"setting-{Field.Key}")">
+                        @foreach (var option in Field.Options)
+                        {
+                            <MudCheckBox @key="option" T="bool" Dense="true" Size="Size.Small" Color="Color.Primary" Label="@SettingText.Option(option)"
+                                         Value="Chosen.Contains(option)" ValueChanged="on => SetFlag(option, on)" />
+                        }
+                    </div>
+                    break;
+
+                case SettingType.NumberMap:
+                    <NumberMapEditor Value="Value" ValueChanged="ValueChanged" Min="Field.Min" Max="Field.Max" />
+                    break;
+
+                case SettingType.World when Field.Options.Count > 0:
+                    <MudSelect T="string" Value="@Text" ValueChanged="Set" Variant="Variant.Outlined" Margin="Margin.Dense" UserAttributes="Label">
+                        @foreach (var world in Field.Options)
+                        {
+                            <MudSelectItem T="string" Value="@world">@world</MudSelectItem>
+                        }
+                    </MudSelect>
+                    break;
+
+                case SettingType.Secret:
+                    <MudTextField T="string" Value="@Text" ValueChanged="@(v => string.IsNullOrEmpty(v) ? ValueChanged.InvokeAsync(default) : Set(v))" InputType="InputType.Password"
+                                  Placeholder="@(HasSavedSecret ? "Saved. Type to replace it" : "Not set")" Clearable="true" Disabled="IsRemovingSecret"
+                                  Variant="Variant.Outlined" Margin="Margin.Dense" UserAttributes="@(new() { ["aria-label"] = Field.Label, ["autocomplete"] = "new-password" })" />
+                    @if (HasSavedSecret)
                     {
-                        <MudSelectItem T="string" Value="@option">@SettingText.Option(option)</MudSelectItem>
+                        <MudCheckBox T="bool" Label="Remove it" Dense="true" Size="Size.Small" Value="IsRemovingSecret"
+                                     ValueChanged="@(remove => remove ? Set("") : ValueChanged.InvokeAsync(default))" />
                     }
-                </MudSelect>
-                break;
+                    break;
 
-            case SettingType.Flags:
-                <div class="flags" role="group" aria-labelledby="@($"setting-{Field.Key}")">
-                    @foreach (var option in Field.Options)
-                    {
-                        <MudCheckBox @key="option" T="bool" Dense="true" Size="Size.Small" Color="Color.Primary" Label="@SettingText.Option(option)"
-                                     Value="Chosen.Contains(option)" ValueChanged="on => SetFlag(option, on)" />
-                    }
-                </div>
-                break;
-
-            case SettingType.NumberMap:
-                <NumberMapEditor Value="Value" ValueChanged="ValueChanged" Min="Field.Min" Max="Field.Max" />
-                break;
-
-            default:
-                <MudTextField T="string" Value="@(Value.ValueKind == JsonValueKind.String ? Value.GetString() : "")" ValueChanged="@(v => Set(v ?? ""))"
-                              Variant="Variant.Outlined" Margin="Margin.Dense" UserAttributes="Label" />
-                break;
+                default:
+                    <MudTextField T="string" Value="@Text" ValueChanged="@(v => Set((Field.Type == SettingType.World ? v?.Trim() : v) ?? ""))"
+                                  Lines="@(Field.Type == SettingType.MultilineText ? 4 : 1)" Variant="Variant.Outlined" Margin="Margin.Dense" UserAttributes="Label" />
+                    break;
+            }
         }
     </div>
 </div>
@@ -95,7 +126,19 @@
     /// <summary>True while the running world still has the old value.</summary>
     [Parameter] public bool IsPending { get; set; }
 
-    private bool IsWide => Field.Type is SettingType.Flags or SettingType.NumberMap;
+    /// <summary>True for a secret that has a value. The website never gets the value itself.</summary>
+    [Parameter] public bool HasSavedSecret { get; set; }
+
+    /// <summary>Shown instead of the usual editor for the field's type.</summary>
+    [Parameter] public RenderFragment? Editor { get; set; }
+
+    private bool IsWide => Editor != null || Field.Type is SettingType.Flags or SettingType.NumberMap or SettingType.MultilineText;
+
+    private bool HasLongValue => Field.Type is SettingType.Text or SettingType.Secret or SettingType.World;
+
+    private bool IsRemovingSecret => Value.ValueKind == JsonValueKind.String && Text.Length == 0;
+
+    private string Text => Value.ValueKind == JsonValueKind.String ? Value.GetString()! : "";
 
     private bool IsStandard => Field.Default is { } standard && JsonElement.DeepEquals(standard, Value);
 

@@ -3,11 +3,14 @@
 @using Microsoft.AspNetCore.Components.Routing
 @using IgniteAPI.Games
 @using IgniteAPI.Machines
-@using IgniteWebUI.Models
+@using IgniteAPI.Plugins
+@using IgniteWebUI.Components.WorldSettings
+@using IgniteWebUI.Services.Plugins
 @layout InstanceLayout
 @inject InstanceManager Instances
 @inject InstanceCommandService Commands
 @inject MachineRegistry Machines
+@inject ServerPluginService ServerPlugins
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject NavigationManager Navigation
@@ -28,34 +31,9 @@ else if (_configuration == null)
 }
 else
 {
-    <MudStack Spacing="3" Style="max-width: 640px">
-        <MudPaper Class="panel pa-4" Elevation="0">
-            <MudStack Spacing="3">
-                <MudTextField @bind-Value="_configuration.Name" Label="Server name" Variant="Variant.Outlined" MaxLength="100" />
-                <ServerOptionsForm Configuration="_configuration" Changed="StateHasChanged" />
-                <RestartScheduleForm @key="_configuration.Restarts" Schedule="_configuration.Restarts" Changed="StateHasChanged" />
-                <MudTextField @bind-Value="_configuration.Notes" Label="Notes" Variant="Variant.Outlined" Lines="2" HelperText="Only shown here" />
-                <SettingsForm @key="_configuration" Fields="Fields" Values="_configuration.Settings" SavedSecrets="_configuration.SavedSecrets" Options="_configuration.Options" Changed="StateHasChanged" />
-            </MudStack>
-        </MudPaper>
-
-        <MudPaper Class="panel pa-3" Elevation="4" Style="position: sticky; bottom: 0; z-index: 5">
-            <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_busy">Save</MudButton>
-                @if (HasChanges)
-                {
-                    <MudButton OnClick="Discard" Disabled="_busy">Discard</MudButton>
-                    <MudText Typo="Typo.body2" Color="Color.Warning">You have unsaved changes.</MudText>
-                }
-            </MudStack>
-        </MudPaper>
-
-        <MudPaper Class="panel pa-4" Elevation="0">
-            <MudText Typo="Typo.h6" HtmlTag="h3">Delete server</MudText>
-            <MudText Typo="Typo.body2" Class="mb-3">Removes the server and its files, including its worlds, from @_instance?.MachineName. The server has to be stopped first.</MudText>
-            <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync" Disabled="_busy">Delete server</MudButton>
-        </MudPaper>
-    </MudStack>
+    <SettingsBrowser Fields="_fields" Groups="Groups" Get="f => ServerFields.Get(_configuration, f)" Changed="c => Set(c.Field, c.Value)"
+                     IsUnsaved="f => ConfigurationChanges.HasChanged(_saved!, _configuration, f)" SavedSecrets="_configuration.SavedSecrets"
+                     Editors="Editors" Sections="Sections" Save="SaveAsync" Discard="Discard" Busy="_busy" />
 }
 
 @code {
@@ -68,11 +46,83 @@ else
     private string? _problem;
     private bool _busy;
 
-    private IReadOnlyList<SettingField> Fields => _game?.Settings ?? [];
+    private const string AdvancedGroup = "Advanced";
+    private const string PluginsGroup = "Plugins";
+    private const string DeleteGroup = "Delete server";
+
+    private List<SettingField> _fields = [];
+    private List<PluginStatus>? _plugins;
+    private string? _pluginProblem;
+
+    private IReadOnlyList<SettingField> GameFields => _game?.Settings ?? [];
+
+    private IReadOnlyList<string> Groups =>
+    [
+        .. _fields.Select(f => f.Group).Where(g => g != AdvancedGroup).Distinct(),
+        .. _game?.SupportsPlugins == true ? [PluginsGroup] : Array.Empty<string>(),
+        .. _fields.Select(f => f.Group).Where(g => g == AdvancedGroup).Distinct(),
+        DeleteGroup
+    ];
+
+    private IReadOnlyDictionary<string, RenderFragment> Editors => new Dictionary<string, RenderFragment> { [ServerFields.Schedule.Key] = ScheduleEditor };
+
+    private IReadOnlyList<SettingsBrowser.Section> Sections =>
+    [
+        new(PluginsGroup, _plugins?.Count, string.Join(' ', _plugins?.Select(p => p.Choice.Name) ?? []), PluginList),
+        new(DeleteGroup, null, "remove", DeletePart)
+    ];
+
+    // The form keeps what was typed, so it only starts over when it gets another schedule.
+    private RenderFragment ScheduleEditor => @<div style="max-width: 420px">
+        <RestartScheduleForm @key="_configuration!.Restarts" Schedule="_configuration.Restarts" Changed="StateHasChanged" />
+    </div>;
+
+    private RenderFragment PluginList => @<text>
+        @if (_plugins is { Count: > 0 })
+        {
+            @foreach (var plugin in _plugins)
+            {
+                <div class="setting-row" @key="plugin.Choice.Id">
+                    <div>
+                        <h4>@plugin.Choice.Name</h4>
+                        <p>@PluginHint(plugin)</p>
+                    </div>
+                    @if (plugin.HasSettings)
+                    {
+                        <div><MudButton Variant="Variant.Outlined" Href="@($"/instances/{InstanceId}/plugins/{plugin.Choice.Id}")" aria-label="@($"Settings of {plugin.Choice.Name}")">Settings</MudButton></div>
+                    }
+                </div>
+            }
+        }
+        <div class="setting-row">
+            <p>@(_pluginProblem ?? (_plugins == null ? "Loading the plugins..." : _plugins.Count == 0 ? "This server has no plugins." : "Add, update or remove plugins on their own page."))</p>
+            <div><MudButton Variant="Variant.Text" Color="Color.Primary" Href="@($"/instances/{InstanceId}/plugins")">Go to Plugins</MudButton></div>
+        </div>
+    </text>;
+
+    private RenderFragment DeletePart => @<div class="setting-row">
+        <p>Removes the server and its files, including its worlds, from @_instance?.MachineName. The server has to be stopped first.</p>
+        <div><MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync" Disabled="_busy">Delete server</MudButton></div>
+    </div>;
+
+    private static string PluginHint(PluginStatus plugin) =>
+        plugin.State == PluginState.Failed ? "Didn't load. The Plugins page shows why."
+        : plugin.HasSettings ? "Has its own settings page."
+        : plugin.IsKnown ? "Has no settings to change on the website."
+        : "Its settings show here after the server has started with it once.";
 
     private bool HasChanges => _saved != null && _configuration != null && ConfigurationChanges.HasChanged(_saved, _configuration);
 
-    protected override Task OnInitializedAsync() => LoadAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        if (_instance == null || _game?.SupportsPlugins != true)
+            return;
+
+        // After the settings are on the page, because these can take a moment longer.
+        StateHasChanged();
+        (_plugins, _pluginProblem) = await ServerPlugins.LoadAsync(_instance);
+    }
 
     private async Task LoadAsync()
     {
@@ -88,7 +138,7 @@ else
         var result = await Machines.ExecuteAsync(_instance.MachineId, MachineOperations.GetSettings, _instance.InstanceID);
         if (result.Success)
         {
-            _saved = result.Data!.Value.Deserialize<ServerConfiguration>(MachineProtocol.JsonOptions)!.Edit(Fields);
+            _saved = result.Data!.Value.Deserialize<ServerConfiguration>(MachineProtocol.JsonOptions)!.Edit(GameFields);
             Discard();
         }
         else
@@ -97,7 +147,20 @@ else
         }
     }
 
-    private void Discard() => _configuration = _saved?.Edit(Fields);
+    private void Discard()
+    {
+        _configuration = _saved?.Edit(GameFields);
+        _fields = _configuration == null ? [] : ServerFields.All(GameFields, _configuration);
+    }
+
+    private void Set(SettingField field, JsonElement value)
+    {
+        // Typing something and removing it again leaves an empty text, which is no change when there was none.
+        if (field.Type != SettingType.Secret && value.ValueKind == JsonValueKind.String && value.GetString()!.Length == 0
+            && ServerFields.Get(_saved!, field).ValueKind == JsonValueKind.Undefined)
+            value = default;
+        ServerFields.Set(_configuration!, field, value);
+    }
 
     private async Task ConfirmLeavingAsync(LocationChangingContext context)
     {
