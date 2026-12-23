@@ -17,6 +17,8 @@ Removing a machine on this page only ends its link with the website. Its servers
 | **Keep servers running when the manager closes** | For updating the manager without stopping the game. Stop the servers yourself before you turn off the computer. |
 | **Warn when free disk space is below** | Normally 10 GB. 0 never warns. |
 
+![The settings of a machine](images/machine-settings.png)
+
 Other settings, such as folders, are only in `manager.yml` next to the manager. A wrong value there could cut the machine off, so the website doesn't change them.
 
 ## Commands in the manager's window

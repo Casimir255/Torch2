@@ -11,6 +11,12 @@ A server's **Performance** page shows what it uses of its machine, now and over 
 | **Disk** | Its worlds, backups and other files. Measured once an hour. |
 | **Sim speed** | How fast the game runs. 1.00 is full speed. |
 
+The info buttons next to **Memory** and **Disk** show what makes them up:
+
+![What uses the memory](images/performance-memory.png)
+
+![What uses the disk](images/performance-disk.png)
+
 History is kept for 30 days.
 
 ## Which server is the heavy one?

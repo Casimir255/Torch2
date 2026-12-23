@@ -18,6 +18,10 @@ Owners aren't in the list of ranks. The game makes the **Administrators** in the
 
 Kicking hasn't been tested with a real player yet.
 
+![The actions for a player](images/player-menu.png)
+
 ## On all servers
 
 **Players** in the menu lists everyone who has been on any of your servers, including servers that are off. Choose a player to see their servers, ranks and bans.
+
+![Players of all servers](images/players-all.png)

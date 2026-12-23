@@ -21,7 +21,11 @@ The manager's own log is in the `Logs` folder next to it.
 
 ## My server doesn't start
 
-Open its **Console** page and choose **Warnings and errors**. Common reasons:
+Open its **Console** page and choose **Warnings and errors**.
+
+![Only warnings and errors](images/log-errors.png)
+
+Common reasons:
 
 - A plugin marked **Required** can't be loaded. The **Plugins** page shows why.
 - Another server uses the same game port.

@@ -14,6 +14,8 @@ The world as it is now is backed up first, so you can press **Undo**. Players on
 
 Some mods and plugins keep files for the whole server. They only go back when you tick that box, because the server's other worlds use them too.
 
+![Going back to a backup](images/backup-restore.png)
+
 ## Other things you can do
 
 In the menu of a backup:
@@ -24,6 +26,8 @@ In the menu of a backup:
 
 **Back up now** makes one at once.
 
+![The menu of a backup](images/backup-menu.png)
+
 ## How long backups stay
 
 | Choice | Automatic backups |
@@ -33,6 +37,8 @@ In the menu of a backup:
 | **Long** | Every hour for 2 days, daily for a month, weekly for 3 months |
 
 **More options** sets how often they are made and the most disk space to use.
+
+![How long backups stay](images/backup-options.png)
 
 ## Keep a second copy
 

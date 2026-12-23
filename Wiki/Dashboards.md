@@ -2,6 +2,8 @@
 
 The home page and each server's **Overview** are dashboards that you can arrange.
 
+![The home page](images/home.png)
+
 ![Editing a dashboard](images/dashboard-edit.png)
 
 1. Choose **Edit**.

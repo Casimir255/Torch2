@@ -20,6 +20,8 @@ The name, the active world, the game port, the server's description and whether 
 
 Players are warned in the chat before a scheduled restart. You choose how long before.
 
+![Starting and restarts](images/settings-restarts.png)
+
 After several crashes within a short time the server stays off, so that it doesn't restart forever. See [Troubleshooting](Troubleshooting#my-server-keeps-crashing).
 
 ## Players and access
@@ -31,6 +33,8 @@ After several crashes within a short time the server stays off, so that it doesn
 
 A Steam ID is the 17 digit number of an account, not its name.
 
+![Players and access](images/settings-access.png)
+
 ## Welcome message
 
 A message for players who join, and a web page to open in their browser.
@@ -40,6 +44,8 @@ A message for players who join, and a web page to open in their browser.
 - **Update the game when the server starts**: on by default.
 - **Steam branch**: `public` is the normal game. Servers on the same branch share one copy of it.
 - **Restart when a game update is out**: leave it off when several servers share the game files. Those only update once all of them are stopped.
+
+![Game updates](images/settings-updates.png)
 
 ## Chat
 

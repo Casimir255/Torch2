@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using IgniteAPI.Machines;
 using IgniteManager.Panel;
 using IgniteWebUI.Configs;
@@ -5,6 +6,7 @@ using IgniteWebUI.Models.Database;
 using IgniteWebUI.Services.Accounts;
 using IgniteWebUI.Services.InstanceServices;
 using IgniteWebUI.Services.Machines;
+using IgniteWebUI.Services.Plugins;
 using IgniteWebUI.Services.SQL;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
@@ -50,16 +52,22 @@ await page.FillAsync("[name='Form.Repeat']", Password);
 await page.ClickAsync("button[type=submit]");
 await page.WaitForURLAsync("**/setup-guide");
 await SaveAsync(page, "setup-guide");
+await page.WaitForTimeoutAsync(1000); // Clicks only count once the page is connected.
+await page.GetByText("Another computer", new() { Exact = true }).ClickAsync();
+await page.GetByLabel("Address of this website").FillAsync("http://192.168.1.20:7076");
+await SaveAsync(page, "setup-other-computer");
 
 // Two machines with servers.
-await AddModListAsync();
+await AddModListsAsync();
+await AddPluginsAsync();
+await app.Services.GetRequiredService<AccountService>().CreateAsync("Sam", Password);
 var nova = await ConnectAsync("Nova", MadeUp.Nova);
 var orion = await ConnectAsync("Orion", MadeUp.Orion);
 RecordHistory();
 
 var server = $"/instances/{MadeUp.Main}";
 // Several at a time, because each page needs a moment.
-using var places = new SemaphoreSlim(6);
+using var places = new SemaphoreSlim(8);
 await Task.WhenAll(
     OpenAsync("home", "/"),
     OpenAsync("servers", "/instances", height: 860),
@@ -82,7 +90,56 @@ await Task.WhenAll(
     {
         await page.GetByRole(AriaRole.Button, new() { Name = "More for Nova" }).ClickAsync();
         await page.GetByText("Add-ons", new() { Exact = true }).ClickAsync();
-    }, height: 560));
+    }, height: 560),
+
+    // More of the same pages: groups, dialogs and menus.
+    OpenAsync("server-overview", server),
+    OpenAsync("settings-restarts", $"{server}/settings", Button("Starting and restarts"), 720),
+    OpenAsync("settings-access", $"{server}/settings", Button("Players and access")),
+    OpenAsync("settings-updates", $"{server}/settings", Button("Game updates")),
+    OpenAsync("new-world", $"{server}/worlds", async page =>
+    {
+        await Button("New world")(page);
+        await page.GetByRole(AriaRole.Dialog).GetByText("Star System", new() { Exact = true }).ClickAsync();
+    }, 760),
+    OpenAsync("world-mods", $"{server}/worlds", Button("Change"), 700),
+    OpenAsync("world-settings-changed", $"{server}/worlds/settings?world=Star%20System", Button("Changed from default"), 720),
+    OpenAsync("world-settings-copy", $"{server}/worlds/settings?world=Star%20System", Button("Copy to other worlds"), 720),
+    OpenAsync("mod-lists", "/mods", height: 560),
+    OpenAsync("add-mods", "/mods/1", Button("Add mods"), 720),
+    OpenAsync("use-mod-list", "/mods/2", Button("Use on more servers"), 720),
+    OpenAsync("plugin-library", "/plugins", height: 760),
+    OpenAsync("add-plugin", $"{server}/plugins", Button("Add plugin"), 700),
+    OpenAsync("plugin-settings", $"{server}/plugins/welcome", height: 700),
+    OpenAsync("plugin-page", $"{server}/plugins/welcome/page/visits", height: 860),
+    OpenAsync("backup-restore", $"{server}/backups", Button("Restore"), 700),
+    OpenAsync("backup-menu", $"{server}/backups", page => page.Locator("button[aria-label^='More for']").First.ClickAsync(), 700),
+    OpenAsync("backup-options", $"{server}/backups", async page =>
+    {
+        await page.GetByText("More options").ClickAsync();
+        await page.WaitForTimeoutAsync(500); // It opens slowly.
+        await page.EvaluateAsync("scrollTo(0, document.body.scrollHeight)");
+    }),
+    OpenAsync("player-menu", $"{server}/players", Button("Actions for Juniper"), 760),
+    OpenAsync("players-all", "/players"),
+    OpenAsync("chat", $"{server}/chat", height: 560),
+    OpenAsync("logs-all", "/logs"),
+    OpenAsync("log-errors", $"{server}/consoleviewer", Button("Warnings and errors"), 700),
+    OpenAsync("log-files", $"{server}/consoleviewer", Button("Files"), 700),
+    OpenAsync("file-editor", $"{server}/files?file={Uri.EscapeDataString(MadeUp.TextFile)}", height: 760),
+    OpenAsync("file-save", $"{server}/files?file={Uri.EscapeDataString(MadeUp.TextFile)}", async page =>
+    {
+        await page.Locator("textarea").First.FillAsync(MadeUp.Text.Replace("40", "60"));
+        await page.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
+    }, 760),
+    OpenAsync("file-changes", $"{server}/files", Button("Recent changes"), 700),
+    OpenAsync("performance-memory", $"{server}/performance", Button("What makes up: Memory"), 700),
+    OpenAsync("performance-disk", $"{server}/performance", Button("What makes up: Disk"), 700),
+    OpenAsync("machine-settings", $"/machines/{nova.MachineId}/settings"),
+    OpenAsync("add-machine", "/machines", Button("Add machine"), 700),
+    OpenAsync("users", "/users", height: 480),
+    OpenAsync("website-https-backup", "/settings", page => page.EvaluateAsync("scrollTo(0, document.body.scrollHeight)")),
+    OpenAsync("home-light", "/", Button("Use light colours")));
 
 await browser.CloseAsync();
 await nova.Connection.DisposeAsync();
@@ -92,6 +149,10 @@ Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
 Directory.Delete(folder, recursive: true);
 Console.WriteLine($"The pictures are in {output}");
 return;
+
+// Role and name are what a person sees, so a picture fails when the button is gone. The start of the name is enough.
+static Func<IPage, Task> Button(string name) => page =>
+    page.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^" + Regex.Escape(name)) }).First.ClickAsync();
 
 static async Task<IBrowser> LaunchAsync(IPlaywright playwright)
 {
@@ -164,7 +225,13 @@ async Task<(HubConnection Connection, string MachineId)> ConnectAsync(string nam
     return (connection, identity.MachineId);
 }
 
-async Task AddModListAsync()
+async Task AddPluginsAsync()
+{
+    foreach (var package in MadeUp.PluginPackages())
+        await app.Services.GetRequiredService<PluginLibrary>().AddAsync(package);
+}
+
+async Task AddModListsAsync()
 {
     using var scope = app.Services.CreateScope();
     var database = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -177,6 +244,7 @@ async Task AddModListAsync()
             TimeUpdated = DateTimeOffset.UtcNow.AddDays(-mod.DaysOld).ToUnixTimeSeconds(), SteamMetadataUpdatedAt = DateTime.UtcNow, Tags = "[]"
         })]
     });
+    database.ModLists.Add(new ModList { Name = "Building tools", Description = "For creative worlds", Mods = [new Mod { ModId = "1010", Name = "Symmetry Helper", Title = "Symmetry Helper", FileSize = "2400000", Tags = "[]" }] });
     await database.SaveChangesAsync();
 }
 

@@ -17,6 +17,8 @@ The setup guide leads you through this. You can also do it by hand with **All se
 
 Press **Start**. The first start downloads the game, about 10 GB, and then creates the world. You can close the page meanwhile, or watch it on the **Console** page.
 
+![All servers with their buttons](images/servers.png)
+
 ## Join it
 
 In Space Engineers, choose **Join Game**, then **Direct Connect**, and enter the server's address and port, such as `192.168.1.20:27016`. On the same computer use `127.0.0.1:27016`.
@@ -31,6 +33,8 @@ For players from the internet, open the UDP game port in the computer's firewall
 | **Open for setup** | Opens the server without starting the game, so you can change its worlds. |
 | **Restart** and **Stop** | Save the world first. The website asks when players are online. |
 | **Force stop** | Shows while a server is stopping. Only use it when the server is stuck, because everything since the last save is lost. |
+
+![The overview of a running server](images/server-overview.png)
 
 ## What next?
 

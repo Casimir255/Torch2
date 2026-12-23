@@ -6,16 +6,24 @@ A server's **Console** page shows its log as it happens. **Logs** in the menu sh
 
 ![The log of a server](images/logs.png)
 
+![The logs of all servers](images/logs-all.png)
+
 - Filter by level, such as **Warnings and errors**, by where a line comes from, or by text.
 - **Keen** is the game itself. **Ignite** is Torch2.
 - A long message shows its first line. Press the button next to it for the rest.
 - **Files** has the log files of each day, to download.
 
+![Only warnings and errors](images/log-errors.png)
+
 The page only keeps the newest lines. **Website settings** changes how many. The files go further back: a server keeps 14 days, and the website normally 30.
+
+![The log files of a server](images/log-files.png)
 
 ## Chat
 
 A server's **Chat** page shows what players write. **Chat** in the menu shows all servers. You can only read there.
+
+![The chat of a server](images/chat.png)
 
 ## Console commands
 

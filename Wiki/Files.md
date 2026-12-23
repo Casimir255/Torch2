@@ -6,6 +6,10 @@ A server's **Files** page is for the settings files of mods and plugins. You can
 
 The buttons at the top go straight to the usual places: mod settings of the world, mod settings of the whole server, plugin files, worlds and logs.
 
+Choose a text file to edit it:
+
+![Editing a file](images/file-editor.png)
+
 ## While the server is on
 
 Many mods and plugins overwrite their files when the server stops. So the website asks:
@@ -15,9 +19,13 @@ Many mods and plugins overwrite their files when the server stops. So the websit
 
 The files of the running world are locked until the server is off, apart from mod settings.
 
+![Saving while the server is on](images/file-save.png)
+
 ## Undo
 
 **Recent changes** lists what people changed on this page, with an **Undo** for each. It keeps the last 200 changes, up to 2 GB. Changes that mods, plugins or the game made aren't in it.
+
+![Recent changes with undo](images/file-changes.png)
 
 ## Limits
 

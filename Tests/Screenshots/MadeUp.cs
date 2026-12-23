@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text.Json;
 using IgniteAPI.DTOs.Chat;
 using IgniteAPI.DTOs.Instances;
@@ -52,7 +53,7 @@ internal static class MadeUp
     public static ServerSnapshot Snapshot(Server server) => new()
     {
         Id = server.Id, GameId = "se1", Name = server.Name, Port = server.Port, World = server.World, State = server.State,
-        StateSince = Now.AddHours(-server.Hours), AutoStart = true, RestartOnCrash = true
+        StateSince = Now.AddHours(-server.Hours), AutoStart = true, RestartOnCrash = true, Plugins = [.. Plugins(server).Select(p => p.Choice)]
     };
 
     public static TorchInstanceBase Status(Server server) => new()
@@ -67,7 +68,7 @@ internal static class MadeUp
     {
         foreach (var server in servers)
         {
-            List<ServerEvent> events = [Event(server, ServerEvents.LogHistory, Log(server)), Event(server, ServerEvents.Worlds, Worlds(server)), Event(server, ServerEvents.Backups, Backups(server))];
+            List<ServerEvent> events = [Event(server, ServerEvents.LogHistory, Log(server)), Event(server, ServerEvents.Worlds, Worlds(server)), Event(server, ServerEvents.WorldTemplates, WorldTemplates()), Event(server, ServerEvents.Backups, Backups(server))];
             if (server.State == ServerState.Running)
             {
                 events.Add(Event(server, ServerEvents.Status, Status(server)));
@@ -96,8 +97,11 @@ internal static class MadeUp
             MachineOperations.GetAddOns => OperationResult.Ok(AddOns()),
             MachineOperations.GetMachineSettings => OperationResult.Ok(new MachineSettings { Name = isNova ? "Nova" : "Orion", ComputerName = isNova ? "NOVA" : "ORION" }),
             MachineOperations.ListFiles => OperationResult.Ok(Files()),
-            MachineOperations.GetFileChanges => OperationResult.Ok(new List<FileChange>()),
-            MachineOperations.GetLogFiles => OperationResult.Ok(new List<LogFileInfo>()),
+            MachineOperations.OpenFile => OperationResult.Ok(new FileText { Path = TextFile, Text = Text, Stamp = "1", IsServerOn = true }),
+            MachineOperations.GetFileChanges => OperationResult.Ok(FileChanges()),
+            MachineOperations.GetLogFiles => OperationResult.Ok(LogFiles()),
+            MachineOperations.GetPluginSettings => OperationResult.Ok(PluginSettings()),
+            MachineOperations.OpenPluginPage => OperationResult.Ok(PluginPage()),
             MachineOperations.InvokeFeature => OperationResult.Ok("Done"),
             _ => OperationResult.Fail("This isn't part of the pictures.")
         };
@@ -129,6 +133,14 @@ internal static class MadeUp
         };
         return new WorldSettings { World = server.World, Fields = fields, Values = changed };
     }
+
+    private static List<WorldInfo> WorldTemplates() =>
+    [
+        new() { Name = "Star System", Description = "Planets, moons and asteroids to explore.", HasPlanets = true },
+        new() { Name = "Empty World", Description = "Nothing but space." },
+        new() { Name = "Asteroids", Description = "Space with asteroids to mine." },
+        new() { Name = "Lone Survivor", Description = "Start alone on a planet.", HasPlanets = true }
+    ];
 
     private static List<WorldInfo> Worlds(Server server)
     {
@@ -287,6 +299,94 @@ internal static class MadeUp
             new() { Name = "SturdyConveyors.xml", Size = 12_800, ModifiedUtc = Now.AddDays(-12) }
         ]
     };
+
+    public const string TextFile = "Saves/Star System/Storage/NightLights.cfg";
+
+    public const string Text = """
+        # Night Lights
+        [General]
+        Enabled = true
+        Brightness = 40
+        OnlyNearPlayers = true
+
+        [Colours]
+        Hangar = 255, 214, 170
+        Outside = 190, 220, 255
+
+        """;
+
+    private static List<FileChange> FileChanges() =>
+    [
+        new() { Id = "3", Path = "Saves/Star System/Storage/CargoLabels.xml", User = "Alex", AtUtc = Now.AddHours(-3), Size = 4_200 },
+        new() { Id = "2", Path = TextFile, User = "Sam", AtUtc = Now.AddDays(-2), Size = 900 },
+        new() { Id = "1", Path = "PluginData/daily-rewards/rewards.txt", Kind = FileChangeKind.Added, User = "Alex", AtUtc = Now.AddDays(-6) }
+    ];
+
+    private static List<LogFileInfo> LogFiles() =>
+    [
+        .. Enumerable.Range(0, 7).SelectMany(day => new[] { ("ignite", 180_000), ("Keen", 2_400_000) }.Select(file => new LogFileInfo
+        {
+            Name = $"{file.Item1}-{Now.AddDays(-day):yyyy-MM-dd}.log", Size = file.Item2 - day * 21_000, ChangedUtc = day == 0 ? Now : Now.Date.AddDays(1 - day).AddMinutes(-1)
+        }))
+    ];
+
+    // The settings and the page of Examples/WelcomePlugin.
+    private static PluginSettings PluginSettings() => new()
+    {
+        Fields =
+        [
+            new() { Key = "FirstGreeting", Label = "Greeting for new players", Description = "{name} becomes the player's name. Empty for no greeting", Default = SettingValues.ToElement("Welcome to the server, {name}!") },
+            new() { Key = "Greeting", Label = "Greeting for players who were here before", Description = "{name} becomes the player's name, and {visits} the number of visits", Default = SettingValues.ToElement("Welcome back, {name}! This is visit {visits}.") },
+            new() { Key = "Author", Label = "Who says it", Required = true, Default = SettingValues.ToElement("Server") },
+            new() { Key = "Everyone", Label = "Show it to everyone", Type = SettingType.Boolean, Default = SettingValues.ToElement(false) }
+        ]
+    };
+
+    private static PageModel PluginPage()
+    {
+        PageRow Row(int i, int visits) => new() { Key = $"{i}", Cells = [Names[i], $"{visits}"], Buttons = [new() { Id = "forget", Label = "Forget", Destructive = true }] };
+        return new()
+        {
+            Title = "Visits", RefreshSeconds = 10,
+            Blocks =
+            [
+                new() { Kind = PageBlockKind.Values, Rows = [new() { Cells = ["Players online", "14"] }, new() { Cells = ["Players who were ever here", "18"] }] },
+                new() { Kind = PageBlockKind.Heading, Text = "Players" },
+                new() { Kind = PageBlockKind.Table, Columns = ["Name", "Visits"], Rows = [Row(3, 41), Row(5, 33), Row(0, 12), Row(9, 7), Row(1, 3)] },
+                new()
+                {
+                    Kind = PageBlockKind.Form, Text = "Message to everyone", Buttons = [new() { Id = "send", Label = "Send" }],
+                    Fields = [new() { Key = "Text", Label = "Message", Required = true }]
+                }
+            ]
+        };
+    }
+
+    /// <summary>Plugins for the website's list. There is nothing in their libraries, because no server ever loads them.</summary>
+    public static IEnumerable<Stream> PluginPackages()
+    {
+        (string Id, string Name, string Version, string Description)[] plugins =
+        [
+            ("welcome", "Welcome", "1.0.0", "Greets players and counts their visits."),
+            ("daily-rewards", "Daily Rewards", "2.3.1", "Gives players something for coming back every day."),
+            ("daily-rewards", "Daily Rewards", "2.4.0", "Gives players something for coming back every day."),
+            ("ship-market", "Ship Market", "0.9.0", "Lets players sell ships to each other."),
+            ("quiet-hours", "Quiet Hours", "1.2.0", "Turns off fights between players at night.")
+        ];
+        foreach (var plugin in plugins)
+        {
+            var package = new MemoryStream();
+            using (var zip = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                using (var manifest = zip.CreateEntry(PluginPackage.ManifestFile).Open())
+                    JsonSerializer.Serialize(manifest, new { id = plugin.Id, name = plugin.Name, version = plugin.Version, description = plugin.Description, author = "Alex", game = "se1", server = "Plugin.dll", apiVersion = 1 });
+                zip.CreateEntry($"{PluginPackage.ServerFolder}/Plugin.dll");
+            }
+
+            package.Position = 0;
+            yield return package;
+        }
+    }
 
     private static LogLine[] Log(Server server)
     {

@@ -10,6 +10,8 @@ Add people on the **Users** page. Every user can manage all machines and servers
 
 You can change a password there, or sign somebody out everywhere.
 
+![The users of the website](images/users.png)
+
 ### Nobody can sign in
 
 Run this on the website's computer. It shows a new password for that user:
@@ -22,6 +24,8 @@ Run this on the website's computer. It shows a new password for that user:
 
 Choose the colours under **Website settings**. Everyone picks light or dark for themselves, at the top of the page.
 
+![The home page in light colours](images/home-light.png)
+
 ## Secure address (HTTPS)
 
 HTTPS encrypts passwords and everything else on the way to the website. You need a certificate for the website's name.
@@ -32,6 +36,8 @@ HTTPS encrypts passwords and everything else on the way to the website. You need
 4. Turn on **Send visitors to the secure address**.
 
 If something is wrong with the certificate, `http://localhost:7076` on the website's own computer always works. Leave all this empty when a reverse proxy already does the encryption.
+
+![The secure address and the backup of the website](images/website-https-backup.png)
 
 ## Backup of the website
 

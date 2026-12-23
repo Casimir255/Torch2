@@ -43,9 +43,13 @@ The setup guide opens after you create your account. It shows the right command 
 
 To add more computers later, use **Add machine** on the **Machines** page. A code works once, for 15 minutes.
 
+![The command for another machine](images/add-machine.png)
+
 ### If the website is on another computer
 
 Use an address that the manager's computer can reach, not `localhost`. Without encryption the command ends with `--allow-http`. Only use that in a network you trust, or [set up HTTPS](The-website#secure-address-https).
+
+![The setup guide for another computer](images/setup-other-computer.png)
 
 ## 3. Open the ports
 

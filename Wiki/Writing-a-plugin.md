@@ -97,6 +97,8 @@ Classes of your own with `[PluginService]` can be asked for too. With `Shared = 
 
 `[Setting]` properties become a form on the website, for each server. They can be text, numbers, true or false, or an enum. Options include `Description`, `Group`, `Min`, `Max`, `Required`, `Multiline`, `Secret` and `NeedsRestart`.
 
+![The settings of the example plugin](images/plugin-settings.png)
+
 ## Commands
 
 ```csharp
@@ -133,6 +135,8 @@ public sealed class PlayersPage(IPlayers players) : ServerPage
 ```
 
 There are also headings, texts, messages, buttons and forms. `Build` runs again when somebody presses a button, so it shouldn't change anything itself.
+
+![The page of the example plugin](images/plugin-page.png)
 
 For anything else, the website part can have a component that inherits `PluginPageBase` and has `[PluginPage]`. It talks to the server with `CallAsync` and `OnMessage`. The other side is `IWebsite.OnCall` and `IWebsite.Publish`.
 

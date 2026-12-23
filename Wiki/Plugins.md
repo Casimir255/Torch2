@@ -14,9 +14,17 @@ A plugin adds features to a server. Players don't have to install anything.
 
 Plugins made for the old Torch need [one more step](Old-Torch-plugins).
 
+![Choosing a plugin for a server](images/add-plugin.png)
+
 ## Set it up
 
 **Open** shows the plugin's settings and pages. They are separate for each server. The settings appear after the server has started with the plugin once.
+
+![The settings of a plugin](images/plugin-settings.png)
+
+A plugin can also have pages of its own:
+
+![A page of a plugin](images/plugin-page.png)
 
 ## Options
 
@@ -26,6 +34,8 @@ Plugins made for the old Torch need [one more step](Old-Torch-plugins).
 | **Update automatically** | Uses every new version you add to the website, from the next start. |
 
 To update by hand, add the new zip file, then press **Update** on the main Plugins page or on the server's.
+
+![All plugins, with an update for one of them](images/plugin-library.png)
 
 ## Plugins with a part for the website
 
