@@ -41,13 +41,18 @@ function Update-Game([string]$Cache, [string]$Branch) {
     }
 
     $folder = Join-Path $Cache "GameServer-$(if ($name) { $name } else { 'public' })"
+    # A link lets this share the copy of another repository's build. SteamCMD gets the real path.
+    $link = Get-Item -LiteralPath $folder -ErrorAction SilentlyContinue
+    if ($link.LinkType) { $folder = @($link.Target)[0] }
+    $manifest = Join-Path $folder "steamapps\appmanifest_298740.acf"
     $arguments = "+@ShutdownOnFailedCommand", "1", "+@NoPromptForPassword", "1", "+force_install_dir", $folder, "+login", "anonymous", "+app_update", "298740"
     if ($name) { $arguments += "-beta", $name }
     if ($password) { $arguments += "-betapassword", $password }
-    # The first start of SteamCMD can end with an error after it updated itself.
+    # The first start of SteamCMD can end with an error after it updated itself. It also ends with 7 after some successful updates.
     foreach ($try in 1..3) {
         & $steam @arguments +quit | Out-Host
-        if ($LASTEXITCODE -eq 0) { return Join-Path $folder "DedicatedServer64" }
+        $installed = (Test-Path -LiteralPath $manifest) -and (Select-String -LiteralPath $manifest -Pattern '"StateFlags"\s+"4"' -Quiet)
+        if ($LASTEXITCODE -eq 0 -or ($LASTEXITCODE -eq 7 -and $installed)) { return Join-Path $folder "DedicatedServer64" }
     }
     throw "SteamCMD couldn't update the game."
 }
