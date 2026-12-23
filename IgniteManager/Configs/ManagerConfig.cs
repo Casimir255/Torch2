@@ -19,7 +19,7 @@ public class ManagerConfig : ConfigBase<ManagerConfig>
     [YamlMember(Description = "Path to IgniteSE1.exe, which runs Space Engineers servers")]
     public string SE1HostPath { get; set; } = "Hosts/SE1/IgniteSE1.exe";
 
-    [YamlMember(Description = "Seconds a server gets to shut down before it is ended. 0 waits as long as it takes")]
+    [YamlMember(Description = "Seconds a server gets to shut down before it is ended. 0 means no limit. Careful: a server that gets stuck while stopping then never closes by itself, and neither does the manager that waits for it")]
     public int StopTimeoutSeconds { get; set; } = 120;
 
     [YamlIgnore]

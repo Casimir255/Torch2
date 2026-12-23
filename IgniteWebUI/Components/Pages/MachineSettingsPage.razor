@@ -32,12 +32,20 @@ else
                               HelperText="@(_settings.IsNameFixed ? "Set by IGNITE_MANAGER_NAME on the machine, so it can't be changed here" : $"Leave it empty to use the computer's name, {_settings.ComputerName}")" />
 
                 <MudSelect T="int" @bind-Value="_settings.StopTimeoutSeconds" Label="Time to shut down" Variant="Variant.Outlined"
-                           HelperText="@(_settings.StopTimeoutSeconds == 0 ? "The manager waits as long as it takes. If a server gets stuck while stopping, use its Force stop button." : "A server that takes longer to save and stop is force-closed. Big worlds need more time.")">
+                           HelperText="@(_settings.StopTimeoutSeconds == 0 ? null : "A server that takes longer to save and stop is force-closed. Big worlds need more time.")">
                     @foreach (var seconds in StopTimes.Append(_saved!.StopTimeoutSeconds).Distinct().OrderBy(s => s == 0 ? int.MaxValue : s))
                     {
                         <MudSelectItem T="int" Value="seconds">@Time(seconds)</MudSelectItem>
                     }
                 </MudSelect>
+                @if (_settings.StopTimeoutSeconds == 0)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true">
+                        <b>A stuck server never closes by itself.</b>
+                        You have to press Force stop on it here, or type <b>kill</b> in the manager's window if the manager is closing.
+                        For big worlds, 30 minutes is usually the safer choice.
+                    </MudAlert>
+                }
 
                 <div>
                     <MudSwitch T="bool" @bind-Value="_settings.KeepServersRunning" Label="Keep servers running when the manager closes" Color="Color.Primary" />
