@@ -111,7 +111,7 @@
             @if (HasSettings && _mods.Count > 0)
             {
                 @* Only a running server sends the list above, but the machine knows the names and settings without it. *@
-                <MudText Typo="Typo.body2" Class="mb-2">The server isn't running. You can still change the settings of its worlds.</MudText>
+                <MudText Typo="Typo.body2" Class="mb-2">@(IsOn ? "The server hasn't sent its list of worlds yet." : "The server is off. Press Start or Open for setup to manage its worlds.") You can already change their settings.</MudText>
                 @foreach (var world in _mods)
                 {
                     <MudButton @key="world.Mods.World" Variant="Variant.Outlined" Class="ma-1" StartIcon="@Icons.Material.Filled.Tune" Href="@SettingsPage(world.Mods.World)">@world.Mods.World</MudButton>

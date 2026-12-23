@@ -16,7 +16,7 @@ namespace IgniteWebUI.Services.InstanceServices
         // No game's setting has such a key.
         private const string Prefix = ":";
 
-        public static SettingField Name { get; } = new() { Key = Prefix + "name", Group = General, Label = "Server name", Description = "Up to 100 characters", Required = true };
+        public static SettingField Name { get; } = new() { Key = Prefix + "name", Group = General, Label = "Server name", Description = "What players see in the game's server list. Up to 100 characters", Required = true };
 
         public static SettingField Notes { get; } = new()
         {
@@ -25,7 +25,8 @@ namespace IgniteWebUI.Services.InstanceServices
 
         public static SettingField AutoStart { get; } = new()
         {
-            Key = Prefix + "autostart", Group = Restarts, Label = "Start when the machine starts", Type = SettingType.Boolean, Default = SettingValues.ToElement(false)
+            Key = Prefix + "autostart", Group = Restarts, Label = "Start when the machine starts", Type = SettingType.Boolean, Default = SettingValues.ToElement(false),
+            Description = "As soon as the Ignite Manager runs on it"
         };
 
         public static SettingField RestartOnCrash { get; } = new()

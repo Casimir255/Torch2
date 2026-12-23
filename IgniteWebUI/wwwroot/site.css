@@ -9,7 +9,8 @@
 /* An empty list of chosen files has a margin, which would push the button out of line with the others. */
 .page-header .mud-file-upload-files:empty { display: none; }
 
-/* The info buttons and their explanations. The browser itself closes it on Escape and on a click elsewhere. Without anchors it is in the middle of the screen. */
+/* The info buttons and their explanations. The browser itself closes it on Escape and on a click elsewhere.
+   It opens on the side with the most room. Without anchors it is in the middle of the screen. */
 .info-button { display: inline-flex; padding: 4px; margin: -4px; border-radius: 50%; color: var(--mud-palette-text-secondary); vertical-align: middle; }
 .info-button:hover { color: var(--mud-palette-primary); }
 .info-button:focus-visible { outline: 2px solid var(--mud-palette-primary); }
@@ -19,7 +20,7 @@
 .info-popup p { margin: 6px 0 0; }
 .info-popup .use-rows + p { margin-top: 12px; }
 @supports (position-area: bottom span-left) {
-    .info-popup { inset: auto; margin: 6px 0; max-height: min(70vh, calc(100% - 12px)); position-area: bottom span-left; position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline; }
+    .info-popup { inset: auto; margin: 6px 0; max-height: min(70vh, calc(100% - 12px)); position-area: bottom span-left; position-try-order: most-height; position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline; }
 }
 .page-title { display: flex; align-items: center; gap: 6px; }
 .page-title .info-button { margin: 0; }

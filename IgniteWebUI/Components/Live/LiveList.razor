@@ -21,7 +21,7 @@
 <section class="live">
     @if (Title != null)
     {
-        <div class="page-header"><div><h1>@Title</h1></div></div>
+        <div class="page-header"><div class="page-title"><h1>@Title</h1><Hint About="@Title" Text="@Help" /></div></div>
     }
 
     <div class="live-bar">
@@ -42,9 +42,9 @@
             @Actions
             <MudButton StartIcon="@(Live ? Icons.Material.Filled.Pause : Icons.Material.Filled.PlayArrow)" OnClick="PauseOrFollowAsync">@(Live ? "Pause" : "Resume")</MudButton>
             <MudButton StartIcon="@Icons.Material.Filled.ClearAll" OnClick="ClearAsync" Disabled="@(_items.Count == 0)" title="Empties this page only. Nothing is deleted.">Clear</MudButton>
-            @if (Help.Length > 0)
+            @if (Title == null)
             {
-                <Hint About="@(Title ?? "This page")" Text="@Help" />
+                <Hint About="@HelpTitle" Text="@Help" />
             }
         </div>
     </div>
@@ -142,7 +142,10 @@
     [Parameter] public IReadOnlyList<string> Kinds { get; set; } = [];
 
     /// <summary>What there is to see here, behind an info button.</summary>
-    [Parameter] public string Help { get; set; } = "";
+    [Parameter, EditorRequired] public string Help { get; set; } = "";
+
+    /// <summary>What the explanation is called on a page without a title of its own.</summary>
+    [Parameter, EditorRequired] public string HelpTitle { get; set; } = "";
 
     /// <summary>More buttons, next to Pause and Clear.</summary>
     [Parameter] public RenderFragment? Actions { get; set; }

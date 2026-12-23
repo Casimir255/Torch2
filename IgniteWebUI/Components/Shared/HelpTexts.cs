@@ -103,6 +103,10 @@ public static class HelpTexts
         "The share of the whole machine's processor, with all its cores together.\n" +
         "The game does a lot of its work on a single core, so a server can be slow while this number is low. Sim speed tells you whether it is.";
 
+    public const string ServerSettings =
+        "These belong to the server, whichever world it runs. How the game plays, such as speeds and limits, is in the settings of each world, on the Worlds page.\n" +
+        "Nothing changes until you save. \"Changed from default\" lists what is different from a new server, and \"Use the default\" puts a setting back.";
+
     public const string Files =
         "Mods and plugins keep their own settings in files, and you can change those here. The buttons below the title go to the usual places. Settings of the server and the world have their own pages.\n" +
         "Most mods and plugins only read their files when they start, so restart the server after a change.\n" +

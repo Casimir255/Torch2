@@ -4,10 +4,10 @@
 <MudDialog>
     <DialogContent>
         <MudStack Spacing="3">
-            <MudText>1. Download <b>Torch2-Manager-win-x64</b> from the <MudLink Href="https://github.com/Casimir255/Torch2/releases" Target="_blank" rel="noopener">releases</MudLink> and unzip it on the machine.</MudText>
+            <MudText>1. Download <b>Torch2-Manager-win-x64</b> from the <MudLink Href="https://github.com/Casimir255/Torch2/releases" Target="_blank" rel="noopener">releases</MudLink> and unzip it on the machine. It also needs the <MudLink Href="https://dotnet.microsoft.com/download/dotnet/10.0" Target="_blank" rel="noopener">.NET 10 Runtime</MudLink>.</MudText>
             <MudText>2. Right-click an empty spot in its folder, choose <b>Open in Terminal</b>, and run:</MudText>
             <MudPaper Outlined="true" Class="pa-3" Style="font-family: monospace; overflow-wrap: anywhere; user-select: all">@_command</MudPaper>
-            <MudText>3. Start the manager. The machine then shows up here.</MudText>
+            <MudText>3. Start <b>IgniteManager.exe</b> and keep it open. The machine then shows up here.</MudText>
             <MudText Typo="Typo.caption" Color="Color.Secondary">
                 The code works once, for @MachineKeys.CodeLifetime.TotalMinutes minutes. If the machine reaches this website at a different address, use that one.
             </MudText>
@@ -23,5 +23,5 @@
 
     private string _command = "";
 
-    protected override void OnInitialized() => _command = EnrollCommand.Create("IgniteManager", Navigation.BaseUri, Keys.CreateCode());
+    protected override void OnInitialized() => _command = EnrollCommand.Create(".\\IgniteManager", Navigation.BaseUri, Keys.CreateCode());
 }

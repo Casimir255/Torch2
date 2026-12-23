@@ -4,7 +4,7 @@
 @inject InstanceManager Servers
 @inject IDialogService Dialogs
 
-<LiveList @ref="_list" TItem="LogLine" Title="@Title" Noun="lines" Help="@HelpTexts.Log" Empty="No log lines yet." ShowServers="@(ServerId == null)"
+<LiveList @ref="_list" TItem="LogLine" Title="@Title" Noun="lines" Help="@HelpTexts.Log" HelpTitle="Log" Empty="No log lines yet." ShowServers="@(ServerId == null)"
           Read="Read" TimeOf="l => l.Timestamp" ServerOf="l => l.InstanceName" Matches="Matches" Filters="_ => Levels"
           AllLabel="All levels" StartFilter="@Levels[0].Label" KindOf="LogSources.Of" Kinds="LogSources.All"
           RowClass="@(l => LogLevels.Of(l.Level).ToString().ToLowerInvariant())">
