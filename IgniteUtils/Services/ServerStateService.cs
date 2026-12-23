@@ -78,62 +78,6 @@ namespace InstanceUtils.Services
             GameRunningTime = DateTime.UtcNow;
         }
 
-        public override Task<bool> Init()
-        {
-            // define subcommands
-            var startCmd = new Command("start", "Starts the Server")
-            {
-                new Option<bool>("--force")
-            };
-
-            var stopCmd = new Command("stop", "Stops the Server")
-            {
-               
-                new Option<bool>("--force")
-                {
-                    Description = "Force stop the server",
-                }
-            };
-
-            var restartCmd = new Command("restart", "Restarts the Server")
-            {
-                new Option<bool>("--force"),
-            };
-
-            var op = new Option<bool>("--test")
-            {
-                Description = "test group options",
-            };
-
-
-
-
-
-          
-
-            
-            
-
-
-
-
-            /*
-            stopCmd.SetAction()
-
-            stopCmd.SetAction((bool force) =>
-            {
-                parseResult.GetResult<bool>("force");
-
-                RequestServerStateChange(ServerStateCommand.Stop);
-            });
-
-            */
-
-
-            return Task.FromResult(true);
-        }
-
-
         /// <summary>
         /// Requests to change the server state to the specified <paramref name="newState"/>.
         /// </summary>

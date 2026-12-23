@@ -3,6 +3,7 @@ using InstanceUtils.Plugins;
 using InstanceUtils.Services.Commands;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using NLog;
 using Spectre.Console;
 using System;
 using System.Collections.Generic;
@@ -104,7 +105,15 @@ namespace InstanceUtils.Services
         {
             //Prob need to pass in the cancellation token somewhere
             CLIContext ctx = new CLIContext(cli, cmd, parseResult);
-            await ctx.RunCommandAsync(_serviceProvider);
+            try
+            {
+                await ctx.RunAsync(_serviceProvider);
+            }
+            catch (Exception ex)
+            {
+                LogManager.GetCurrentClassLogger().Error(ex, $"The command '{cmd.Path}' failed");
+                ctx.Fail($"The command failed: {ex.Message}");
+            }
 
             return ctx.Failed ? 1 : 0;
         }
@@ -112,7 +121,7 @@ namespace InstanceUtils.Services
         public void DiscoverCoommands()
         {
             var types = AppDomain.CurrentDomain.GetAssemblies()
-            .SelectMany(a => a.GetTypes())
+            .SelectMany(GetTypes)
             .Where(t => !t.IsAbstract && t.IsClass);
 
             foreach (var type in types)
@@ -122,6 +131,19 @@ namespace InstanceUtils.Services
                     continue;
 
                 BuildCommandsFromType(type);
+            }
+        }
+
+        /// <summary>The types that can be loaded. One that needs a missing DLL doesn't take the others with it.</summary>
+        private static IEnumerable<Type> GetTypes(Assembly assembly)
+        {
+            try
+            {
+                return assembly.GetTypes();
+            }
+            catch (ReflectionTypeLoadException ex)
+            {
+                return ex.Types.Where(t => t != null);
             }
         }
 
@@ -210,26 +232,38 @@ namespace InstanceUtils.Services
             }
         }
 
-        /// <summary>
-        /// The proto service will call this to execute a CLI command
-        /// </summary>
-        /// <param name="args"></param>
-        /// <returns></returns>
-        public async Task<string> InvokeCLICommand(string[] args)
+        /// <summary>Runs a line that a user of the website typed.</summary>
+        public Task<string> RunLineAsync(string line, string caller)
+        {
+            var words = System.CommandLine.Parsing.CommandLineParser.SplitCommandLine(line).ToList();
+            if (words.Count > 0 && words[0].Equals("help", StringComparison.OrdinalIgnoreCase))
+            {
+                words.RemoveAt(0);
+                words.Add("--help");
+            }
+
+            return InvokeCLICommand(words.ToArray(), caller);
+        }
+
+        /// <summary>Runs a command that somebody typed, and returns everything it said.</summary>
+        public async Task<string> InvokeCLICommand(string[] args, string caller = "The console")
         {
             if (CLIRoot == null)
                 return "The server is still loading. Try again in a moment.";
 
             if (_plugins != null && args.Length > 0 && !args[0].StartsWith("-") && !CLIRoot.Subcommands.Any(c => c.Name == args[0] || c.Aliases.Contains(args[0]))
                 && await _plugins.RunLoaderCommandAsync(JoinWords(args)) is { } answer)
+            {
+                LogManager.GetCurrentClassLogger().Info($"{caller} runs '{args[0]}'");
                 return answer;
+            }
 
             CLIRoot.Description = "Remote IgniteSE1 Command Line Interface";
             var result = CLIRoot.Parse(args);
 
 
             StringWriter stringWriter = new StringWriter();
-            InvocationConfiguration confg = new InvocationConfiguration();
+            InvocationConfiguration confg = new CallerConfiguration { Caller = caller };
             confg.Output = stringWriter;
             confg.Error = stringWriter; // optional, if you want stderr combined too
 

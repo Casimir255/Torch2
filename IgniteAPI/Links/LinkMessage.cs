@@ -31,6 +31,13 @@ namespace IgniteAPI.Links
         /// <summary>An event with a <see cref="LinkState"/>.</summary>
         public const string State = "state";
 
+        /// <summary>
+        /// An event that says the game still works, sent every few seconds from the thread that runs it. After the
+        /// first one, the manager takes a long silence for a frozen game. The payload is false when silence is normal
+        /// from now on, such as with a debugger attached.
+        /// </summary>
+        public const string Alive = "alive";
+
         /// <summary>A request to shut down cleanly and exit.</summary>
         public const string Stop = "stop";
 
@@ -49,6 +56,9 @@ namespace IgniteAPI.Links
         /// <summary>A request to run one of the game's own commands. Its payload is a <see cref="LinkCommand"/>.</summary>
         public const string Command = "command";
 
+        /// <summary>A request to run a line that somebody typed. Its payload is a <see cref="LinkConsoleLine"/>, and the answer is text.</summary>
+        public const string ConsoleLine = "console";
+
         /// <summary>A request from the server to be stopped and started again. It doesn't count as a crash.</summary>
         public const string Restart = "restart";
     }
@@ -63,6 +73,17 @@ namespace IgniteAPI.Links
     {
         public string Path { get; set; } = "";
         public JsonElement Args { get; set; }
+
+        /// <summary>The user of the website who asked for it.</summary>
+        public string? User { get; set; }
+    }
+
+    public class LinkConsoleLine
+    {
+        public string Text { get; set; } = "";
+
+        /// <summary>The user of the website who typed it.</summary>
+        public string? User { get; set; }
     }
 
     /// <summary>Environment variables the manager sets on a server process it starts.</summary>

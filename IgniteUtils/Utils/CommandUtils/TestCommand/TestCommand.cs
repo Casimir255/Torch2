@@ -30,7 +30,7 @@ namespace InstanceUtils.Commands.TestCommand
         }
 
 
-        [Command("basedir", "Stops the server")]
+        [Command("basedir", "Shows the folder that Ignite runs from")]
         public void Stop()
         {
             ctx.Respond(AppDomain.CurrentDomain.BaseDirectory);

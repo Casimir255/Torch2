@@ -1,5 +1,4 @@
 using IgniteAPI.Attributes;
-using IgniteAPI.DTOs.WebSockets;
 using IgniteAPI.Models.Commands;
 using IgniteSE1.Commands;
 using IgniteSE1.Commands.Configs;
@@ -35,7 +34,7 @@ namespace IgniteSE1.Tests
                 [Option("--kill")] bool kill = false)
             {
                 await Task.Delay(50);
-                _ctx.RespondLine($"{name}|{count}|{template}|{port}|{kill}");
+                _ctx.RespondLine($"{name}|{count}|{template}|{port}|{kill} by {_ctx.Caller}");
             }
 
             [Command("throw", "Fails at once")]
@@ -47,6 +46,26 @@ namespace IgniteSE1.Tests
                 await Task.Delay(50);
                 throw new InvalidOperationException("Broken a bit later");
             }
+        }
+
+        [CommandGroup("mixed", "The commands say themselves where they work")]
+        public class MixedCommands
+        {
+            [Command("console", "Only here", CommandTypeEnum.Console)]
+            public void OnlyConsole() { }
+
+            [Command("anywhere", "Says nothing about it")]
+            public void Anywhere() { }
+        }
+
+        [Fact]
+        public void Group_WithoutAType_LeavesItToItsCommands()
+        {
+            var (commands, _) = Build(typeof(MixedCommands));
+            Assert.True(commands.TryGetCommand("mixed.console", out var console));
+            Assert.Equal(CommandTypeEnum.Console, console.CommandType);
+            Assert.True(commands.TryGetCommand("mixed.anywhere", out var anywhere));
+            Assert.Equal(CommandTypeEnum.AdminOnly, anywhere.CommandType);
         }
 
         private static (CommandService, IServiceProvider) Build(params Type[] types)
@@ -64,8 +83,8 @@ namespace IgniteSE1.Tests
 
         /// <summary>Verifies that arguments and options reach the command, and that the answer waits for async commands.</summary>
         [Theory]
-        [InlineData("World|7|none||False", "World")]
-        [InlineData("My World|3|Star System|27016|True", "My World", "3", "--template", "Star System", "--port", "27016", "--kill")]
+        [InlineData("World|7|none||False by The console", "World")]
+        [InlineData("My World|3|Star System|27016|True by The console", "My World", "3", "--template", "Star System", "--port", "27016", "--kill")]
         public async Task Console_PassesArguments(string expected, params string[] args)
         {
             var (commands, _) = Build(typeof(SampleCommands));
@@ -75,6 +94,16 @@ namespace IgniteSE1.Tests
             args.CopyTo(line, 2);
 
             Assert.Equal(expected, (await commands.InvokeCLICommand(line)).Trim());
+        }
+
+        [Theory]
+        [InlineData("sample show \"My World\" 3", "My World|3|none||False by Garrison")]
+        [InlineData("help sample", "Shows what it was given")]
+        [InlineData("sample nothing", "nothing")]
+        public async Task TypedLine_IsRunForTheUserWhoTypedIt(string line, string expected)
+        {
+            var (commands, _) = Build(typeof(SampleCommands));
+            Assert.Contains(expected, await commands.RunLineAsync(line, "Garrison"));
         }
 
         [Fact]
@@ -105,9 +134,9 @@ namespace IgniteSE1.Tests
             var (commands, provider) = Build(typeof(SampleCommands));
             Assert.True(commands.TryGetCommand("sample.throw", out var command));
 
-            var context = new WebPanelContext(command, new SocketMsgEnvelope("sample.throw") { Args = JsonSerializer.SerializeToElement(new { }) });
-            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => context.RunCommandAsync(provider));
-            Assert.Contains("can't be run from the website", error.Message);
+            var context = new WebPanelContext(command, JsonSerializer.SerializeToElement(new { }), "Garrison");
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => context.RunAsync(provider));
+            Assert.Contains("can't be run from here", error.Message);
         }
 
         /// <summary>Verifies that every command behind the website's Worlds page passes the check.</summary>

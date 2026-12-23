@@ -1,24 +1,25 @@
 ﻿<Solution>
   <Folder Name="/Solution Items/">
+    <File Path="Directory.Packages.props" />
     <File Path="Jenkinsfile" />
   </Folder>
   <Folder Name="/Tests/">
-    <Project Path="tests/FakeGameHost/FakeGameHost.csproj">
+    <Project Path="Tests/FakeGameHost/FakeGameHost.csproj">
       <Build Solution="Debug|*" Project="false" />
     </Project>
-    <Project Path="tests/FakeWebPlugin/FakeWebPlugin.csproj">
+    <Project Path="Tests/FakeWebPlugin/FakeWebPlugin.csproj">
       <Build Solution="Debug|*" Project="false" />
     </Project>
-    <Project Path="tests/IgniteAPI.Tests/IgniteAPI.Tests.csproj">
+    <Project Path="Tests/IgniteAPI.Tests/IgniteAPI.Tests.csproj">
       <Build Solution="Debug|*" Project="false" />
     </Project>
-    <Project Path="tests/IgniteManager.Tests/IgniteManager.Tests.csproj">
+    <Project Path="Tests/IgniteManager.Tests/IgniteManager.Tests.csproj">
       <Build Solution="Debug|*" Project="false" />
     </Project>
-    <Project Path="tests/IgniteSE1.Tests/IgniteSE1.Tests.csproj">
+    <Project Path="Tests/IgniteSE1.Tests/IgniteSE1.Tests.csproj">
       <Build Solution="Debug|*" Project="false" />
     </Project>
-    <Project Path="tests/IgniteWebUI.Tests/IgniteWebUI.Tests.csproj">
+    <Project Path="Tests/IgniteWebUI.Tests/IgniteWebUI.Tests.csproj">
       <Build Solution="Debug|*" Project="false" />
     </Project>
   </Folder>

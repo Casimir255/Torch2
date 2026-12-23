@@ -76,9 +76,6 @@ pipeline {
         stage('Restore NuGet Packages') {
             steps {
                 echo 'Restoring NuGet packages...'
-                // nuget restore for packages.config projects (IgniteSE1)
-                bat 'nuget restore IgniteSE1.slnx'
-                // dotnet restore for SDK-style projects (IgniteAPI, IgniteWebUI) to resolve project references and NuGet packages
                 bat 'dotnet restore IgniteSE1.slnx'
             }
         }

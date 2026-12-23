@@ -1,4 +1,5 @@
 using IgniteAPI.Games;
+using IgniteAPI.Links;
 using IgniteAPI.Machines;
 using IgniteManager.Servers;
 using static IgniteManager.Tests.TestEnvironment;
@@ -114,6 +115,56 @@ public sealed class ServerTests : IAsyncDisposable
         await WaitForAsync(server, ServerState.Running);
     }
 
+    private async Task<ManagedServer> StartAliveAsync(bool restartOnCrash)
+    {
+        var server = await _env.CreateAsync(restartOnCrash: restartOnCrash);
+        await server.StartAsync(LaunchMode.Normal);
+        await WaitForAsync(server, ServerState.Running);
+        await AliveAsync(server, true);
+        return server;
+    }
+
+    private static Task AliveAsync(ManagedServer server, bool watch) =>
+        server.CreateContext().Link!.RequestAsync(LinkNames.Alive, watch, Ct);
+
+    [Fact]
+    public async Task FrozenServer_IsRestarted()
+    {
+        string? reason = null;
+        var server = await StartAliveAsync(restartOnCrash: true);
+        server.Changed += s => reason = s.State == ServerState.Crashed ? s.Snapshot().Message : reason;
+        var started = server.StartedUtc;
+        await WaitAsync(() => server.State == ServerState.Running && server.StartedUtc > started, "the restart");
+        Assert.Contains("stopped responding", reason);
+
+        // The new one never said that it is alive, so its silence means nothing.
+        await Task.Delay(1000, Ct);
+        Assert.Equal(ServerState.Running, server.State);
+        Assert.Null(server.Snapshot().Message);
+    }
+
+    [Fact]
+    public async Task FrozenServer_IsOnlyReportedWhenRestartsAreOff()
+    {
+        var server = await StartAliveAsync(restartOnCrash: false);
+        await WaitAsync(() => server.Snapshot().Message?.Contains("stopped responding") == true, "the warning");
+        Assert.Equal(ServerState.Running, server.State);
+
+        await AliveAsync(server, true);
+        await WaitAsync(() => server.Snapshot().Message == null, "the warning to go");
+    }
+
+    [Fact]
+    public async Task ServerWithADebugger_MayBeSilent()
+    {
+        var server = await StartAliveAsync(restartOnCrash: true);
+        await AliveAsync(server, false);
+        var started = server.StartedUtc;
+        await Task.Delay(1500, Ct);
+        Assert.Equal(ServerState.Running, server.State);
+        Assert.Equal(started, server.StartedUtc);
+    }
+
     [Fact]
     public async Task RepeatedCrashes_GiveUp()
     {
@@ -193,6 +244,46 @@ public sealed class ServerTests : IAsyncDisposable
         await server.StartAsync(LaunchMode.Normal);
         Assert.Equal(ServerState.Failed, server.State);
         Assert.Equal("Steam is down.", server.Snapshot().Message);
+    }
+
+    [Fact]
+    public async Task FailedStartThatNobodyWatches_IsTriedAgain()
+    {
+        var tries = 0;
+        _env.Game.Install = _ => ++tries < 3 ? throw new GameOperationException("Steam is down.") : Task.CompletedTask;
+        var server = await _env.CreateAsync();
+        await server.StartAsync(LaunchMode.Normal, keepTrying: true);
+        await WaitForAsync(server, ServerState.Running);
+        Assert.Equal(3, tries);
+    }
+
+    [Fact]
+    public async Task Stop_EndsTheWaitForAnotherTry()
+    {
+        var tries = 0;
+        _env.Game.Install = _ => ++tries > 0 ? throw new GameOperationException("Steam is down.") : Task.CompletedTask;
+        var server = await _env.CreateAsync();
+        await server.StartAsync(LaunchMode.Normal, keepTrying: true);
+        await server.StopAsync();
+        var before = tries;
+        await Task.Delay(400);
+        Assert.Equal(before, tries);
+        Assert.Equal(ServerState.Stopped, server.State);
+    }
+
+    [Fact]
+    public async Task Stop_WorksWhileTheProcessFileIsLocked()
+    {
+        var server = await _env.CreateAsync();
+        await server.StartAsync(LaunchMode.Normal);
+        await WaitForAsync(server, ServerState.Running);
+
+        var file = Path.Combine(_env.Folder, "Servers", server.Definition.Id, "process.json");
+        await using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            await server.StopAsync();
+            Assert.Equal(ServerState.Stopped, server.State);
+        }
     }
 
     [Fact]

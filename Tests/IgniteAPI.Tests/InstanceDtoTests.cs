@@ -59,42 +59,6 @@ public class InstanceDtoTests
     }
 
     /// <summary>
-    /// Verifies that UpdateFromConfiguredInstance copies all properties from the source.
-    /// </summary>
-    [Fact]
-    public void UpdateFromConfiguredInstance_CopiesAllProperties()
-    {
-        var source = new TorchInstanceBase
-        {
-            InstanceID = "id-1",
-            Name = "Server1",
-            MachineName = "HOST",
-            IPAddress = "10.0.0.1",
-            GamePort = 27016,
-            TargetWorld = "Earth",
-            TorchVersion = "v2.0.0",
-            ServerStatus = ServerStatusEnum.Running,
-            SimSpeed = 1.0f,
-            PlayersOnline = 5,
-            TotalGrids = 100
-        };
-
-        var target = new TorchInstanceBase();
-        target.UpdateFromConfiguredInstance(source);
-
-        _output.WriteLine($"Copied Name: {target.Name}, Status: {target.ServerStatus}, Players: {target.PlayersOnline}");
-
-        Assert.Equal("id-1", target.InstanceID);
-        Assert.Equal("Server1", target.Name);
-        Assert.Equal("HOST", target.MachineName);
-        Assert.Equal(27016, target.GamePort);
-        Assert.Equal(ServerStatusEnum.Running, target.ServerStatus);
-        Assert.Equal(1.0f, target.SimSpeed);
-        Assert.Equal((ushort)5, target.PlayersOnline);
-        Assert.Equal(100u, target.TotalGrids);
-    }
-
-    /// <summary>
     /// Verifies that GetFormattedGameUptime formats correctly with zero-padded segments.
     /// </summary>
     [Fact]

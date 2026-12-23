@@ -75,6 +75,9 @@ namespace IgniteAPI.Games
         public const string Worlds = "worlds";
         public const string Chat = "chat";
 
+        /// <summary>Has the action "send" with the input "text", for a line that somebody typed.</summary>
+        public const string Console = "console";
+
         /// <summary>Offered by modules that implement <see cref="IWorldBackups"/>.</summary>
         public const string Backups = "backups";
     }

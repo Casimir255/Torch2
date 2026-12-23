@@ -44,12 +44,10 @@ internal static class SE1Settings
         Field("Chat", "SpamMessagesTime", "Messages closer together than this are spam (seconds)", 0.5),
         Field("Chat", "SpamMessagesTimeout", "How long a spammer can't chat (seconds)", 60),
 
-        Field("Scheduled restarts", "AutoRestartEnabled", "Restart on a schedule", true, "Only works with a time below"),
-        Field("Scheduled restarts", "AutoRestatTimeInMin", "Restart after (minutes)", 0, "0 means never"),
-        Field("Scheduled restarts", "AutoRestartSave", "Save the world before restarting", true),
-        Field("Scheduled restarts", "AutoUpdateEnabled", "Restart when a game update is out", false),
-        Field("Scheduled restarts", "AutoUpdateCheckIntervalInMin", "Check for updates every (minutes)", 10),
-        Field("Scheduled restarts", "AutoUpdateRestartDelayInMin", "Warn players this long before the restart (minutes)", 15),
+        Field("Restart for updates", "AutoUpdateEnabled", "Restart when a game update is out", false,
+            "Needs \"Update the game when the server starts\". Leave it off when several servers share the game files, because those only update once all of them are stopped"),
+        Field("Restart for updates", "AutoUpdateCheckIntervalInMin", "Check for updates every (minutes)", 10),
+        Field("Restart for updates", "AutoUpdateRestartDelayInMin", "Warn players this long before the restart (minutes)", 15),
 
         Field("Advanced", "IP", "Listen on this address", SettingType.Text, "0.0.0.0 means every address of the machine", "0.0.0.0"),
         Field("Advanced", "Plugins", "Plugins", SettingType.MultilineText, "One path to a DLL per line"),

@@ -11,7 +11,7 @@ namespace IgniteWebUI.Configs
         public string PanelName { get; set; } = "Torch2 Web UI";
 
         [EnvVar("TORCH2_WEB_PORT")]
-        [YamlMember(Description = "Web UI Port")]
+        [YamlMember(Description = "Port of the website. Not used when ASPNETCORE_URLS or --urls sets the addresses")]
         public int Port { get; set; } = 7076;
 
         [YamlMember(Description = "Logging Configuration")]

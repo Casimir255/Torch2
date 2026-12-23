@@ -36,9 +36,6 @@ namespace IgniteAPI.Games
         /// </summary>
         Task CaptureRunningAsync(ServerContext server, string world, string destination, CancellationToken ct);
 
-        /// <summary>Shows a message to everyone in the game and returns how many players there are.</summary>
-        Task<int> AnnounceAsync(ServerContext server, string message, CancellationToken ct);
-
         /// <summary>Identifies the installed version of the game, or null when it isn't installed.</summary>
         string? GetInstalledVersion(ServerContext server);
 

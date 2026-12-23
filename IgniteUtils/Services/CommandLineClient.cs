@@ -1,5 +1,4 @@
 using InstanceUtils.Services.Networking;
-using InstanceUtils.Utils.CommandUtils;
 using InstanceUtils.Utils.Identification;
 using Spectre.Console;
 using System;
@@ -40,12 +39,6 @@ IgniteSE1 --server <name or id> ...     Does either of those on another server, 
         {
             try
             {
-                if (Is(args[0], "--snake"))
-                {
-                    new SnakeGame().Run();
-                    return 0;
-                }
-
                 if (Is(args[0], "--servers"))
                 {
                     Console.WriteLine(Describe(await FindServersAsync()));

@@ -9,7 +9,7 @@ public sealed record ServerPage(string Path, string Title, string Icon);
 /// <summary>The pages a server has. They depend on what its game can do.</summary>
 public static class ServerPages
 {
-    private static readonly string[] HasOwnPage = [WellKnownFeatures.Worlds, WellKnownFeatures.Chat, WellKnownFeatures.Backups];
+    private static readonly string[] HasOwnPage = [WellKnownFeatures.Console, WellKnownFeatures.Worlds, WellKnownFeatures.Chat, WellKnownFeatures.Backups];
 
     public static List<ServerPage> For(GameDescriptor? game)
     {

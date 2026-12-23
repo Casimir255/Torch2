@@ -57,7 +57,7 @@ namespace IgniteAPI.Models.SE1
                 return;
 
             var destination = Path.Combine(target.Worlds, profile.TargetWorld);
-            CopyFolder(source, destination, skip: "Backup");
+            FileTools.CopyFolder(source, destination, skip: "Backup");
         }
 
         /// <summary>Copies the server's settings file, which says which profile was in use, to its backups.</summary>
@@ -83,18 +83,6 @@ namespace IgniteAPI.Models.SE1
 
         private static bool IsInside(string folder, string path) =>
             Path.GetFullPath(path).StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-
-        private static void CopyFolder(string source, string destination, string? skip = null)
-        {
-            Directory.CreateDirectory(destination);
-            foreach (var file in Directory.GetFiles(source))
-                File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), overwrite: true);
-            foreach (var folder in Directory.GetDirectories(source))
-            {
-                if (!string.Equals(Path.GetFileName(folder), skip, StringComparison.OrdinalIgnoreCase))
-                    CopyFolder(folder, Path.Combine(destination, Path.GetFileName(folder)));
-            }
-        }
 
         /// <summary>
         /// The parts of a profile that did something. Its auto start, restart, update and branch values were never

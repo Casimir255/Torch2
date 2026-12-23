@@ -70,37 +70,5 @@ namespace IgniteWebUI.Services.InstanceServices
         {
             _metricsHistory.TryRemove(instanceId, out _);
         }
-
-        /// <summary>
-        /// Clears all metrics history.
-        /// </summary>
-        public void ClearAllMetrics()
-        {
-            _metricsHistory.Clear();
-        }
-
-        /// <summary>
-        /// Gets aggregate statistics for a time period.
-        /// </summary>
-        public (float AvgSimSpeed, ushort MaxPlayers, uint MaxGrids) GetAggregateStats(
-            string instanceId, 
-            TimeSpan? timeWindow = null)
-        {
-            var history = GetMetricsHistory(instanceId);
-            if (history.Count == 0)
-                return (0, 0, 0);
-
-            var cutoffTime = timeWindow.HasValue ? DateTime.UtcNow - timeWindow.Value : DateTime.MinValue;
-            var filtered = history.Where(h => h.Timestamp >= cutoffTime).ToList();
-
-            if (filtered.Count == 0)
-                return (0, 0, 0);
-
-            return (
-                (float)filtered.Average(h => h.SimSpeed),
-                filtered.Max(h => h.PlayersOnline),
-                filtered.Max(h => h.TotalGrids)
-            );
-        }
     }
 }

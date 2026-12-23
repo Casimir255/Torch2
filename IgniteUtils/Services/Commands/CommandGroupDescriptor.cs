@@ -73,12 +73,7 @@ namespace InstanceUtils.Services.Commands
                 //Single Action Command
                 try
                 {
-                    command = new CommandDescriptor(cmdAttr.Name, cmdAttr.Description, method, method.DeclaringType, cmdAttr.CommandType);
-
-                    if (HasCommandTypeOverride)
-                    {
-                        command.SetCommandType(CommandTypeOverride.Value);
-                    }
+                    command = new CommandDescriptor(cmdAttr.Name, cmdAttr.Description, method, method.DeclaringType, CommandTypeOverride ?? cmdAttr.CommandType ?? CommandTypeEnum.AdminOnly);
 
                     command.GetMethodOptions();
 

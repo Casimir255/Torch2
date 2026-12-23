@@ -3,7 +3,6 @@ using IgniteAPI.DTOs.Chat;
 using IgniteAPI.DTOs.Instances;
 using IgniteAPI.Machines;
 using IgniteAPI.Models.Configs;
-using IgniteAPI.Models.Schema;
 using IgniteWebUI.Services.Machines;
 
 namespace IgniteWebUI.Services.InstanceServices

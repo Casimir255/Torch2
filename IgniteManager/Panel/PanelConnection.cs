@@ -25,8 +25,9 @@ public sealed class PanelConnection(
     private static readonly TimeSpan OperationTimeout = TimeSpan.FromSeconds(60);
 
     // When the website can't keep up or is gone, the oldest events are dropped instead of filling the memory.
-    private readonly Channel<ServerEvent> _events = Channel.CreateBounded<ServerEvent>(
-        new BoundedChannelOptions(5000) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
+    // Log lines have their own queue, so a server that logs a lot can't push out what matters more.
+    private readonly Channel<ServerEvent> _logs = CreateQueue();
+    private readonly Channel<ServerEvent> _events = CreateQueue();
 
     private readonly Channel<bool> _serversChanged = Channel.CreateBounded<bool>(
         new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
@@ -40,7 +41,7 @@ public sealed class PanelConnection(
             return;
         }
 
-        supervisor.EventRaised += e => _events.Writer.TryWrite(e);
+        supervisor.EventRaised += e => (e.Name == ServerEvents.Log ? _logs : _events).Writer.TryWrite(e);
         supervisor.ServersChanged += () => _serversChanged.Writer.TryWrite(true);
 
         await using var connection = Build(identity);
@@ -75,7 +76,7 @@ public sealed class PanelConnection(
             return Task.CompletedTask;
         };
 
-        var senders = Task.WhenAll(SendEventsAsync(connection, ct), SendServersAsync(connection, ct));
+        var senders = Task.WhenAll(SendEventsAsync(connection, _logs, ct), SendEventsAsync(connection, _events, ct), SendServersAsync(connection, ct));
         try
         {
             while (!ct.IsCancellationRequested)
@@ -92,6 +93,9 @@ public sealed class PanelConnection(
 
         await senders;
     }
+
+    private static Channel<ServerEvent> CreateQueue() => Channel.CreateBounded<ServerEvent>(
+        new BoundedChannelOptions(5000) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
 
     internal static HubConnection Build(PanelIdentity identity)
     {
@@ -180,14 +184,14 @@ public sealed class PanelConnection(
         }
     }
 
-    private async Task SendEventsAsync(HubConnection connection, CancellationToken ct)
+    private async Task SendEventsAsync(HubConnection connection, Channel<ServerEvent> events, CancellationToken ct)
     {
         try
         {
-            while (await _events.Reader.WaitToReadAsync(ct))
+            while (await events.Reader.WaitToReadAsync(ct))
             {
                 var batch = new List<ServerEvent>();
-                while (batch.Count < MaxEventsPerMessage && _events.Reader.TryRead(out var next))
+                while (batch.Count < MaxEventsPerMessage && events.Reader.TryRead(out var next))
                     batch.Add(next);
                 await TrySendAsync(connection, MachineProtocol.ReportEvents, batch, ct);
             }

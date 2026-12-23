@@ -66,6 +66,9 @@ namespace IgniteAPI.Games
         /// <summary>Writes a line to the process's standard input. Only set while a captured process runs.</summary>
         public Func<string, Task>? WriteInput { get; set; }
 
+        /// <summary>The user of the website whose action this is for. Null when the manager does it by itself.</summary>
+        public string? User { get; set; }
+
         /// <summary>Adds a line to the server's log on the website, for work done outside its process, such as an install.</summary>
         public Action<string>? WriteLog { get; set; }
     }

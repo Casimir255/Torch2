@@ -22,14 +22,27 @@ namespace InstanceUtils.Logging
 
         public void Add(LogLine entry)
         {
+            Action<LogLine> listeners;
             lock (_lock)
             {
+                listeners = OnLog;
                 _ring.Enqueue(entry);
                 if (_ring.Count > MaxCapacity)
                     _ring.Dequeue();
             }
 
-            OnLog?.Invoke(entry);
+            listeners?.Invoke(entry);
+        }
+
+        /// <summary>Gives the listener every line that is kept, and then each new one, without missing or repeating any.</summary>
+        public void Listen(Action<LogLine> listener)
+        {
+            lock (_lock)
+            {
+                foreach (var line in _ring)
+                    listener(line);
+                OnLog += listener;
+            }
         }
 
         public LogLine[] GetHistory()

@@ -65,7 +65,7 @@ public sealed class ServerSupervisor(
             }
 
             if (definition.AutoStart)
-                _ = server.StartAsync(LaunchMode.Normal);
+                _ = server.StartAsync(LaunchMode.Normal, keepTrying: true);
         }
 
         logger.LogInformation("Managing {Count} server(s)", _servers.Count);
@@ -124,6 +124,7 @@ public sealed class ServerSupervisor(
             Name = server.Definition.Name,
             AutoStart = server.Definition.AutoStart,
             RestartOnCrash = server.Definition.RestartOnCrash,
+            Restarts = server.Definition.Restarts,
             Notes = server.Definition.Notes,
             Settings = SettingValues.WithoutSecrets(fields, settings),
             SavedSecrets = fields
@@ -285,7 +286,9 @@ public sealed class ServerSupervisor(
 
         if (Hooks != null)
             await Hooks.BeforeActionAsync(server, feature.Descriptor.Id, action.Id, args, ct);
-        return await feature.InvokeAsync(server.CreateContext(), action.Id, args, ct);
+        var context = server.CreateContext();
+        context.User = request.User;
+        return await feature.InvokeAsync(context, action.Id, args, ct);
     }
 
     internal void RaiseEvent(ServerEvent serverEvent) => EventRaised?.Invoke(serverEvent);
@@ -426,10 +429,12 @@ public sealed class ServerSupervisor(
                 throw new GameOperationException($"{other.Definition.Name} already uses port {port}. Choose another one.");
         }
 
+        var restarts = RestartTimes.Check(configuration.Restarts);
         var save = PrepareGameSettings(game, context, current, settings);
         definition.Name = name;
         definition.AutoStart = configuration.AutoStart;
         definition.RestartOnCrash = configuration.RestartOnCrash;
+        definition.Restarts = restarts;
         definition.Notes = configuration.Notes.Trim();
 
         var stored = fields.Where(f => f.StoredByGame).Select(f => f.Key).ToHashSet();

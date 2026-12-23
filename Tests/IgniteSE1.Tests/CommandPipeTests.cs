@@ -12,6 +12,26 @@ namespace IgniteSE1.Tests
 {
     public class CommandPipeTests
     {
+        /// <summary>Gives one byte at a time, like a pipe that is still being filled.</summary>
+        private sealed class SlowStream : MemoryStream
+        {
+            public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) =>
+                base.ReadAsync(buffer, offset, Math.Min(count, 1), ct);
+        }
+
+        [Fact]
+        public async Task Message_IsReadWhole_WhenItArrivesInPieces()
+        {
+            var stream = new SlowStream();
+            await new CliMessage { Result = new string('x', 5000) }.WriteAsync(stream);
+            stream.Position = 0;
+            Assert.Equal(5000, (await CliMessage.ReadAsync(stream)).Result.Length);
+
+            stream.SetLength(stream.Length - 1);
+            stream.Position = 0;
+            await Assert.ThrowsAsync<EndOfStreamException>(() => CliMessage.ReadAsync(stream));
+        }
+
         /// <summary>Verifies that a running server can be found, and says its name without a command being run.</summary>
         [Fact]
         public async Task RunningServer_IsFound_AndTellsItsName()

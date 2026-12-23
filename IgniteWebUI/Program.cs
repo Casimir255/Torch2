@@ -26,32 +26,35 @@ namespace IgniteWebUI
             // Load Web Yaml configuration
             IgniteWebUICfg config = IgniteWebUICfg.LoadYaml(Path.Combine(AppContext.BaseDirectory, "IgniteWebUI.yml"));
 
-            // Configure NLog from nlog.config
-            Target.Register<LogViewerTarget>("LogViewer");
-            LogManager.LoadConfiguration(Path.Combine(AppContext.BaseDirectory, "nlog.config"));
-            var level = config.Logging.LogLevel;
-            LogManager.GlobalThreshold = NLog.LogLevel.FromString(level.Equals("Critical", StringComparison.OrdinalIgnoreCase) ? "Fatal" : level);
+            var dataDirectory = Path.Combine(AppContext.BaseDirectory, "Data");
+            if (args is [PasswordReset.Command, ..])
+            {
+                LogManager.GlobalThreshold = NLog.LogLevel.Off; // Only the answer should show.
+                await using var website = await CreateAppAsync([], config, dataDirectory);
+                Environment.ExitCode = await PasswordReset.RunAsync(website.Services.GetRequiredService<AccountService>(), args[1..], Console.Out);
+                return;
+            }
+
+            LogFiles.Configure(Path.Combine(AppContext.BaseDirectory, "nlog.config"), config.Logging);
 
             Console.WriteLine("Starting Torch2 Web UI...");
-            var app = await CreateAppAsync(args, config, Path.Combine(AppContext.BaseDirectory, "Data"), Path.Combine(AppContext.BaseDirectory, "Plugins"));
+            var app = await CreateAppAsync(args, config, dataDirectory, Path.Combine(AppContext.BaseDirectory, "Plugins"));
 
-            Console.WriteLine("Torch2 Web UI started successfully!");
             LogViewerTarget.Register(app.Services.GetRequiredService<InstanceLogService>());
             Console.WriteLine($"ConfigPath: {config.filePath}");
             Console.WriteLine($"Panel: {config.PanelName}");
-            Console.WriteLine($"Port: {config.Port}");
-            foreach (var url in app.Urls)
-            {
-                Console.WriteLine($"URL: {url}/scalar");
-            }
 
-            await app.RunAsync();
+            await app.StartAsync();
+            Console.WriteLine($"Torch2 Web UI started. Address: {string.Join(", ", app.Urls)}");
+            await app.WaitForShutdownAsync();
         }
 
         /// <summary>Builds the website, ready to run. Its database and dashboards go in <paramref name="dataDirectory"/>.</summary>
         internal static async Task<WebApplication> CreateAppAsync(string[] args, IgniteWebUICfg config, string dataDirectory, string? pluginDirectory = null)
         {
             var builder = WebApplication.CreateBuilder(args);
+            if (!HasAddress(builder.Configuration))
+                builder.WebHost.UseUrls($"http://*:{config.Port}");
 
             builder.Services.AddControllers();
 
@@ -147,5 +150,10 @@ namespace IgniteWebUI
             plugins.ForEach(p => widgets.AddFrom(p, p.GetName().Name));
             return app;
         }
+
+        /// <summary>True when the addresses are set in one of ASP.NET's own ways, which then replace the port setting.</summary>
+        private static bool HasAddress(IConfiguration configuration) =>
+            new[] { "urls", "http_ports", "https_ports" }.Any(key => !string.IsNullOrEmpty(configuration[key]))
+            || configuration.GetSection("Kestrel:Endpoints").Exists();
     }
 }

@@ -7,8 +7,6 @@ namespace IgniteWebUI.Services.SQL
 {
     public class AppDbContext : DbContext
     {
-        static readonly string DatabaseName = "Torch2WebData";
-
         //Saved Instances
         public DbSet<ConfiguredInstance> ConfiguredInstances { get; set; }
 

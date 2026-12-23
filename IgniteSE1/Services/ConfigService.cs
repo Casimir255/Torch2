@@ -90,12 +90,5 @@ namespace IgniteSE1.Services
                 LogManager.GetCurrentClassLogger().Warn($"Profiles are gone. These weren't in use, and are in {Folder.Backups} now: {string.Join(", ", profiles.Others.Select(p => p.Name))}");
         }
 
-        public override async Task<bool> Init()
-        {
-            //Test timeout
-            await Task.Delay(2000);
-            return true;
-        }
-
     }
 }

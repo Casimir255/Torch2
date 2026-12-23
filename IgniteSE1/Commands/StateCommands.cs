@@ -3,6 +3,9 @@ using InstanceUtils.Commands;
 using InstanceUtils.Commands.StateCommands;
 using InstanceUtils.Services;
 using System;
+using System.Diagnostics;
+using IgniteAPI.Machines;
+using InstanceUtils.Services.WebPanel;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -26,12 +29,14 @@ namespace IgniteSE1.Commands
         private GameService gameService;
         private ServerStateService serverStateService;
         private ICommandContext ctx;
+        private readonly ManagerLink _link;
 
-        public StateCommands(GameService service, ServerStateService serverState, ICommandContext ctx)
+        public StateCommands(GameService service, ServerStateService serverState, ManagerLink link, ICommandContext ctx)
         {
             this.gameService = service;
             this.serverStateService = serverState; 
             this.ctx = ctx;
+            _link = link;
         }
 
 
@@ -54,6 +59,15 @@ namespace IgniteSE1.Commands
 
         public override void Stop(bool kill = false)
         {
+            if (kill)
+            {
+                // The manager doesn't take this for a crash, and there is a moment for the answer to arrive.
+                _link.Client?.ReportState(ServerState.Stopping, "Ended from the console");
+                Task.Delay(1000).ContinueWith(_ => Process.GetCurrentProcess().Kill());
+                ctx.Respond("The server ends now, without saving.");
+                return;
+            }
+
             if (serverStateService.RequestServerStateChange(ServerStateCommand.Stop))
             {
                 ctx.Respond("Server is now stopping!");

@@ -1,4 +1,6 @@
+using System.Text.Json;
 using IgniteAPI.Games;
+using IgniteAPI.Links;
 
 namespace IgniteManager.Games.SE1;
 
@@ -21,9 +23,19 @@ internal static class SE1Features
             ]
         }, "config.worlds"),
 
+        new ConsoleFeature(RunAsync),
         new BackupFeature(),
         new ChatFeature()
     ];
+
+    private static async Task<string?> RunAsync(ServerContext server, string line, CancellationToken ct)
+    {
+        if (server.Link == null)
+            throw new GameOperationException("Start the server or open it for setup first.");
+
+        var answer = await server.Link.RequestAsync(LinkNames.ConsoleLine, new LinkConsoleLine { Text = line, User = server.User }, ct);
+        return answer.ValueKind == JsonValueKind.String ? answer.GetString() : null;
+    }
 
     private static SettingField Text(string key, string label, bool required = false) =>
         new() { Key = key, Label = label, Required = required };
@@ -34,7 +46,7 @@ internal static class SE1Features
         public FeatureDescriptor Descriptor { get; } =
             new() { Id = WellKnownFeatures.Chat, Name = "Chat", Description = "Shows the game's chat" };
 
-        public Task<string?> InvokeAsync(ServerContext server, string action, System.Text.Json.JsonElement args, CancellationToken ct) =>
+        public Task<string?> InvokeAsync(ServerContext server, string action, JsonElement args, CancellationToken ct) =>
             throw new GameOperationException("Chat has no actions.");
     }
 }

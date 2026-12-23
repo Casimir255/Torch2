@@ -4,8 +4,8 @@
         @if (HasBackups)
         {
             <MudRadioGroup T="bool" @bind-Value="_deleteBackups">
-                <MudRadio Value="false" Color="Color.Primary">Keep its backups on the machine</MudRadio>
-                <MudRadio Value="true" Color="Color.Error">Delete its backups too</MudRadio>
+                <MudRadio Value="false" Color="Color.Primary">Keep its backups</MudRadio>
+                <MudRadio Value="true" Color="Color.Error">Delete its backups too, also in the second folder</MudRadio>
             </MudRadioGroup>
         }
     </DialogContent>

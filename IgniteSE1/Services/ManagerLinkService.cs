@@ -1,5 +1,4 @@
 using IgniteAPI.DTOs.Instances;
-using IgniteAPI.DTOs.WebSockets;
 using IgniteAPI.Links;
 using IgniteAPI.Machines;
 using IgniteAPI.Models;
@@ -13,8 +12,10 @@ using InstanceUtils.Services.Commands.Contexts;
 using InstanceUtils.Services.WebPanel;
 using Microsoft.Extensions.Hosting;
 using NLog;
+using Sandbox;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using System.Threading;
@@ -35,6 +36,7 @@ namespace IgniteSE1.Services
         private readonly WorldCopyService _copies;
         private readonly PluginHost _plugins;
         private readonly IServiceProvider _provider;
+        private volatile bool _gameThreadAsked;
 
         public ManagerLinkService(ManagerLink link, ConfigService configs, WorldManager worlds, ServerStateService serverState,
             CommandService commands, GameService game, GameChatService chat, WorldCopyService copies, PluginHost plugins, IServiceProvider provider)
@@ -60,7 +62,7 @@ namespace IgniteSE1.Services
             _serverState.ServerStatusChanged += (_, status) => OnStatusChanged(status);
             _plugins.ReportsChanged += SendPlugins;
             _plugins.Progress += message => _link.Client.ReportState(ServerState.Starting, message);
-            LogBuffer.Instance.OnLog += line => _link.Send(ServerEvents.Log, line);
+            LogBuffer.Instance.Listen(line => _link.Send(ServerEvents.Log, line));
         }
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -68,18 +70,16 @@ namespace IgniteSE1.Services
             if (_link.Client == null)
                 return;
 
-            // Lines from before this service existed.
-            foreach (var line in LogBuffer.Instance.GetHistory())
-                _link.Send(ServerEvents.Log, line);
-
             var running = _link.Client.RunAsync(stoppingToken);
             try
             {
                 while (!stoppingToken.IsCancellationRequested)
                 {
                     await Task.Delay(1000, stoppingToken);
-                    if (_serverState.CurrentServerStatus == ServerStatusEnum.Running)
-                        SendStatus();
+                    if (_serverState.CurrentServerStatus != ServerStatusEnum.Running)
+                        continue;
+                    SendStatus();
+                    AskGameThread();
                 }
             }
             catch (OperationCanceledException)
@@ -89,8 +89,26 @@ namespace IgniteSE1.Services
             await running;
         }
 
+        /// <summary>The answer comes from the game's own thread, so there is none while that hangs.</summary>
+        private void AskGameThread()
+        {
+            if (_gameThreadAsked || !(MySandboxGame.Static is { } game))
+                return;
+            _gameThreadAsked = true;
+            game.Invoke(() =>
+            {
+                _gameThreadAsked = false;
+                SendAlive();
+            }, nameof(ManagerLinkService));
+        }
+
+        private void SendAlive() => _link.Send(LinkNames.Alive, !Debugger.IsAttached);
+
         private void SendEverything()
         {
+            // Lets a manager that was restarted also notice a game that already hangs.
+            if (_serverState.CurrentServerStatus == ServerStatusEnum.Running)
+                SendAlive();
             _link.Send(ServerEvents.Worlds, _worlds.GetAllWorlds());
             SendPlugins();
             SendStatus();
@@ -178,6 +196,10 @@ namespace IgniteSE1.Services
                 case LinkNames.Command:
                     return await RunCommandAsync(payload.Deserialize<LinkCommand>(MachineProtocol.JsonOptions));
 
+                case LinkNames.ConsoleLine:
+                    var line = payload.Deserialize<LinkConsoleLine>(MachineProtocol.JsonOptions);
+                    return await _commands.RunLineAsync(line.Text, line.User ?? "The website");
+
                 case SE1Requests.CopyWorld:
                     await _copies.CopyAsync(payload.Deserialize<WorldCopyRequest>(MachineProtocol.JsonOptions));
                     return null;
@@ -232,9 +254,8 @@ namespace IgniteSE1.Services
             if (!_commands.TryGetCommand(request.Path, out var command))
                 throw new InvalidOperationException($"IgniteSE1 has no command called '{request.Path}'.");
 
-            _logger.Info($"Running {request.Path} for the website");
-            var context = new WebPanelContext(command, new SocketMsgEnvelope(request.Path) { Args = request.Args });
-            await context.RunCommandAsync(_provider);
+            var context = new WebPanelContext(command, request.Args, request.User ?? "The website");
+            await context.RunAsync(_provider);
             if (context.Failed)
                 throw new InvalidOperationException(context.Response);
             return context.Response;

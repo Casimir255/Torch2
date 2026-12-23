@@ -1,17 +1,18 @@
 using HarmonyLib;
-using InstanceUtils.Services;
+using NLog;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using System.Text;
 using System.Threading.Tasks;
 
 namespace InstanceUtils.Services
 {
-
+    /// <summary>Applies the changes this program makes to the game's own code.</summary>
     public class PatchService : ServiceBase
     {
+        private static readonly Logger _logger = LogManager.GetCurrentClassLogger();
+
         public Harmony Harmony { get; set; }
 
         public PatchService()
@@ -21,77 +22,56 @@ namespace InstanceUtils.Services
 
         public override Task<bool> Init()
         {
-            //Clean this up
-            var assembly = Assembly.GetExecutingAssembly();
-            PatchAll(Harmony, assembly);
+            PatchAll(Harmony, Assembly.GetExecutingAssembly().GetTypes());
             return base.Init();
         }
 
-        public static void PatchAll(Harmony harmony, Assembly assembly)
+        /// <summary>
+        /// Applies every patch in the types. One that fails, usually because a game update changed what it patches, is
+        /// logged as an error and doesn't stop the others.
+        /// </summary>
+        /// <returns>How many patches failed.</returns>
+        public static int PatchAll(Harmony harmony, IEnumerable<Type> types)
         {
-            foreach (var type in assembly.GetTypes())
+            var failed = 0;
+            foreach (var type in types.Where(t => t.IsDefined(typeof(HarmonyPatch), true)))
             {
-                // Only consider classes that have [HarmonyPatch] on them
-                if (type.GetCustomAttributes(typeof(HarmonyPatch), true).Length == 0)
-                    continue;
-
                 foreach (var method in type.GetMethods(BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public))
                 {
-                    var patchAttrs = method.GetCustomAttributes(typeof(HarmonyPatch), true);
-                    if (patchAttrs.Length == 0)
-                        continue;
-
-                    foreach (HarmonyPatch patchAttr in patchAttrs)
+                    foreach (HarmonyPatch patch in method.GetCustomAttributes(typeof(HarmonyPatch), true))
                     {
                         try
                         {
-                            var targetType = patchAttr.info.declaringType;
-                            var targetMethodName = patchAttr.info.methodName;
-                            if (targetType == null || targetMethodName == null)
-                                continue;
-
-                         
-
-                            var targetMethod = AccessTools.Method(targetType, targetMethodName, patchAttr.info.argumentTypes);
-                            if (targetMethod == null)
-                            {
-                                Console.WriteLine("[TorchHarmony] Could not find " + targetType.FullName + "." + targetMethodName);
-                                continue;
-                            }
-
-                            MethodInfo prefix = null;
-                            MethodInfo postfix = null;
-                            MethodInfo transpiler = null;
-
-                            if (method.GetCustomAttributes(typeof(HarmonyPrefix), false).Length > 0)
-                                prefix = method;
-                            if (method.GetCustomAttributes(typeof(HarmonyPostfix), false).Length > 0)
-                                postfix = method;
-                            if (method.GetCustomAttributes(typeof(HarmonyTranspiler), false).Length > 0)
-                                transpiler = method;
-
-                            // If no attribute is defined, default to prefix
-                            if (prefix == null && postfix == null && transpiler == null)
-                                prefix = method;
-
-                            harmony.Patch(
-                                targetMethod,
-                                prefix != null ? new HarmonyMethod(prefix) : null,
-                                postfix != null ? new HarmonyMethod(postfix) : null,
-                                transpiler != null ? new HarmonyMethod(transpiler) : null
-                            );
-
-                            //Console.WriteLine("[TorchHarmony] Patched " + targetType.FullName + "." + targetMethodName +
-                            //                  " with " + (method.DeclaringType != null ? method.DeclaringType.Name : "?") +
-                            //                  "." + method.Name);
+                            Patch(harmony, method, patch.info);
                         }
                         catch (Exception ex)
                         {
-                            //Console.WriteLine("[TorchHarmony] Failed to patch method " + method.Name + ": " + ex);
+                            failed++;
+                            _logger.Error(ex, $"The patch {type.Name}.{method.Name} doesn't work with this version of the game: {ex.Message}");
                         }
                     }
                 }
             }
+
+            return failed;
+        }
+
+        private static void Patch(Harmony harmony, MethodInfo method, HarmonyMethod info)
+        {
+            if (info.declaringType == null || info.methodName == null)
+                throw new InvalidOperationException("It doesn't say which method it patches.");
+
+            var target = AccessTools.Method(info.declaringType, info.methodName, info.argumentTypes)
+                ?? throw new MissingMethodException(info.declaringType.FullName, info.methodName);
+
+            var patch = new HarmonyMethod(method);
+            var isPostfix = method.IsDefined(typeof(HarmonyPostfix), false);
+            var isTranspiler = method.IsDefined(typeof(HarmonyTranspiler), false);
+            harmony.Patch(
+                target,
+                prefix: isPostfix || isTranspiler ? null : patch,
+                postfix: isPostfix ? patch : null,
+                transpiler: isTranspiler ? patch : null);
         }
     }
 }

@@ -18,7 +18,7 @@ public class LinkCommandFeature(FeatureDescriptor descriptor, string commandPath
             throw new GameOperationException("Start the server or open it for setup first.");
 
         var answer = await server.Link.RequestAsync(
-            LinkNames.Command, new LinkCommand { Path = $"{commandPath}.{action}", Args = args }, ct);
+            LinkNames.Command, new LinkCommand { Path = $"{commandPath}.{action}", Args = args, User = server.User }, ct);
         return answer.ValueKind == JsonValueKind.String ? answer.GetString() : null;
     }
 }

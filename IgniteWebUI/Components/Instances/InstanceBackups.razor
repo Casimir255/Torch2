@@ -33,6 +33,13 @@
         <MudAlert Severity="Severity.Warning">@_offline</MudAlert>
     }
 
+    @if (_status.CopyProblem is { } copyProblem)
+    {
+        <MudAlert Severity="Severity.Warning">
+            The backups couldn't be copied to @_status.Options.SecondFolder. The ones on this machine are fine, and the next backup tries again. @copyProblem
+        </MudAlert>
+    }
+
     @if (_status.LastRestore is { } restore && _status.Activity == null)
     {
         <MudAlert Severity="Severity.Success" ShowCloseIcon="true" CloseIconClicked="DismissUndoAsync">
@@ -129,6 +136,8 @@
                             <MudSelectItem T="int" Value="size">@text</MudSelectItem>
                         }
                     </MudSelect>
+                    <MudTextField T="string" Label="Second backup folder" Variant="Variant.Outlined" Value="_status.Options.SecondFolder" ValueChanged="v => ChangeAsync(o => o.SecondFolder = v ?? string.Empty)"
+                                  HelperText="Every backup is also copied here. Choose a folder on another drive or computer, or leave it empty." />
                     <MudCheckBox T="bool" Label="Back up before game updates" Color="Color.Primary" Value="_status.Options.BeforeUpdates" ValueChanged="v => ChangeAsync(o => o.BeforeUpdates = v)" />
                     <MudCheckBox T="bool" Label="Back up before mod changes" Color="Color.Primary" Value="_status.Options.BeforeModChanges" ValueChanged="v => ChangeAsync(o => o.BeforeModChanges = v)" />
                     <MudText Typo="Typo.caption" Class="mud-text-secondary">On @_instance?.MachineName, the backups are normal zip files in @_status.Folder</MudText>

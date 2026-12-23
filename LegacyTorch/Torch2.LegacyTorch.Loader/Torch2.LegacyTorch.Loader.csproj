@@ -11,7 +11,7 @@
     <ProjectReference Include="..\Torch\Torch.Server\Torch.Server.csproj" />
     <!-- The server has these itself. -->
     <PackageReference Include="NLog" Version="4.7.15" ExcludeAssets="runtime" />
-    <Reference Include="0Harmony" HintPath="..\..\packages\Lib.Harmony.2.4.3\lib\net48\0Harmony.dll" Private="false" />
+    <PackageReference Include="Lib.Harmony" Version="2.4.3" ExcludeAssets="runtime" />
     <Reference Include="Sandbox.Game;VRage.Library" HintPath="$(GameFolder)%(Identity).dll" Private="false" />
   </ItemGroup>
 

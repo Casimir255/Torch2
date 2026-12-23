@@ -1,3 +1,4 @@
+using IgniteAPI.Utils;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -66,7 +67,7 @@ namespace IgniteAPI.Models.SE1
                 Mods = selection.Mods,
                 Revision = Guid.NewGuid().ToString("N")
             };
-            Write(ChoiceFile(selection.World), JsonSerializer.Serialize(choice, new JsonSerializerOptions { WriteIndented = true }));
+            FileTools.WriteInOneStep(ChoiceFile(selection.World), JsonSerializer.Serialize(choice, new JsonSerializerOptions { WriteIndented = true }));
         }
 
         /// <summary>Forgets what was chosen for a world. The mods in the world stay.</summary>
@@ -98,8 +99,8 @@ namespace IgniteAPI.Models.SE1
 
             var temporary = file + ".tmp";
             document.Save(temporary);
-            File.Replace(temporary, file, null);
-            Write(AppliedFile(world), choice.Revision);
+            FileTools.MoveOver(temporary, file);
+            FileTools.WriteInOneStep(AppliedFile(world), choice.Revision);
             return choice.Mods.Count;
         }
 
@@ -195,17 +196,6 @@ namespace IgniteAPI.Models.SE1
             ModSources.ModIO => "mod.io",
             _ => null
         };
-
-        private static void Write(string file, string text)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            var temporary = file + ".tmp";
-            File.WriteAllText(temporary, text);
-            if (File.Exists(file))
-                File.Replace(temporary, file, null);
-            else
-                File.Move(temporary, file);
-        }
 
         private class Choice
         {

@@ -1,3 +1,4 @@
+using IgniteAPI.Utils;
 using IgniteAPI.Games;
 using IgniteAPI.Models.Configs;
 using IgniteAPI.Models.SE1;
@@ -268,7 +269,7 @@ namespace IgniteSE1.Services
                 }
 
                 created = dir;
-                CopyFolder(templatepath, dir);
+                FileTools.CopyFolder(templatepath, dir);
 
                 //Default to public online
                 checkpoint.OnlineMode = MyOnlineModeEnum.PUBLIC;
@@ -332,15 +333,6 @@ namespace IgniteSE1.Services
         private static string? TemplateFolder(MyWorldInfo world) =>
             (string.IsNullOrEmpty(world.SessionPath) ? world.SessionDirectoryPath ?? "" : world.SessionPath).Split('\\', '/')
                 .SkipWhile(part => part != MyLocalCache.CustomWorlds).Skip(1).FirstOrDefault();
-
-        private static void CopyFolder(string source, string destination)
-        {
-            Directory.CreateDirectory(destination);
-            foreach (var file in Directory.GetFiles(source))
-                File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
-            foreach (var folder in Directory.GetDirectories(source))
-                CopyFolder(folder, Path.Combine(destination, Path.GetFileName(folder)));
-        }
 
         public bool TryDeleteWorld(string worldname, out string reason)
         {

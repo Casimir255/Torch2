@@ -1,3 +1,4 @@
+using System.Net.NetworkInformation;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -24,6 +25,9 @@ public sealed class ManagedServer(
 {
     private const int LogHistorySize = 500;
 
+    // Counting checks instead of time keeps a computer that slept from looking like a frozen game.
+    private const int FreezeChecks = 12;
+
     // Only one of start, stop and restart works on the server at a time.
     private readonly SemaphoreSlim _lifecycle = new(1, 1);
     private readonly object _sync = new();
@@ -41,6 +45,12 @@ public sealed class ManagedServer(
     private string? _runningWorld;
     private List<PluginReport> _pluginReports = [];
     private bool _stopRequested;
+    private bool _detached;
+    private DateTime _startedUtc;
+    private int _failedStarts;
+    private bool _reportsAlive;
+    private int _silentChecks;
+    private string? _frozen;
     private TaskCompletionSource _exited = Completed();
     private CancellationTokenSource _startCancellation = new();
 
@@ -57,6 +67,12 @@ public sealed class ManagedServer(
 
     /// <summary>True from the moment a start is accepted until the process is gone.</summary>
     public bool IsActive => State is not (ServerState.Stopped or ServerState.Crashed or ServerState.Failed) || HasProcess;
+
+    /// <summary>When the game started, for as long as its process runs.</summary>
+    public DateTime StartedUtc
+    {
+        get { lock (_sync) return _startedUtc; }
+    }
 
     private bool HasProcess
     {
@@ -156,7 +172,8 @@ public sealed class ManagedServer(
     }
 
     /// <summary>Installs and starts the server. Failures end up in the server's state.</summary>
-    public async Task StartAsync(LaunchMode mode, bool update = true, CancellationToken cancelled = default)
+    /// <param name="keepTrying">For starts that nobody is watching: a failed start is tried again later.</param>
+    public async Task StartAsync(LaunchMode mode, bool update = true, bool keepTrying = false, CancellationToken cancelled = default)
     {
         await _lifecycle.WaitAsync();
         try
@@ -195,8 +212,10 @@ public sealed class ManagedServer(
                     await after.BeforeLaunchAsync(this, progress, ct);
                 ct.ThrowIfCancellationRequested();
 
+                WarnAboutUsedPorts();
                 SetState(ServerState.Starting);
                 Launch(mode);
+                _failedStarts = 0;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -207,7 +226,10 @@ public sealed class ManagedServer(
             {
                 installs.Release(definition.Id);
                 logger.LogError(ex, "Couldn't start {Server}", definition.Name);
-                SetState(ServerState.Failed, ex.Message);
+                if (keepTrying)
+                    TryAgainLater(mode, ex.Message, ct);
+                else
+                    SetState(ServerState.Failed, ex.Message);
             }
         }
         finally
@@ -215,6 +237,42 @@ public sealed class ManagedServer(
             _lifecycle.Release();
         }
     }
+
+    private void TryAgainLater(LaunchMode mode, string reason, CancellationToken ct)
+    {
+        var delay = options.StartRetryDelays[Math.Min(_failedStarts++, options.StartRetryDelays.Length - 1)];
+        SetState(ServerState.Failed, $"{reason} Trying again in {RestartCountdown.Describe(delay)}.");
+        StartLater(mode, delay, ct);
+    }
+
+    /// <summary>Only a warning, because the other program may use the port in a way that doesn't get in the way.</summary>
+    private void WarnAboutUsedPorts()
+    {
+        try
+        {
+            var network = IPGlobalProperties.GetIPGlobalProperties();
+            var used = network.GetActiveUdpListeners().Concat(network.GetActiveTcpListeners()).Select(l => l.Port).ToHashSet();
+            foreach (var port in Ports().Where(used.Contains))
+                AddLog("Manager", "Warn", $"Another program on this machine already uses port {port}. If players can't join, choose another port.");
+        }
+        catch (Exception ex) when (ex is NetworkInformationException or PlatformNotSupportedException)
+        {
+            logger.LogDebug(ex, "Couldn't check the ports of {Server}", definition.Name);
+        }
+    }
+
+    private void StartLater(LaunchMode mode, TimeSpan delay, CancellationToken ct) => _ = Task.Run(async () =>
+    {
+        try
+        {
+            await Task.Delay(delay, ct);
+            await StartAsync(mode, keepTrying: true, cancelled: ct);
+        }
+        catch (OperationCanceledException)
+        {
+            // Someone stopped or started the server first.
+        }
+    });
 
     public async Task StopAsync()
     {
@@ -295,10 +353,11 @@ public sealed class ManagedServer(
         await ExitedWithinAsync(TimeSpan.FromSeconds(10));
     }
 
-    public async Task RestartAsync()
+    /// <param name="keepTrying">For restarts that nobody is watching: a failed start is tried again later.</param>
+    public async Task RestartAsync(bool keepTrying = false)
     {
         await StopAsync();
-        await StartAsync(LaunchMode.Normal);
+        await StartAsync(LaunchMode.Normal, keepTrying: keepTrying);
     }
 
     /// <summary>Ends the process at once, even while another operation is waiting for it.</summary>
@@ -346,6 +405,8 @@ public sealed class ManagedServer(
         lock (_sync)
         {
             _stopRequested = true;
+            _detached = true;
+            _startCancellation.Cancel();
             _link?.Dispose();
         }
     }
@@ -365,6 +426,7 @@ public sealed class ManagedServer(
             {
                 _mode = LaunchMode.Normal;
                 _runningWorld = ChosenWorld;
+                _startedUtc = DateTime.UtcNow;
             }
         }
         catch (Exception ex)
@@ -446,9 +508,14 @@ public sealed class ManagedServer(
             _process = process;
             _mode = saved.Mode;
             _runningWorld = saved.World;
+            _startedUtc = saved.StartedUtc;
             _exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _reportsAlive = false;
+            _silentChecks = 0;
+            _frozen = null;
             if (spec.UsesLink)
             {
+                _ = WatchForFreezeAsync(_exited.Task);
                 _link = new ServerLinkHost(saved.Pipe, saved.Token, OnLinkEvent, OnLinkRequestAsync, logger);
                 _link.Start();
             }
@@ -461,6 +528,53 @@ public sealed class ManagedServer(
         });
     }
 
+    /// <summary>Ends a game that hangs, so it restarts like after a crash. Without restarts it only says so.</summary>
+    private async Task WatchForFreezeAsync(Task exited)
+    {
+        while (await Task.WhenAny(exited, Task.Delay(options.FrozenAfter / FreezeChecks)) != exited)
+        {
+            string reason;
+            lock (_sync)
+            {
+                if (_detached)
+                    return;
+                if (_state != ServerState.Running || !_reportsAlive)
+                {
+                    _silentChecks = 0;
+                    continue;
+                }
+
+                if (++_silentChecks <= FreezeChecks || (_frozen != null && !definition.RestartOnCrash))
+                    continue;
+                reason = _frozen = $"The game stopped responding for {RestartCountdown.Describe(options.FrozenAfter)}.";
+            }
+
+            logger.LogWarning("{Server}: {Reason}", definition.Name, reason);
+            AddLog("Manager", "Error", reason);
+            if (definition.RestartOnCrash)
+            {
+                EndProcess();
+                return;
+            }
+
+            SetState(ServerState.Running, $"{reason} Restart it if it doesn't come back.");
+        }
+    }
+
+    private void OnAlive(bool watch)
+    {
+        lock (_sync)
+        {
+            _reportsAlive = watch;
+            _silentChecks = 0;
+            if (_frozen == null || _state != ServerState.Running || definition.RestartOnCrash)
+                return;
+            _frozen = null;
+        }
+
+        SetState(ServerState.Running);
+    }
+
     private void OnExited(Process process)
     {
         bool expected;
@@ -468,8 +582,11 @@ public sealed class ManagedServer(
         TaskCompletionSource exited;
         lock (_sync)
         {
+            if (_detached)
+                return; // The next manager looks after it.
+
             // The host reports that it is stopping when it was told to from its own console.
-            failure = _state == ServerState.Failed ? _message : null;
+            failure = _state == ServerState.Failed ? _message : _frozen;
             expected = _stopRequested || _state == ServerState.Stopping || (_mode == LaunchMode.Setup && failure == null);
             _link?.Dispose();
             _link = null;
@@ -479,16 +596,7 @@ public sealed class ManagedServer(
             exited = _exited;
         }
 
-        try
-        {
-            store.SaveProcess(definition.Id, null);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // A file that stays behind does no harm, because TryReattach checks what it says.
-            logger.LogWarning("Couldn't delete the process file of {Server}: {Reason}", definition.Name, ex.Message);
-        }
-
+        store.SaveProcess(definition.Id, null);
         installs.Release(definition.Id);
 
         if (expected)
@@ -540,19 +648,8 @@ public sealed class ManagedServer(
         }
 
         var delay = options.RestartDelays[recent - 1];
-        SetState(ServerState.Crashed, $"{reason} Restarting in {delay.TotalSeconds:0} seconds.");
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await Task.Delay(delay, ct);
-                await StartAsync(LaunchMode.Normal, cancelled: ct);
-            }
-            catch (OperationCanceledException)
-            {
-                // Someone stopped or started the server first.
-            }
-        });
+        SetState(ServerState.Crashed, $"{reason} Restarting in {RestartCountdown.Describe(delay)}.");
+        StartLater(LaunchMode.Normal, delay, ct);
     }
 
     private void OnLinkEvent(string name, JsonElement payload)
@@ -562,6 +659,10 @@ public sealed class ManagedServer(
             case LinkNames.State:
                 if (payload.Deserialize<LinkState>(MachineProtocol.JsonOptions) is { } reported && HasProcess)
                     SetState(reported.State, reported.Message);
+                return;
+
+            case LinkNames.Alive:
+                OnAlive(payload.ValueKind != JsonValueKind.False);
                 return;
 
             case ServerEvents.Log:
@@ -583,7 +684,7 @@ public sealed class ManagedServer(
         if (name == LinkNames.Restart)
         {
             // Not waited for, because the server has to get its answer before it stops.
-            _ = Task.Run(RestartAsync, CancellationToken.None);
+            _ = Task.Run(() => RestartAsync(keepTrying: true), CancellationToken.None);
             return null;
         }
 
@@ -753,9 +854,15 @@ public class ServerOptions
 
     public TimeSpan StopTimeout { get; init; } = TimeSpan.FromSeconds(120);
 
+    /// <summary>How long a running game may be silent. Saving a big world also makes it silent for a while.</summary>
+    public TimeSpan FrozenAfter { get; init; } = TimeSpan.FromMinutes(3);
+
     /// <summary>How long to wait before each restart. After this many crashes the server stays down.</summary>
     public TimeSpan[] RestartDelays { get; init; } =
         [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(60)];
+
+    /// <summary>How long to wait after each failed start that nobody is watching. The last one repeats.</summary>
+    public TimeSpan[] StartRetryDelays { get; init; } = [TimeSpan.FromSeconds(60), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15)];
 
     /// <summary>Crashes further apart than this don't count together.</summary>
     public TimeSpan CrashWindow { get; init; } = TimeSpan.FromMinutes(15);

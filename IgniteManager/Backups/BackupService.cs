@@ -33,6 +33,10 @@ public sealed class BackupService(ServerSupervisor supervisor, BackupStore store
         public DateTime? ProblemUtc;
         public int Failures;
 
+        /// <summary>For the second folder, which may be slow. Work on it doesn't hold up the other work.</summary>
+        public SemaphoreSlim CopyLock { get; } = new(1, 1);
+        public string? CopyProblem;
+
         /// <summary>The backup made before an update that may turn out not to exist, and the version before it.</summary>
         public (WorldBackup Backup, string? Version)? BeforeUpdate;
     }
@@ -162,14 +166,21 @@ public sealed class BackupService(ServerSupervisor supervisor, BackupStore store
         backup.Kept = keep;
         store.Update(serverId, backup);
         Notify(server);
+        BeginCopy(server);
     }
 
     public void Delete(string serverId, string backupId)
     {
         var server = Supported(serverId);
         EnsureIdle(server);
-        store.Delete(serverId, store.Get(serverId, backupId));
+        var backup = store.Get(serverId, backupId);
+        store.Delete(serverId, backup);
         Notify(server);
+        BeginOnCopies(server, second =>
+        {
+            store.DeleteCopy(serverId, second, backup);
+            return Task.CompletedTask;
+        });
     }
 
     public void SaveOptions(string serverId, BackupOptions changed)
@@ -181,9 +192,14 @@ public sealed class BackupService(ServerSupervisor supervisor, BackupStore store
             throw new GameOperationException("Choose at least 1 GB.");
 
         var state = store.LoadState(serverId);
+        changed.SecondFolder ??= "";
+        if (changed.SecondFolder != state.Options.SecondFolder)
+            changed.SecondFolder = store.CheckSecondFolder(changed.SecondFolder);
         state.Options = changed;
         store.SaveState(serverId, state);
+        LiveOf(server).CopyProblem = null;
         Notify(server);
+        BeginCopy(server);
     }
 
     public void DismissUndo(string serverId)
@@ -200,12 +216,16 @@ public sealed class BackupService(ServerSupervisor supervisor, BackupStore store
         if (server.Game is IWorldBackups)
             EnsureIdle(server);
         await supervisor.DeleteAsync(serverId);
-        _live.TryRemove(serverId, out _);
         if (server.Game is not IWorldBackups)
             return;
 
         if (deleteBackups)
         {
+            BeginOnCopies(server, second =>
+            {
+                store.DeleteAllCopies(serverId, second);
+                return Task.CompletedTask;
+            });
             store.DeleteAll(serverId);
         }
         else if (store.List(serverId).Count > 0)
@@ -215,6 +235,43 @@ public sealed class BackupService(ServerSupervisor supervisor, BackupStore store
             state.ServerName = server.Definition.Name;
             store.SaveState(serverId, state);
         }
+
+        _live.TryRemove(serverId, out _);
+    }
+
+    private void BeginCopy(ManagedServer server) =>
+        BeginOnCopies(server, _ => store.CopyAsync(server.Definition.Id, server.Definition.Name, CancellationToken.None));
+
+    /// <summary>Works on the second folder in the background, when there is one.</summary>
+    private void BeginOnCopies(ManagedServer server, Func<string, Task> work)
+    {
+        var folder = store.LoadState(server.Definition.Id).Options.SecondFolder;
+        if (string.IsNullOrEmpty(folder))
+            return;
+
+        var live = LiveOf(server);
+        _ = Task.Run(async () =>
+        {
+            await live.CopyLock.WaitAsync();
+            var before = live.CopyProblem;
+            try
+            {
+                await work(folder);
+                live.CopyProblem = null;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Couldn't update the backups of {Server} in {Folder}", server.Definition.Name, folder);
+                live.CopyProblem = Explain(ex);
+            }
+            finally
+            {
+                live.CopyLock.Release();
+            }
+
+            if (live.CopyProblem != before)
+                Notify(server);
+        });
     }
 
     private void Begin(ManagedServer server, string failure, Func<Task> work)
@@ -304,6 +361,7 @@ public sealed class BackupService(ServerSupervisor supervisor, BackupStore store
             await store.AddAsync(id, work, manifest, timeout.Token);
             store.CleanUp(id);
             RemoveOld(id, manifest.Backup);
+            BeginCopy(server);
 
             live.Problem = null;
             live.ProblemUtc = null;
@@ -453,7 +511,11 @@ public sealed class BackupService(ServerSupervisor supervisor, BackupStore store
         else
         {
             if (server.State == ServerState.Running)
-                await WarnPlayersAsync(server, game, $"to go back to {when:g}");
+                {
+                    SetActivity(server, "Warning players");
+                    var countdown = new RestartCountdown(server, logger) { Why = $"to go back to {when:g}", SkipWhenEmpty = true };
+                    await countdown.WaitAsync(DateTime.UtcNow + options.PlayerWarning, options.PlayerWarning);
+                }
             SetActivity(server, "Stopping the server");
             await server.RunStoppedAsync(ReplaceAsync);
         }
@@ -480,32 +542,6 @@ public sealed class BackupService(ServerSupervisor supervisor, BackupStore store
         {
             logger.LogWarning(ex, "Couldn't restore the settings of {Server}", server.Definition.Name);
             return Explain(ex);
-        }
-    }
-
-    private async Task WarnPlayersAsync(ManagedServer server, IWorldBackups game, string why)
-    {
-        var left = options.PlayerWarning;
-        SetActivity(server, "Warning players");
-        while (left > TimeSpan.Zero && server.State == ServerState.Running)
-        {
-            try
-            {
-                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                if (await game.AnnounceAsync(server.CreateContext(), $"The server restarts in {left.TotalSeconds:0} seconds {why}.", timeout.Token) == 0)
-                    return;
-            }
-            catch (Exception ex) when (ex is GameOperationException or OperationCanceledException)
-            {
-                logger.LogWarning("Couldn't warn the players of {Server}: {Reason}", server.Definition.Name, ex.Message);
-                return;
-            }
-
-            var pause = left > TimeSpan.FromSeconds(30) ? left - TimeSpan.FromSeconds(30)
-                : left > TimeSpan.FromSeconds(10) ? left - TimeSpan.FromSeconds(10)
-                : left;
-            await Task.Delay(pause);
-            left -= pause;
         }
     }
 
@@ -704,6 +740,7 @@ public sealed class BackupService(ServerSupervisor supervisor, BackupStore store
             Activity = live.Activity,
             Problem = live.Problem,
             ProblemUtc = live.ProblemUtc,
+            CopyProblem = live.CopyProblem,
             LastRestore = state.LastRestore is { } restore && (restore.UndoId.Length == 0 || backups.Any(b => b.Id == restore.UndoId)) ? restore : null,
             Folder = store.Folder(id)
         };

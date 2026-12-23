@@ -28,13 +28,13 @@ in Torch2 has no window, isn't started by Torch and isn't updated by it:
 
     dotnet build LegacyTorch/LegacyTorch.slnx -c Release
 
-It needs the game's files in `IgniteSE1/DedicatedServer64` and the restored `packages` folder, the same as IgniteSE1.
+It needs the game's files in `IgniteSE1/DedicatedServer64`, the same as IgniteSE1.
 
 ## Installing
 
 The build puts two folders in `LegacyTorch/bin`:
 
-- Copy `Loaders` next to `IgniteSE1.exe`.
+- Copy `Loaders` next to the `IgniteSE1.exe` that the manager starts, normally in `Hosts/SE1`.
 - Copy `PluginFormats` next to the manager's program and next to the website's program.
 
 To remove the support for Torch plugins, delete these folders again.

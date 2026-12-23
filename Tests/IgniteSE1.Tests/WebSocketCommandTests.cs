@@ -1,11 +1,11 @@
 using IgniteAPI.Attributes;
-using IgniteAPI.DTOs.WebSockets;
 using IgniteAPI.Models.Commands;
 using InstanceUtils.Services;
 using InstanceUtils.Services.Commands;
 using InstanceUtils.Services.Commands.Contexts;
 using Microsoft.Extensions.DependencyInjection;
 using System;
+using System.Threading.Tasks;
 using System.Text.Json;
 using System.Threading;
 using Xunit;
@@ -83,20 +83,6 @@ namespace IgniteSE1.Tests
         }
 
         /// <summary>
-        /// Creates a <see cref="SocketMsgEnvelope"/> that mirrors what the WebPanel sends
-        /// over the WebSocket when a user triggers a command.
-        /// </summary>
-        private SocketMsgEnvelope MakeEnvelope(string commandPath, object args = null)
-        {
-            var envelope = new SocketMsgEnvelope(commandPath);
-
-            var json = JsonSerializer.Serialize(args ?? new { });
-            envelope.Args = JsonDocument.Parse(json).RootElement;
-
-            return envelope;
-        }
-
-        /// <summary>
         /// Verifies that a command registered with <see cref="CommandService.BuildCommandsFromType"/>
         /// can be looked up via its dot-path (group.command) using TryGetCommand.
         /// </summary>
@@ -135,7 +121,7 @@ namespace IgniteSE1.Tests
         /// and received the correct argument value.
         /// </summary>
         [Fact]
-        public void WebPanelContext_ExecutesCommand_WithArguments()
+        public async Task WebPanelContext_ExecutesCommand_WithArguments()
         {
             FakeCommand.WasInvoked = false;
             FakeCommand.ReceivedName = null;
@@ -145,13 +131,11 @@ namespace IgniteSE1.Tests
             bool found = cmdService.TryGetCommand("test.echo", out var cmd);
             Assert.True(found, "Command 'test.echo' should be registered");
 
-            var envelope = MakeEnvelope("test.echo", new { name = "World" });
+            var args = JsonSerializer.SerializeToElement(new { name = "World" });
 
-            _output.WriteLine($"Envelope command: {envelope.Command}");
-            _output.WriteLine($"Envelope args: {envelope.Args}");
 
-            var ctx = new WebPanelContext(cmd, envelope);
-            ctx.RunCommand(sp);
+            var ctx = new WebPanelContext(cmd, args, "Garrison");
+            await ctx.RunAsync(sp);
 
             _output.WriteLine($"WasInvoked: {FakeCommand.WasInvoked}");
             _output.WriteLine($"ReceivedName: {FakeCommand.ReceivedName}");
@@ -165,7 +149,7 @@ namespace IgniteSE1.Tests
         /// WebSocket pipeline without any args object.
         /// </summary>
         [Fact]
-        public void WebPanelContext_ExecutesCommand_WithNoArguments()
+        public async Task WebPanelContext_ExecutesCommand_WithNoArguments()
         {
             FakeCommand.WasInvoked = false;
             FakeCommand.ReceivedName = null;
@@ -175,12 +159,12 @@ namespace IgniteSE1.Tests
             bool found = cmdService.TryGetCommand("test.noop", out var cmd);
             Assert.True(found, "Command 'test.noop' should be registered");
 
-            var envelope = MakeEnvelope("test.noop");
+            var args = JsonSerializer.SerializeToElement(new { });
 
             _output.WriteLine($"Executing parameterless command via WebPanelContext");
 
-            var ctx = new WebPanelContext(cmd, envelope);
-            ctx.RunCommand(sp);
+            var ctx = new WebPanelContext(cmd, args, "Garrison");
+            await ctx.RunAsync(sp);
 
             _output.WriteLine($"WasInvoked: {FakeCommand.WasInvoked}");
 
@@ -197,8 +181,8 @@ namespace IgniteSE1.Tests
             var (cmdService, _) = BuildTestHarness();
             cmdService.TryGetCommand("test.echo", out var cmd);
 
-            var envelope = MakeEnvelope("test.echo", new { name = "test" });
-            var ctx = new WebPanelContext(cmd, envelope);
+            var args = JsonSerializer.SerializeToElement(new { name = "test" });
+            var ctx = new WebPanelContext(cmd, args, "Garrison");
 
             _output.WriteLine($"CommandTypeContext: {ctx.CommandTypeContext}");
             _output.WriteLine($"CommandName: {ctx.CommandName}");

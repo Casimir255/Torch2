@@ -65,8 +65,8 @@ public static class Program
         builder.Services.AddSingleton(options);
         builder.Services.AddSingleton<ServerStore>();
         builder.Services.AddSingleton<InstallUsage>();
-        builder.Services.AddSingleton<SteamCmd>();
-        builder.Services.AddSingleton<IWorkshop>(services => services.GetRequiredService<SteamCmd>());
+        builder.Services.AddSingleton<MachineSteamCmd>();
+        builder.Services.AddSingleton<IWorkshop>(services => services.GetRequiredService<MachineSteamCmd>());
         builder.Services.AddSingleton<SE1ModStore>();
         builder.Services.AddSingleton<IPluginSource, PanelPluginSource>();
         builder.Services.AddSingleton<PluginStore>();
@@ -84,6 +84,7 @@ public static class Program
         // Before the supervisor, which starts servers at once, and those starts may need a backup first.
         builder.Services.AddHostedService(services => services.GetRequiredService<BackupService>());
         builder.Services.AddHostedService(services => services.GetRequiredService<ServerSupervisor>());
+        builder.Services.AddHostedService<RestartScheduler>();
         builder.Services.AddSingleton(new PanelIdentitySource(identity));
         builder.Services.AddSingleton<OperationHandler>();
         builder.Services.AddHostedService<PanelConnection>();

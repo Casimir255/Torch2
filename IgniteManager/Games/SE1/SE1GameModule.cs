@@ -11,7 +11,7 @@ using IgniteManager.Steam;
 namespace IgniteManager.Games.SE1;
 
 /// <summary>Space Engineers. Each server is an IgniteSE1 process, which loads the game and talks back over the link.</summary>
-public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGameMods, IWorldBackups, IServerRequests
+public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGameMods, IWorldBackups, IPlayerMessages, IServerRequests
 {
     private const int DedicatedServerAppId = 298740;
     private const string World = "world";
@@ -31,14 +31,14 @@ public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGame
     ];
 
     private readonly ManagerConfig _config;
-    private readonly SteamCmd _steam;
+    private readonly MachineSteamCmd _steam;
     private readonly InstallUsage _installs;
     private readonly SE1ModStore _mods;
 
     public GameDescriptor Descriptor { get; }
     public IReadOnlyList<IGameFeature> Features { get; }
 
-    public SE1GameModule(ManagerConfig config, SteamCmd steam, InstallUsage installs, SE1ModStore mods)
+    public SE1GameModule(ManagerConfig config, MachineSteamCmd steam, InstallUsage installs, SE1ModStore mods)
     {
         _config = config;
         _steam = steam;

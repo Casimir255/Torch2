@@ -26,6 +26,18 @@ namespace InstanceUtils.Services.Commands
 
         public string Description { get; }
 
+        /// <summary>What someone types to run it, such as "config worlds list".</summary>
+        public string Path
+        {
+            get
+            {
+                var path = Name;
+                for (var group = ParentGroup; group != null; group = group.Parent)
+                    path = $"{group.Name} {path}";
+                return path;
+            }
+        }
+
         public CommandGroupDescriptor ParentGroup { get; set; }
 
         public Type DeclaringType { get; }

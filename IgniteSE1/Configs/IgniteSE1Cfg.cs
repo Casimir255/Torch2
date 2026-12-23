@@ -48,9 +48,5 @@ namespace IgniteSE1.Configs
         [YamlMember(Description = "World to load. The manager decides this for the servers it runs")]
         public string ActiveWorld { get; set; } = "";
 
-        [YamlMember(Description = "gRPC Proto Server Port")]
-        public int ProtoServerPort { get; set; } = 4800;
-
-
     }
 }

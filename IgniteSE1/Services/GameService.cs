@@ -1,5 +1,6 @@
 using EmptyKeys.UserInterface.Generated.StoreBlockView_Bindings;
 using HarmonyLib;
+using IgniteAPI.Models;
 using IgniteSE1.Configs;
 using IgniteSE1.Patches;
 using InstanceUtils.Models;
@@ -50,7 +51,6 @@ using VRageRender;
 
 namespace IgniteSE1.Services
 {
-    [HarmonyPatch]
     public class GameService : ServiceBase
     {
         private readonly Logger _logger = LogManager.GetCurrentClassLogger();
@@ -153,28 +153,9 @@ namespace IgniteSE1.Services
             instance.AddService<IMyServerDiscovery>(aggregator);
 
 
-            IMyGameService service;
-            if (false)
-            {
-                // EOS network setup
-                /*
-                List<string> networkParameters = m_networkParameters;
-                IEnumerable<string> networkParameters2 = MySandboxGame.ConfigDedicated.NetworkParameters;
-                IEnumerable<string> parameters = networkParameters.Union(networkParameters2 ?? Enumerable.Empty<string>());
-                MyEOSService.InitNetworking(isDedicated, useEOSLobbyDiscovery: false, MyPerGameSettings.GameName, myGameService, "xyza7891A4WeGrpP85BTlBa3BSfUEABN", "ZdHZVevSVfIajebTnTmh5MVi3KPHflszD9hJB7mRkgg", "24b1cd652a18461fa9b3d533ac8d6b5b", "1958fe26c66d4151a327ec162e4d49c8", "07c169b3b641401496d352cad1c905d6", "https://retail.epicgames.com/", MyEOSService.CreatePlatform(), MySandboxGame.ConfigDedicated.VerboseNetworkLogging, parameters, null, MyMultiplayer.Channels);
-                MyMockingInventory serviceInstance = new MyMockingInventory(myGameService);
-                instance.AddService((IMyInventoryService)serviceInstance);
-                */
-            }
-            else
-            {
-                MySteamGameService.InitNetworking(isDedicated, myGameService, MyPerGameSettings.GameName, null);
-                IMyUGCService ugc = MySteamUgcService.Create(MyPerServerSettings.AppId, myGameService);
-                MyGameService.WorkshopService.AddAggregate(ugc);
-
-
-
-            }
+            MySteamGameService.InitNetworking(isDedicated, myGameService, MyPerGameSettings.GameName, null);
+            IMyUGCService ugc = MySteamUgcService.Create(MyPerServerSettings.AppId, myGameService);
+            MyGameService.WorkshopService.AddAggregate(ugc);
 
             IMyUGCService ugc2 = MyModIoService.Create(MyServiceManager.Instance.GetService<IMyGameService>(), "spaceengineers", "264", "1fb4489996a5e8ffc6ec1135f9985b5b", "331", "f2b64abe55452252b030c48adc0c1f0e", MyPlatformGameSettings.UGC_TEST_ENVIRONMENT, true, MyPlatformGameSettings.MODIO_PLATFORM, MyPlatformGameSettings.MODIO_PORTAL);
             MyGameService.WorkshopService.AddAggregate(ugc2);
@@ -203,15 +184,6 @@ namespace IgniteSE1.Services
 
             int? gameVersion = MyPerGameSettings.BasicGameInfo.GameVersion;
             MyFinalBuildConstants.APP_VERSION = (gameVersion.HasValue ? ((MyVersion)gameVersion.GetValueOrDefault()) : null);
-        }
-
-
-        [HarmonyPatch("VRage.Platform.Windows.Sys.MyWindowsSystem, Vrage.Platform.Windows", "WriteLineToConsole")]
-        private static bool WriteLineToConsole_Prefix(string msg)
-        {
-
-            //Dont write any keen log to console
-            return true;
         }
 
         private bool SetupLogs()
@@ -334,6 +306,8 @@ namespace IgniteSE1.Services
                 dedicated.ServerPort = port;
             MySandboxGame.ConfigDedicated = dedicated;
             MySandboxGame.ConfigDedicated.ConsoleCompatibility = true;
+            if (ManagedEnvironment.IsManaged)
+                MySandboxGame.ConfigDedicated.AutoRestartEnabled = false; // The manager has its own schedule.
 
             MySandboxGame.Config = new MyConfig(MyPerServerSettings.GameDSName + ".cfg");
             MySandboxGame.Config.Load();
@@ -423,7 +397,32 @@ namespace IgniteSE1.Services
         {
             _plugins.Close();
             _serverStoppedTcs.TrySetResult(true);
+
+            // Nobody asked for this, so the game closed by itself. It does that to restart, for example for an update.
+            if (_serverState.CurrentServerStatus == ServerStatusEnum.Running)
+                _ = Task.Run(RestartAsync);
+
+            // Never returns. What the game would still clean up isn't needed, because the process ends after this.
             GameThread.Join();
+        }
+
+        private async Task RestartAsync()
+        {
+            _logger.Info("The game closed by itself, so the server restarts");
+            if (ManagedEnvironment.IsManaged)
+            {
+                try
+                {
+                    await _pluginGame.RestartAsync();
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    _logger.Error($"The manager couldn't be asked for a restart, so the server only stops: {ex.Message}");
+                }
+            }
+
+            _serverState.RequestServerStateChange(ServerStateCommand.Stop);
         }
 
         private void MySession_OnUnloading()

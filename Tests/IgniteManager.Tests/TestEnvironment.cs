@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace IgniteManager.Tests;
 
 /// <summary>A game with a link, run by the FakeGameHost process.</summary>
-internal class FakeGame : IGameModule, IWorldBackups, IServerRequests
+internal class FakeGame : IGameModule, IWorldBackups, IPlayerMessages, IServerRequests
 {
     public string? Version { get; set; }
     public bool HasNewMods { get; set; }
@@ -158,7 +158,9 @@ internal sealed class TestEnvironment : IAsyncDisposable
             {
                 PlayerWarning = TimeSpan.FromMilliseconds(100),
                 StopTimeout = TimeSpan.FromSeconds(2),
-                RestartDelays = [TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(100)]
+                FrozenAfter = TimeSpan.FromMilliseconds(600),
+                RestartDelays = [TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(100)],
+                StartRetryDelays = [TimeSpan.FromMilliseconds(100)]
             },
             Config,
             NullLogger<ServerSupervisor>.Instance);
