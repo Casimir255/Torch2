@@ -25,6 +25,7 @@ namespace IgniteWebUI.Services.Plugins
         private readonly string _file;
         private readonly Lock _sync = new();
         private readonly Dictionary<string, (ApprovedWebPart Part, Assembly? Assembly, List<WebPartPage> Pages)> _loaded = [];
+        private readonly Dictionary<string, List<WebPartPage>> _fromFolders = [];
         private volatile IReadOnlyList<ApprovedWebPart> _approved;
 
         public WebParts(string dataDirectory)
@@ -54,7 +55,7 @@ namespace IgniteWebUI.Services.Plugins
         /// <summary>True when what runs isn't what was chosen.</summary>
         public bool NeedsRestart(string id) => FindApproved(id) != FindRunning(id);
 
-        public IReadOnlyList<WebPartPage> Pages(string id) => _loaded.TryGetValue(id, out var loaded) ? loaded.Pages : [];
+        public IReadOnlyList<WebPartPage> Pages(string id) => _fromFolders.TryGetValue(id, out var pages) ? pages : _loaded.TryGetValue(id, out var loaded) ? loaded.Pages : [];
 
         /// <summary>Loads what was turned on. Runs once, before the website's services are built.</summary>
         internal List<Assembly> Load(IServiceCollection services)
@@ -79,6 +80,26 @@ namespace IgniteWebUI.Services.Plugins
             }
 
             return _loaded.Values.Select(l => l.Assembly).OfType<Assembly>().ToList();
+        }
+
+        /// <summary>
+        /// Shows the pages of a website plugin that was put next to the website by hand. The plugin.json in its folder says
+        /// which plugin they belong to, and they win over the uploaded version.
+        /// </summary>
+        internal void AddFromFolder(Assembly assembly)
+        {
+            var folder = Path.GetDirectoryName(assembly.Location)!;
+            if (!File.Exists(Path.Combine(folder, PluginPackage.ManifestFile)))
+                return;
+
+            try
+            {
+                _fromFolders[PluginPackage.ReadUnpacked(folder).Id] = FindPages(assembly);
+            }
+            catch (Exception ex) when (ex is JsonException or IOException or GameOperationException)
+            {
+                Log.Error("The pages of the plugin in {Folder} can't be shown, because its {File} can't be read: {Reason}", folder, PluginPackage.ManifestFile, ex.Message);
+            }
         }
 
         /// <summary>Lets the website use this version from its next start.</summary>

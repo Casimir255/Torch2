@@ -9,6 +9,8 @@
   <ItemGroup>
     <!-- The server has this library itself, so it doesn't belong in the package. -->
     <ProjectReference Include="..\..\..\Torch2.PluginsAPI\Torch2.PluginsAPI.csproj" Private="false" />
+    <!-- Lets a server load the plugin straight from the build output. -->
+    <None Include="..\plugin.json" Link="plugin.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

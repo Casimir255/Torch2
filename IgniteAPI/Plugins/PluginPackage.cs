@@ -60,7 +60,7 @@ namespace IgniteAPI.Plugins
         public const string WebFolder = "web";
         public const long MaxBytes = 100 * 1024 * 1024;
 
-        private const long MaxUnpackedBytes = 500 * 1024 * 1024;
+        public const long MaxUnpackedBytes = 500 * 1024 * 1024;
 
         private static readonly JsonSerializerOptions ManifestOptions = new()
         {
@@ -99,7 +99,9 @@ namespace IgniteAPI.Plugins
                 using var stream = entry.Open();
                 var manifest = JsonSerializer.Deserialize<PluginManifest>(stream, ManifestOptions)
                     ?? throw new GameOperationException($"The package's {ManifestFile} is empty.");
-                Check(manifest, archive);
+                Check(manifest);
+                CheckAssembly(archive, ServerFolder, manifest.Server);
+                CheckAssembly(archive, WebFolder, manifest.Web);
                 return manifest;
             }
             catch (InvalidDataException)
@@ -152,7 +154,9 @@ namespace IgniteAPI.Plugins
                 throw new GameOperationException("The package is too large.");
         }
 
-        private static void Check(PluginManifest manifest, ZipArchive archive)
+        /// <summary>Checks what a manifest says, but not whether its DLLs are there. Uses the id when it has no name.</summary>
+        /// <exception cref="GameOperationException">The plugin can't be used. The message says why.</exception>
+        public static void Check(PluginManifest manifest)
         {
             if (!IsId(manifest.Id))
                 throw new GameOperationException("The plugin's id has to start with a letter, and can only have letters, numbers, dashes, underscores and dots.");
@@ -165,8 +169,12 @@ namespace IgniteAPI.Plugins
             if (manifest.Server.Length == 0 && manifest.Web.Length == 0)
                 throw new GameOperationException($"The {ManifestFile} names neither a server nor a web DLL, so there is nothing to load.");
 
-            CheckAssembly(archive, ServerFolder, manifest.Server);
-            CheckAssembly(archive, WebFolder, manifest.Web);
+            foreach (var name in new[] { manifest.Server, manifest.Web }.Where(n => n.Length > 0))
+            {
+                if (!SettingValues.IsFolderName(name) || !name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                    throw new GameOperationException($"'{name}' isn't the name of a DLL.");
+            }
+
             foreach (var dependency in manifest.Dependencies)
             {
                 if (!IsId(dependency.Id) || (dependency.MinVersion.Length > 0 && !TryParseVersion(dependency.MinVersion, out _)))
@@ -176,11 +184,7 @@ namespace IgniteAPI.Plugins
 
         private static void CheckAssembly(ZipArchive archive, string folder, string name)
         {
-            if (name.Length == 0)
-                return;
-            if (!SettingValues.IsFolderName(name) || !name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
-                throw new GameOperationException($"'{name}' isn't the name of a DLL.");
-            if (!archive.Entries.Any(e => e.FullName.Replace('\\', '/').Equals($"{folder}/{name}", StringComparison.OrdinalIgnoreCase)))
+            if (name.Length > 0 && !archive.Entries.Any(e => e.FullName.Replace('\\', '/').Equals($"{folder}/{name}", StringComparison.OrdinalIgnoreCase)))
                 throw new GameOperationException($"The package has no {folder}/{name}, which its {ManifestFile} names.");
         }
     }

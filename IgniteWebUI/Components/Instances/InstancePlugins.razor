@@ -14,6 +14,7 @@
 <PageHeader Title="Plugins" Description="Changes count from the server's next start.">
     @if (_plugins is { Count: > 0 })
     {
+        <MudButton Disabled="_busy" OnClick="AddFolderAsync">Add from a folder</MudButton>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="_busy" OnClick="AddAsync">Add plugin</MudButton>
     }
 </PageHeader>
@@ -44,6 +45,7 @@ else if (_plugins.Count == 0)
         {
             <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/plugins">Go to Plugins</MudButton>
         }
+        <MudButton Disabled="_busy" OnClick="AddFolderAsync">Add from a folder</MudButton>
     </EmptyState>
 }
 else
@@ -62,6 +64,10 @@ else
                             <StatusBadge Color="@State(plugin).Color" Text="@State(plugin).Text" />
                         </div>
                         <MudText Typo="Typo.body2" Class="mud-text-secondary">@Version(plugin)</MudText>
+                        @if (choice.Folder.Length > 0)
+                        {
+                            <MudText Typo="Typo.body2" Class="mud-text-secondary" Style="overflow-wrap: anywhere">From @choice.Folder, read again at each start</MudText>
+                        }
                     </div>
                     @if (update != null)
                     {
@@ -72,9 +78,9 @@ else
                         <MudButton Variant="Variant.Outlined" Href="@($"/instances/{InstanceId}/plugins/{choice.Id}")">Open</MudButton>
                     }
                     <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="@($"More for {choice.Name}")" Disabled="_busy">
-                        @foreach (var version in versions.Where(v => v != choice.Version))
+                        @foreach (var version in versions.Where(v => choice.Folder.Length > 0 || v != choice.Version))
                         {
-                            <MudMenuItem OnClick="() => RunAsync(ServerPlugins.UpdateAsync(_instance!, choice, Library.Find(choice.Id, version)!))">Use version @version</MudMenuItem>
+                            <MudMenuItem OnClick="() => RunAsync(ServerPlugins.UpdateAsync(_instance!, choice, Library.Find(choice.Id, version)!))">Use version @version@(choice.Folder.Length > 0 ? " from the website" : "")</MudMenuItem>
                         }
                         <MudMenuItem Icon="@Icons.Material.Filled.Delete" IconColor="Color.Error" OnClick="() => RemoveAsync(choice)">Remove</MudMenuItem>
                     </MudMenu>
@@ -89,9 +95,12 @@ else
                     <MudTooltip Text="When it can't be loaded, the server doesn't start">
                         <MudSwitch T="bool" Label="Required" Color="Color.Primary" Disabled="_busy" Value="choice.Required" ValueChanged="v => ChangeAsync(choice, v, choice.AutoUpdate)" />
                     </MudTooltip>
-                    <MudTooltip Text="Use every new version that is added to the website, from the next start">
-                        <MudSwitch T="bool" Label="Update automatically" Color="Color.Primary" Disabled="_busy" Value="choice.AutoUpdate" ValueChanged="v => ChangeAsync(choice, choice.Required, v)" />
-                    </MudTooltip>
+                    @if (choice.Folder.Length == 0)
+                    {
+                        <MudTooltip Text="Use every new version that is added to the website, from the next start">
+                            <MudSwitch T="bool" Label="Update automatically" Color="Color.Primary" Disabled="_busy" Value="choice.AutoUpdate" ValueChanged="v => ChangeAsync(choice, choice.Required, v)" />
+                        </MudTooltip>
+                    }
                 </div>
             </MudPaper>
         }
@@ -158,16 +167,20 @@ else
     private (Color Color, string Text) State(PluginStatus plugin) => plugin.State switch
     {
         PluginState.Failed => (Color.Error, "Didn't load"),
-        PluginState.Loaded when plugin.LoadedVersion != plugin.Choice.Version || plugin.NeedsRestart => (Color.Warning, "Restart needed"),
+        PluginState.Loaded when WaitsForStart(plugin) || plugin.NeedsRestart => (Color.Warning, "Restart needed"),
         PluginState.Loaded => (Color.Success, "Loaded"),
         _ when IsOn => (Color.Default, "Loads at the next start"),
         _ => (Color.Default, "Server is off")
     };
 
+    // The version in a folder can be another one at each start.
+    private static bool WaitsForStart(PluginStatus plugin) =>
+        plugin.Choice.Folder.Length == 0 && plugin.LoadedVersion != null && plugin.LoadedVersion != plugin.Choice.Version;
+
     private static string Version(PluginStatus plugin) =>
-        plugin.LoadedVersion != null && plugin.LoadedVersion != plugin.Choice.Version
-            ? $"{plugin.Choice.Version} from the next start, now {plugin.LoadedVersion}"
-            : plugin.Choice.Version;
+        WaitsForStart(plugin) ? $"{plugin.Choice.Version} from the next start, now {plugin.LoadedVersion}"
+        : plugin.Choice.Folder.Length > 0 ? plugin.LoadedVersion ?? plugin.Choice.Version
+        : plugin.Choice.Version;
 
     private async Task<bool> RunAsync(Task<OperationResult> work)
     {
@@ -183,7 +196,7 @@ else
 
     private Task ChangeAsync(PluginChoice choice, bool required, bool autoUpdate) => RunAsync(ServerPlugins.ChangeAsync(_instance!, new PluginChoice
     {
-        Id = choice.Id, Name = choice.Name, Version = choice.Version, Hash = choice.Hash, Required = required, AutoUpdate = autoUpdate
+        Id = choice.Id, Name = choice.Name, Version = choice.Version, Hash = choice.Hash, Folder = choice.Folder, Required = required, AutoUpdate = autoUpdate
     }));
 
     private async Task AddAsync()
@@ -192,6 +205,16 @@ else
         var dialog = await Dialogs.ShowAsync<AddServerPluginDialog>("Add plugin", parameters, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
         if (await dialog.Result is { Canceled: false, Data: StoredPlugin plugin } && await RunAsync(ServerPlugins.UseAsync(_instance!, plugin, required: false, autoUpdate: false)))
             Snackbar.Add($"{plugin.Name} loads at the server's next start.", Severity.Success);
+    }
+
+    private async Task AddFolderAsync()
+    {
+        var parameters = new DialogParameters<AddPluginFolderDialog> { { d => d.Server, _instance! } };
+        var dialog = await Dialogs.ShowAsync<AddPluginFolderDialog>("Add a plugin from a folder", parameters, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        if (await dialog.Result is not { Canceled: false })
+            return;
+        await LoadAsync();
+        Snackbar.Add("The plugin loads at the server's next start.", Severity.Success);
     }
 
     private async Task RemoveAsync(PluginChoice choice)

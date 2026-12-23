@@ -91,6 +91,7 @@ Implement `IGameModule` from `IgniteAPI/Games` in the manager. It says which set
 
 Add a plugin's zip file once, on the website's Plugins page. Then choose it on the Plugins page of each server that should use it. A machine downloads each version once, into `Plugins` in the manager's data folder, and all its servers load that copy. Everything else about a plugin is separate for each server, in `PluginData` in the server's data folder: its settings, its files and its pages on the website.
 
+- For a plugin you are making, a zip file isn't needed: "Add from a folder" loads it from a folder on the server's machine, such as a build output.
 - Changes to the list count from the server's next start. Settings that don't need a restart work right away.
 - When a plugin can't be loaded, the server starts without it and the website shows why. With "Required" on, the server doesn't start instead.
 - "Update automatically" uses every new version that you add to the website, from the server's next start.
@@ -106,6 +107,8 @@ A plugin is a .NET Framework 4.8.1 library that references `Torch2.PluginsAPI`. 
 - `[Commands]` classes work in the game's chat as `!name`, and in the console without the exclamation mark. Only admins can use a command, unless it sets another `Rank`.
 - `[Page]` classes describe a page with values, tables, buttons and forms. The website draws it, so it needs no code there.
 - For anything else, a component in the website part that inherits `PluginPageBase` and has `[PluginPage]` becomes a page of every server with the plugin. It talks to the server's part with `CallAsync` and `OnMessage`, which are `IWebsite.OnCall` and `IWebsite.Publish` on the other side.
+
+To try a plugin without making a zip file, let the project copy `plugin.json` to its build output, and give that folder to "Add from a folder" on the server's Plugins page. The server copies the folder at each start, so you can build again while it runs, and then restart it. A website part can be tried in the same way as a widget, described below. With `plugin.json` in its folder, its pages show on the servers that use the plugin.
 
 ### Adding a dashboard widget
 

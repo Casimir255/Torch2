@@ -66,6 +66,72 @@ public sealed class PluginTests : IAsyncDisposable
         Assert.False(File.Exists(old));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("server")]
+    public async Task Folder_IsReadAgainAtEachStart(string place)
+    {
+        var folder = Directory.CreateTempSubdirectory("plugin").FullName;
+        try
+        {
+            Build("1.0.0");
+            var server = await _env.CreateAsync();
+            var id = server.Definition.Id;
+            await _env.Supervisor.SetPluginAsync(id, new PluginChoice { Folder = $"\"{folder}\"" }, Ct);
+            var choice = Assert.Single(_env.Store.LoadAll().Single().Plugins);
+            Assert.Equal(("Votes", "1.0.0", folder), (choice.Id, choice.Version, choice.Folder));
+
+            await StartAsync(server);
+            var loaded = LoadList(server).Single().Assembly;
+            Assert.StartsWith(_env.Store.DataDirectory(id), loaded);
+
+            // As a running server does. The build output has to stay free.
+            using (File.Open(loaded, FileMode.Open, FileAccess.Read, FileShare.Read))
+                Build("1.1.0");
+            Assert.Equal("1.0.0", File.ReadAllText(loaded));
+
+            await server.RestartAsync();
+            Assert.Equal("1.1.0", LoadList(server).Single().Version);
+            Assert.Equal("1.1.0", File.ReadAllText(loaded));
+
+            // Someone can still change the choice while a build has removed the DLL, and the next start says what's wrong.
+            File.Delete(Path.Combine(folder, place, "Votes.dll"));
+            choice.Required = true;
+            await _env.Supervisor.SetPluginAsync(id, choice, Ct);
+            await server.StopAsync();
+            await server.StartAsync(LaunchMode.Normal);
+            await TestEnvironment.WaitForAsync(server, ServerState.Failed);
+
+            await _env.Supervisor.RemovePluginAsync(id, "Votes");
+            await StartAsync(server);
+            Assert.False(File.Exists(loaded));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+
+        void Build(string version)
+        {
+            Directory.CreateDirectory(Path.Combine(folder, place));
+            File.WriteAllText(Path.Combine(folder, "plugin.json"), JsonSerializer.Serialize(new PluginManifest { Id = "Votes", Name = "Votes", Version = version, Game = "fake", Server = "Votes.dll" }));
+            File.WriteAllText(Path.Combine(folder, place, "Votes.dll"), version);
+        }
+    }
+
+    [Theory]
+    [InlineData(@"Votes", "whole path")]
+    [InlineData(@"\\other\share\Votes", "whole path")]
+    [InlineData(@"C:\no such folder\Votes", "There is no folder")]
+    [InlineData(@"C:\Windows", "has no plugin.json")]
+    public async Task FolderThatCannotBeUsed_IsRefused(string folder, string reason)
+    {
+        var server = await _env.CreateAsync();
+        var error = await Assert.ThrowsAsync<GameOperationException>(() => _env.Supervisor.SetPluginAsync(server.Definition.Id, new PluginChoice { Folder = folder }, Ct));
+        Assert.Contains(reason, error.Message);
+        Assert.Empty(server.Definition.Plugins);
+    }
+
     [Fact]
     public async Task PackageThatIsNotTheChosenOne_IsRefused()
     {

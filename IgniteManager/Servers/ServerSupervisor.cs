@@ -187,8 +187,11 @@ public sealed class ServerSupervisor(
         if (!server.Game.Descriptor.SupportsPlugins)
             throw new GameOperationException($"{server.Game.Descriptor.Name} doesn't support plugins.");
 
-        // Downloaded right away, so a problem shows to whoever chose it instead of at the next start.
-        await plugins.FetchAsync(plugin, ct);
+        // Fetched right away, so a problem shows to whoever chose it instead of at the next start. A folder that is
+        // already in use may be in the middle of a build, and that doesn't matter until then.
+        var isNew = plugin.Folder.Length == 0 || !server.Definition.Plugins.Any(p => p.Id == plugin.Id && p.Folder == plugin.Folder);
+        if (isNew)
+            plugin = await plugins.FetchAsync(plugin, server.Definition.GameId, ct);
         await ChangePluginsAsync(server, all =>
         {
             var index = all.FindIndex(p => p.Id == plugin.Id);

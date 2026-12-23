@@ -86,6 +86,7 @@ namespace IgniteWebUI
 
             var plugins = pluginDirectory == null ? [] : WebPlugins.Load(pluginDirectory, builder.Services);
             var webParts = new WebParts(dataDirectory);
+            plugins.ForEach(webParts.AddFromFolder);
             plugins.AddRange(webParts.Load(builder.Services));
             builder.Services.AddSingleton(webParts);
 
