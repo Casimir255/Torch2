@@ -8,6 +8,29 @@ namespace IgniteAPI.Models.SE1
 
         /// <summary>Shows a text in the game's chat. The answer is the number of players online.</summary>
         public const string Announce = "announce";
+
+        /// <summary>
+        /// Asked by the server: where the files of these Steam mods are. Its payload is a list of
+        /// <see cref="ModVersion"/>, and the answer is a list of <see cref="ModFiles"/>. The manager downloads what it
+        /// doesn't have, and leaves out mods it can't get.
+        /// </summary>
+        public const string GetMods = "mods.get";
+    }
+
+    public class ModVersion
+    {
+        public ulong Id { get; set; }
+
+        /// <summary>When its author last changed it, in seconds since 1970.</summary>
+        public long Updated { get; set; }
+    }
+
+    public class ModFiles
+    {
+        public ulong Id { get; set; }
+
+        /// <summary>The mod's folder, or its file for old mods that are one packed file.</summary>
+        public string Path { get; set; } = "";
     }
 
     public class WorldCopyRequest

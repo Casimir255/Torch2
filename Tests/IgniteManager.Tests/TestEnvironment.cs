@@ -13,7 +13,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace IgniteManager.Tests;
 
 /// <summary>A game with a link, run by the FakeGameHost process.</summary>
-internal class FakeGame : IGameModule, IWorldBackups
+internal class FakeGame : IGameModule, IWorldBackups, IServerRequests
 {
     public string? Version { get; set; }
     public bool HasNewMods { get; set; }
@@ -111,6 +111,14 @@ internal class FakeGame : IGameModule, IWorldBackups
     public string? GetInstalledVersion(ServerContext server) => Version;
 
     public bool UpdatesOnStart(ServerContext server) => true;
+
+    public async Task<object?> AnswerAsync(
+        ServerContext server, string name, JsonElement payload, IProgress<string> progress, CancellationToken ct)
+    {
+        progress.Report("Working on it");
+        await Task.Yield();
+        return name == "double" ? payload.GetInt32() * 2 : throw new GameOperationException("No.");
+    }
 }
 
 internal sealed class TestEnvironment : IAsyncDisposable
@@ -138,7 +146,7 @@ internal sealed class TestEnvironment : IAsyncDisposable
         var installs = new InstallUsage();
         Store = new ServerStore(Config, NullLogger<ServerStore>.Instance);
         var supervisor = new ServerSupervisor(
-            [Game, new SE1GameModule(Config, null!, installs), .. apps.Select(a => new AppGameModule(a))],
+            [Game, new SE1GameModule(Config, null!, installs, null!), .. apps.Select(a => new AppGameModule(a))],
             Store,
             installs,
             new ServerOptions

@@ -48,6 +48,19 @@ public sealed class ServerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Server_CanAskTheManager()
+    {
+        var server = await _env.CreateAsync();
+        await server.StartAsync(LaunchMode.Normal);
+        await WaitForAsync(server, ServerState.Running);
+
+        var link = server.CreateContext().Link!;
+        Assert.Equal(42, (await link.RequestAsync("ask", "double", Ct)).GetInt32());
+        var error = await Assert.ThrowsAsync<GameOperationException>(() => link.RequestAsync("ask", "nonsense", Ct));
+        Assert.Equal("No.", error.Message);
+    }
+
+    [Fact]
     public async Task SetupMode_OpensThenStartsTheGameInTheSameProcess()
     {
         var server = await _env.CreateAsync();

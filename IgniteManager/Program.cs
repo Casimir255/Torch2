@@ -62,6 +62,8 @@ public static class Program
         builder.Services.AddSingleton<ServerStore>();
         builder.Services.AddSingleton<InstallUsage>();
         builder.Services.AddSingleton<SteamCmd>();
+        builder.Services.AddSingleton<IWorkshop>(services => services.GetRequiredService<SteamCmd>());
+        builder.Services.AddSingleton<SE1ModStore>();
 
         // A new game is one more line here.
         builder.Services.AddSingleton<IGameModule, SE1GameModule>();

@@ -4,6 +4,7 @@ using IgniteAPI.Links;
 using IgniteAPI.Machines;
 using IgniteAPI.Models;
 using IgniteAPI.Models.SE1;
+using IgniteSE1.Patches;
 using InstanceUtils.Logging;
 using InstanceUtils.Services;
 using InstanceUtils.Services.Commands.Contexts;
@@ -47,6 +48,7 @@ namespace IgniteSE1.Services
             if (_link.Client == null)
                 return;
 
+            SharedModsPatch.Manager = _link.Client;
             _link.Client.RequestReceived = HandleRequestAsync;
             _link.Client.Connected = SendEverything;
             _worlds.WorldsChanged += all => _link.Send(ServerEvents.Worlds, all);

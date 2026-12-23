@@ -64,6 +64,9 @@ link.RequestReceived = async (name, payload) =>
                 File.Copy(file, Path.Combine(payload.GetProperty("destination").GetString()!, Path.GetFileName(file)));
             return null;
 
+        case "ask":
+            return await link.RequestAsync(payload.GetString()!, 21);
+
         case "announce":
             link.Send("announced", payload);
             return 2;

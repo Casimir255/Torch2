@@ -431,7 +431,7 @@ public sealed class ManagedServer(
             _exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             if (spec.UsesLink)
             {
-                _link = new ServerLinkHost(saved.Pipe, saved.Token, OnLinkEvent, logger);
+                _link = new ServerLinkHost(saved.Pipe, saved.Token, OnLinkEvent, OnLinkRequestAsync, logger);
                 _link.Start();
             }
         }
@@ -543,6 +543,41 @@ public sealed class ManagedServer(
         }
 
         EventRaised?.Invoke(new ServerEvent { ServerId = definition.Id, Name = name, Payload = payload });
+    }
+
+    private async Task<object?> OnLinkRequestAsync(string name, JsonElement payload, CancellationToken ct)
+    {
+        if (game is not IServerRequests requests)
+            throw new GameOperationException("This game's servers can't ask the manager for anything.");
+
+        string? before;
+        lock (_sync)
+            before = _message;
+        try
+        {
+            return await requests.AnswerAsync(CreateContext(), name, payload, new DirectProgress(ShowWhileStarting), ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogError(ex, "Couldn't answer '{Request}' from {Server}", name, definition.Name);
+            throw;
+        }
+        finally
+        {
+            ShowWhileStarting(before);
+        }
+    }
+
+    private void ShowWhileStarting(string? message)
+    {
+        lock (_sync)
+        {
+            if (_state != ServerState.Starting || _message == message)
+                return;
+            _message = message;
+        }
+
+        NotifyChanged();
     }
 
     private async Task PumpOutputAsync(StreamReader reader, string level)

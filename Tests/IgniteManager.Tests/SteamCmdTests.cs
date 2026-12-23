@@ -27,6 +27,13 @@ public class SteamCmdTests
         Assert.Equal(expected, SteamCmd.WithoutTime(line));
 
     [Fact]
+    public void BuildItemArguments_GoesOnAfterAnItemThatFails() =>
+        Assert.Equal(
+            "+@ShutdownOnFailedCommand 0 +@NoPromptForPassword 1 +force_install_dir X +login anonymous "
+            + "+workshop_download_item 244850 1 +workshop_download_item 244850 2 +quit",
+            string.Join(' ', SteamCmd.BuildItemArguments(244850, [1, 2], "X")));
+
+    [Fact]
     public void LogFollower_ReturnsOnlyNewWholeLines()
     {
         var path = Path.GetTempFileName();

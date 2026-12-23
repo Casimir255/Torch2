@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using IgniteAPI.Games;
 using IgniteAPI.Links;
+using IgniteAPI.Machines;
 using IgniteAPI.Models.SE1;
 using IgniteManager.Configs;
 using IgniteManager.Servers;
@@ -10,7 +11,7 @@ using IgniteManager.Steam;
 namespace IgniteManager.Games.SE1;
 
 /// <summary>Space Engineers. Each server is an IgniteSE1 process, which loads the game and talks back over the link.</summary>
-public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGameMods, IWorldBackups
+public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGameMods, IWorldBackups, IServerRequests
 {
     private const int DedicatedServerAppId = 298740;
     private const string World = "world";
@@ -32,15 +33,17 @@ public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGame
     private readonly ManagerConfig _config;
     private readonly SteamCmd _steam;
     private readonly InstallUsage _installs;
+    private readonly SE1ModStore _mods;
 
     public GameDescriptor Descriptor { get; }
     public IReadOnlyList<IGameFeature> Features { get; }
 
-    public SE1GameModule(ManagerConfig config, SteamCmd steam, InstallUsage installs)
+    public SE1GameModule(ManagerConfig config, SteamCmd steam, InstallUsage installs, SE1ModStore mods)
     {
         _config = config;
         _steam = steam;
         _installs = installs;
+        _mods = mods;
         Features = SE1Features.Create();
 
         var reason = !OperatingSystem.IsWindows() ? "Space Engineers servers only run on Windows."
@@ -180,6 +183,14 @@ public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGame
         await server.Link.RequestAsync(LinkNames.Stop, null, ct);
         return true;
     }
+
+    public async Task<object?> AnswerAsync(
+        ServerContext server, string name, JsonElement payload, IProgress<string> progress, CancellationToken ct) => name switch
+    {
+        SE1Requests.GetMods => await _mods.GetAsync(
+            server.Id, payload.Deserialize<List<ModVersion>>(MachineProtocol.JsonOptions) ?? [], progress, server.WriteLog, ct),
+        _ => throw new GameOperationException($"The manager doesn't know the request '{name}'.")
+    };
 
     public IReadOnlyList<string> GetWorlds(ServerContext server) => new SE1ServerFolder(server.DataDirectory).GetWorldNames();
 

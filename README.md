@@ -62,6 +62,8 @@ Make a list once on the **Mod lists** page and use it for any world on any serve
 - Editing a list doesn't change any world. The worlds that use it are marked, and you choose when to update them.
 - Removing a mod also removes everything in the world that was built with it.
 
+The manager downloads each Steam mod once, into `Mods` in its data folder, and all its servers load that copy. A new version gets a folder of its own, so servers that are running keep theirs until they start again. Mods from mod.io, and mods the manager can't get, are still downloaded by each server.
+
 #### Updating from a version with profiles
 
 Stop your servers, then update the website, the manager and the `IgniteSE1` copy in `Hosts/SE1` together. When the manager starts, it converts each server once:
@@ -82,7 +84,7 @@ Without `--server`, commands go to the server started by hand from the same fold
 
 ### Adding a game
 
-Implement `IGameModule` from `IgniteAPI/Games` in the manager. It says which settings a server has, how to install it and how to start it, and the website builds its forms from that. Settings that live in the game's own files go through `IGameSettings`, and anything only one game can do is an `IGameFeature`. A game server that uses `LinkClient` from `IgniteAPI/Links` can also report its state and log and take commands. Programs that need none of this can be listed under `apps` in the manager's settings file instead.
+Implement `IGameModule` from `IgniteAPI/Games` in the manager. It says which settings a server has, how to install it and how to start it, and the website builds its forms from that. Settings that live in the game's own files go through `IGameSettings`, and anything only one game can do is an `IGameFeature`. A game server that uses `LinkClient` from `IgniteAPI/Links` can also report its state and log and take commands. It can ask the manager for things too, which the module answers through `IServerRequests`. Programs that need none of this can be listed under `apps` in the manager's settings file instead.
 
 
 ### Adding a dashboard widget

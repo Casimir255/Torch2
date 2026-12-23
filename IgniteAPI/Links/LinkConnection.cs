@@ -42,7 +42,7 @@ namespace IgniteAPI.Links
             try
             {
                 if (_closed)
-                    throw new GameOperationException("The server isn't connected.");
+                    throw new GameOperationException("The other end isn't connected.");
 
                 using (ct.Register(() => answer.TrySetCanceled()))
                 {
@@ -69,7 +69,7 @@ namespace IgniteAPI.Links
             {
                 _closed = true;
                 foreach (var waiting in _pending.Values)
-                    waiting.TrySetException(new GameOperationException("The server disconnected before it answered."));
+                    waiting.TrySetException(new GameOperationException("The connection closed before the answer came."));
             }
         }
 
@@ -125,7 +125,7 @@ namespace IgniteAPI.Links
             try
             {
                 if (RequestReceived == null)
-                    throw new GameOperationException("This server doesn't accept requests.");
+                    throw new GameOperationException("Requests aren't accepted here.");
 
                 response.Payload = ToElement(await RequestReceived(request.Name, request.Payload).ConfigureAwait(false));
             }

@@ -285,6 +285,7 @@
     <Compile Include="Configs\IgniteSE1Cfg.cs" />
     <Compile Include="Patches\KeenLogPatch.cs" />
     <Compile Include="Patches\LastSessionPatch.cs" />
+    <Compile Include="Patches\SharedModsPatch.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Services\GameChatService.cs" />

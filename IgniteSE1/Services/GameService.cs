@@ -1,6 +1,7 @@
 using EmptyKeys.UserInterface.Generated.StoreBlockView_Bindings;
 using HarmonyLib;
 using IgniteSE1.Configs;
+using IgniteSE1.Patches;
 using InstanceUtils.Models;
 using InstanceUtils.Services;
 using InstanceUtils.Services.WebPanel;
@@ -55,6 +56,7 @@ namespace IgniteSE1.Services
         private WorldManager _worlds;
         private SteamService _steamService;
         private ServerStateService _serverState;
+        private readonly PatchService _patches;
 
 
         private string DedicatedServer64;
@@ -73,12 +75,13 @@ namespace IgniteSE1.Services
 
         
 
-        public GameService(ConfigService configs, WorldManager worlds, SteamService steam, ServerStateService serverState) 
+        public GameService(ConfigService configs, WorldManager worlds, SteamService steam, ServerStateService serverState, PatchService patches)
         {
             _configs = configs;
             _worlds = worlds;
             _steamService = steam;
             _serverState = serverState;
+            _patches = patches;
            
             DedicatedServer64 = Path.Combine(_steamService.GameInstallDir, "DedicatedServer64");
         }
@@ -271,6 +274,7 @@ namespace IgniteSE1.Services
             m_userDataPath.SetValue(null, Game_UserDataPath);
             m_modsPath.SetValue(null, Game_ModsPath);
             m_worldsPath.SetValue(null, Game_WorldsPath);
+            SharedModsPatch.Apply(_patches.Harmony);
 
             //Not sure if below is needed
             Directory.CreateDirectory(Game_ModsPath);

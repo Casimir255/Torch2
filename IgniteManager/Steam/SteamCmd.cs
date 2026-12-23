@@ -7,8 +7,8 @@ using IgniteManager.Configs;
 
 namespace IgniteManager.Steam;
 
-/// <summary>Downloads SteamCMD when it is missing, and uses it to install dedicated servers.</summary>
-public partial class SteamCmd(ManagerConfig config, IHttpClientFactory httpClients, ILogger<SteamCmd> logger)
+/// <summary>Downloads SteamCMD when it is missing, and uses it to install dedicated servers and mods.</summary>
+public partial class SteamCmd(ManagerConfig config, IHttpClientFactory httpClients, ILogger<SteamCmd> logger) : IWorkshop
 {
     // SteamCMD can't run twice from the same folder.
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -39,33 +39,56 @@ public partial class SteamCmd(ManagerConfig config, IHttpClientFactory httpClien
                 progress.Report(text);
         }
 
-        progress.Report("Waiting for SteamCMD");
+        var result = await RunAsync(
+            BuildArguments(appId, folder, branch, branchPassword), folder, line => IsSuccess(line, appId), progress, OnLine, ct);
+        if (!result.Succeeded)
+        {
+            throw new GameOperationException(
+                $"Steam couldn't install the game (exit code {result.ExitCode}). {result.LastError}".TrimEnd());
+        }
+    }
+
+    public async Task DownloadItemsAsync(
+        int appId, IReadOnlyCollection<ulong> items, string folder, Action<string> output, CancellationToken ct)
+    {
+        void OnLine(string line)
+        {
+            logger.LogInformation("SteamCMD: {Line}", line);
+            output(line);
+        }
+
+        // The result says nothing about single items.
+        await RunAsync(BuildItemArguments(appId, items, folder), folder, _ => false, null, OnLine, ct);
+    }
+
+    /// <summary>Runs SteamCMD when nothing else is using it, and downloads it first when it is missing.</summary>
+    private async Task<RunResult> RunAsync(
+        List<string> arguments, string folder, Func<string, bool> isSuccess, IProgress<string>? progress,
+        Action<string> onLine, CancellationToken ct)
+    {
+        progress?.Report("Waiting for SteamCMD");
         await _gate.WaitAsync(ct);
         try
         {
             if (!File.Exists(Executable))
             {
-                progress.Report("Downloading SteamCMD");
-                OnLine("Downloading SteamCMD");
+                progress?.Report("Downloading SteamCMD");
+                onLine("Downloading SteamCMD");
                 await DownloadAsync(ct);
             }
 
             Directory.CreateDirectory(folder);
-            progress.Report("Checking for updates");
-            var arguments = BuildArguments(appId, folder, branch, branchPassword);
-            var result = await RunAsync(arguments, appId, OnLine, ct);
+            progress?.Report("Checking for updates");
+            var result = await RunProcessAsync(arguments, isSuccess, onLine, ct);
             if (!result.Succeeded && result.ExitCode == UpdatedItselfExitCode)
             {
                 logger.LogInformation("SteamCMD ended with exit code {Code}, trying once more", result.ExitCode);
-                result = await RunAsync(arguments, appId, OnLine, ct);
+                result = await RunProcessAsync(arguments, isSuccess, onLine, ct);
             }
 
-            if (result.Succeeded)
-                return;
-
-            logger.LogError("SteamCMD ended with exit code {Code}. {Error}", result.ExitCode, result.LastError);
-            throw new GameOperationException(
-                $"Steam couldn't install the game (exit code {result.ExitCode}). {result.LastError}".TrimEnd());
+            if (!result.Succeeded)
+                logger.LogError("SteamCMD ended with exit code {Code}. {Error}", result.ExitCode, result.LastError);
+            return result;
         }
         finally
         {
@@ -88,6 +111,22 @@ public partial class SteamCmd(ManagerConfig config, IHttpClientFactory httpClien
         arguments.AddRange(["-beta", string.IsNullOrWhiteSpace(branch) ? "public" : branch]);
         if (!string.IsNullOrWhiteSpace(branchPassword))
             arguments.AddRange(["-betapassword", branchPassword]);
+        arguments.Add("+quit");
+        return arguments;
+    }
+
+    internal static List<string> BuildItemArguments(int appId, IEnumerable<ulong> items, string folder)
+    {
+        // One item that can't be downloaded doesn't stop the others.
+        List<string> arguments =
+        [
+            "+@ShutdownOnFailedCommand", "0",
+            "+@NoPromptForPassword", "1",
+            "+force_install_dir", folder,
+            "+login", "anonymous"
+        ];
+        foreach (var item in items)
+            arguments.AddRange(["+workshop_download_item", appId.ToString(), item.ToString()]);
         arguments.Add("+quit");
         return arguments;
     }
@@ -125,8 +164,8 @@ public partial class SteamCmd(ManagerConfig config, IHttpClientFactory httpClien
     [GeneratedRegex(@"^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\]")]
     private static partial Regex LogTime();
 
-    private async Task<RunResult> RunAsync(
-        List<string> arguments, int appId, Action<string> onLine, CancellationToken ct)
+    private async Task<RunResult> RunProcessAsync(
+        List<string> arguments, Func<string, bool> isSuccess, Action<string> onLine, CancellationToken ct)
     {
         var info = new ProcessStartInfo(Executable)
         {
@@ -162,7 +201,7 @@ public partial class SteamCmd(ManagerConfig config, IHttpClientFactory httpClien
                     held.Add(line);
                 if (line.StartsWith("Error", StringComparison.OrdinalIgnoreCase))
                     lastError = line;
-                installed |= IsSuccess(line, appId);
+                installed |= isSuccess(line);
             }
 
             await process.WaitForExitAsync(ct);
