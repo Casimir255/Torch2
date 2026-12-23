@@ -52,6 +52,19 @@ To keep the manager running in the background:
 - **Windows** (as administrator): `sc.exe create IgniteManager binPath= "C:\Ignite\IgniteManager.exe" start= auto`
 - **Linux**: a systemd unit with `Type=notify` and `ExecStart=/opt/ignite/IgniteManager`. If you set `stopServersOnExit: false`, add `KillMode=process`, or systemd ends the servers together with the manager.
 
+### The manager's window
+
+Type one of these in the manager's window and press Enter:
+
+- `status` shows the servers and what they are doing.
+- `stop` stops all servers safely, so worlds are saved. It also cancels restarts that are waiting after a crash.
+- `kill` ends all servers at once, without saving. It asks first, and only `yes` within 30 seconds does it. It also works while `stop` is waiting for a server.
+- `help` lists the commands.
+
+They only affect servers of this manager. The manager keeps running afterwards, so you can start servers again from the website. Ctrl+C closes the manager, which also stops its servers safely unless `stopServersOnExit` is false. Closing the window ends only the manager: its servers keep running, and it finds them again when it starts.
+
+A manager without a window, such as a service, takes no commands. In a container they work when it was started with `-it`, through `docker attach`.
+
 ### Docker
 
 The files are in the `Docker` folder. Run these commands in the repository's main folder.

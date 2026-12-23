@@ -28,6 +28,12 @@ public sealed class ManagedServer(
     // Counting checks instead of time keeps a computer that slept from looking like a frozen game.
     private const int FreezeChecks = 12;
 
+    // On Linux, Ctrl+C and closing the terminal also reach the servers, which ends them before they can save. A session
+    // of their own keeps them out of it. setsid becomes the server, so the process id stays the same.
+    private static readonly string? OwnSessionCommand = OperatingSystem.IsWindows()
+        ? null
+        : new[] { "/usr/bin/setsid", "/bin/setsid" }.FirstOrDefault(File.Exists);
+
     // Only one of start, stop and restart works on the server at a time.
     private readonly SemaphoreSlim _lifecycle = new(1, 1);
     private readonly object _sync = new();
@@ -45,6 +51,7 @@ public sealed class ManagedServer(
     private string? _runningWorld;
     private List<PluginReport> _pluginReports = [];
     private bool _stopRequested;
+    private int _stopRequests;
     private bool _detached;
     private DateTime _startedUtc;
     private int _failedStarts;
@@ -179,7 +186,11 @@ public sealed class ManagedServer(
 
     /// <summary>Installs and starts the server. Failures end up in the server's state.</summary>
     /// <param name="keepTrying">For starts that nobody is watching: a failed start is tried again later.</param>
-    public async Task StartAsync(LaunchMode mode, bool update = true, bool keepTrying = false, CancellationToken cancelled = default)
+    public Task StartAsync(LaunchMode mode, bool update = true, bool keepTrying = false, CancellationToken cancelled = default) =>
+        StartAsync(mode, update, keepTrying, null, cancelled);
+
+    /// <param name="stopRequests">The second half of a restart passes what it saw at the beginning, so a stop in between counts.</param>
+    private async Task StartAsync(LaunchMode mode, bool update, bool keepTrying, int? stopRequests, CancellationToken cancelled)
     {
         await _lifecycle.WaitAsync();
         try
@@ -197,6 +208,8 @@ public sealed class ManagedServer(
             CancellationToken ct;
             lock (_sync)
             {
+                if (stopRequests != null && stopRequests != _stopRequests)
+                    return;
                 _startCancellation.Cancel(); // A restart that is still waiting isn't needed any more.
                 _startCancellation = new CancellationTokenSource();
                 ct = _startCancellation.Token;
@@ -280,7 +293,13 @@ public sealed class ManagedServer(
         }
     });
 
-    public async Task StopAsync()
+    public Task StopAsync()
+    {
+        CountStopRequest();
+        return StopForNowAsync();
+    }
+
+    private async Task StopForNowAsync()
     {
         CancelStart();
         await _lifecycle.WaitAsync();
@@ -306,6 +325,7 @@ public sealed class ManagedServer(
             ServerState.Ready => LaunchMode.Setup,
             _ => null
         };
+        var stopRequests = StopRequests;
         try
         {
             CancelStart();
@@ -325,7 +345,7 @@ public sealed class ManagedServer(
         finally
         {
             if (mode != null)
-                await StartAsync(mode.Value);
+                await StartAsync(mode.Value, update: true, keepTrying: false, stopRequests, CancellationToken.None);
         }
     }
 
@@ -362,13 +382,15 @@ public sealed class ManagedServer(
     /// <param name="keepTrying">For restarts that nobody is watching: a failed start is tried again later.</param>
     public async Task RestartAsync(bool keepTrying = false)
     {
-        await StopAsync();
-        await StartAsync(LaunchMode.Normal, keepTrying: keepTrying);
+        var stopRequests = StopRequests;
+        await StopForNowAsync();
+        await StartAsync(LaunchMode.Normal, update: true, keepTrying, stopRequests, CancellationToken.None);
     }
 
     /// <summary>Ends the process at once, even while another operation is waiting for it.</summary>
     public void Kill()
     {
+        CountStopRequest();
         CancelStart();
         EndProcess();
     }
@@ -450,7 +472,8 @@ public sealed class ManagedServer(
         Directory.CreateDirectory(context.DataDirectory);
         var spec = game.CreateLaunch(context, mode);
 
-        var info = new ProcessStartInfo(spec.FileName)
+        var ownSession = OwnSessionCommand is { } command && File.Exists(spec.FileName) ? command : null;
+        var info = new ProcessStartInfo(ownSession ?? spec.FileName)
         {
             WorkingDirectory = spec.WorkingDirectory.Length > 0 ? spec.WorkingDirectory : context.DataDirectory,
             UseShellExecute = false,
@@ -459,6 +482,8 @@ public sealed class ManagedServer(
             RedirectStandardOutput = !spec.UsesLink,
             RedirectStandardError = !spec.UsesLink
         };
+        if (ownSession != null)
+            info.ArgumentList.Add(spec.FileName);
         foreach (var argument in spec.Arguments)
             info.ArgumentList.Add(argument);
         foreach (var (key, value) in spec.Environment)
@@ -760,6 +785,17 @@ public sealed class ManagedServer(
             Name = ServerEvents.Log,
             Payload = JsonSerializer.SerializeToElement(line, MachineProtocol.JsonOptions)
         });
+    }
+
+    private int StopRequests
+    {
+        get { lock (_sync) return _stopRequests; }
+    }
+
+    private void CountStopRequest()
+    {
+        lock (_sync)
+            _stopRequests++;
     }
 
     private void CancelStart()
