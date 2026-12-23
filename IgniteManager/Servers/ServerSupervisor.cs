@@ -77,13 +77,46 @@ public sealed class ServerSupervisor(
         if (config.StopServersOnExit)
         {
             logger.LogInformation("Stopping all servers");
-            await Task.WhenAll(_servers.Values.Where(s => s.IsActive).Select(s => s.StopAsync()));
+            await StopAllAsync();
             return;
         }
 
         foreach (var server in _servers.Values)
             server.Detach();
     }
+
+    /// <summary>Stops every server safely, and cancels starts that are still waiting after a crash.</summary>
+    public Task StopAllAsync() => ForAllAsync(server => server.StopAsync());
+
+    /// <summary>Ends every server at once, without saving, even while it is stopping.</summary>
+    public Task KillAllAsync() => ForAllAsync(async server =>
+    {
+        server.Kill();
+
+        // One that was just being launched gets its process a moment later.
+        for (var i = 0; i < 20 && server.IsActive; i++)
+        {
+            await Task.Delay(500);
+            if (server.IsActive)
+                server.Kill();
+        }
+
+        // Its state still says that it starts again soon.
+        if (server.State == ServerState.Crashed)
+            await server.StopAsync();
+    });
+
+    private Task ForAllAsync(Func<ManagedServer, Task> action) => Task.WhenAll(_servers.Values.Select(async server =>
+    {
+        try
+        {
+            await action(server);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Couldn't stop {Server}", server.Definition.Name);
+        }
+    }));
 
     public ManagedServer Get(string serverId) =>
         _servers.TryGetValue(serverId, out var server)

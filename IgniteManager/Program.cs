@@ -9,6 +9,7 @@ using IgniteManager.Performance;
 using IgniteManager.Plugins;
 using IgniteManager.Servers;
 using IgniteManager.Steam;
+using IgniteManager.Terminal;
 using NLog;
 using NLog.Extensions.Logging;
 
@@ -43,11 +44,11 @@ public static class Program
         }
 
         using (dataLock)
-            await BuildHost(config, PanelIdentity.Load()).RunAsync();
+            await BuildHost(config, PanelIdentity.Load(), readTerminal: true).RunAsync();
         return 0;
     }
 
-    internal static IHost BuildHost(ManagerConfig config, PanelIdentity? identity, ServerOptions? options = null)
+    internal static IHost BuildHost(ManagerConfig config, PanelIdentity? identity, ServerOptions? options = null, bool readTerminal = false)
     {
         options ??= new ServerOptions { StopTimeout = TimeSpan.FromSeconds(config.StopTimeoutSeconds) };
 
@@ -81,6 +82,10 @@ public static class Program
         builder.Services.AddSingleton<ServerSupervisor>();
         builder.Services.AddSingleton<BackupStore>();
         builder.Services.AddSingleton<BackupService>();
+
+        // Services stop in the opposite order, so "kill" still works while a closing manager waits for its servers.
+        if (readTerminal)
+            builder.Services.AddHostedService<TerminalService>();
 
         // Before the supervisor, which starts servers at once, and those starts may need a backup first.
         builder.Services.AddHostedService(services => services.GetRequiredService<BackupService>());
