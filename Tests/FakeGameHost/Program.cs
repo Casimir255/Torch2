@@ -83,6 +83,10 @@ link.RequestReceived = async (name, payload) =>
         case "restart me":
             return await link.RequestAsync(LinkNames.Restart, null);
 
+        case LinkNames.Alive:
+            link.Send(LinkNames.Alive, payload);
+            return null;
+
         case "announce":
             link.Send("announced", payload);
             return 2;

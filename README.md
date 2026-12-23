@@ -74,7 +74,21 @@ Stop your servers, then update the website, the manager and the `IgniteSE1` copy
 - Every other profile becomes a server of its own, stopped, with a copy of its world and a free port.
 - The old profiles move to `Backups` in the server's data folder. No world is changed or removed.
 
+### Restarts
+
+A server's **Settings** page has a restart schedule: every so many hours, or at fixed times of the day. Players are warned in the chat first. The game's own restart setting is off while the manager runs the server.
+
+The manager also restarts a server after a crash, and when the game stops responding for 3 minutes. Turn that off for a server, and it only tells you. A server with a debugger attached is never seen as frozen.
+
+### Backups
+
+The manager backs up the active world while the server runs, and before game updates and mod changes. The **Backups** page goes back to one of them.
+
+Set a second backup folder there to get a copy of each backup on another drive or computer. If the manager runs as a Windows service, its account needs access to that folder. To use the copies after losing the first folder, copy the zip files to `Backups/<server's id>` in the manager's data folder.
+
 ### Console commands
+
+The **Console** page has a box to run commands on that server. `help` lists them.
 
 `IgniteSE1.exe` can also send commands to a Space Engineers server that is already running, whether the manager or you started it. Run it on the same machine:
 

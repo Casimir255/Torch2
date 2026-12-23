@@ -259,6 +259,69 @@ public sealed class BackupTests : IAsyncDisposable
         Assert.False(Directory.Exists(_env.BackupStore.Folder(second.Definition.Id)));
     }
 
+    private string Second => Path.Combine(_env.Folder, "second");
+
+    private string[] Copies(ManagedServer server) => Directory.Exists(_env.BackupStore.CopyFolder(server.Definition.Id, Second))
+        ? [.. Directory.GetFiles(_env.BackupStore.CopyFolder(server.Definition.Id, Second), "*.zip").Select(f => Path.GetFileNameWithoutExtension(f)).Order()]
+        : [];
+
+    [Fact]
+    public async Task SecondFolder_GetsEveryBackup_AndSurvivesLosingTheFirst()
+    {
+        var server = await CreateWithWorldAsync();
+        var id = server.Definition.Id;
+        var first = await BackUpAsync(server);
+        _backups.SaveOptions(id, new BackupOptions { SecondFolder = Second });
+        await WaitAsync(() => Copies(server).Length == 1, "the copy of the backup that was there");
+        var second = await BackUpAsync(server);
+        await WaitAsync(() => Copies(server).Length == 2, "the copy of the new backup");
+
+        _backups.Delete(id, second.Id);
+        await WaitAsync(() => Copies(server).Length == 1, "the copy to go too");
+        Assert.Equal([first.Id], Copies(server));
+
+        // As if the first folder's drive broke. Its copy stays, and gets company.
+        File.Delete(_env.BackupStore.ZipPath(id, first));
+        await BackUpAsync(server);
+        await WaitAsync(() => Copies(server).Length == 2, "both copies");
+        Assert.Contains(first.Id, Copies(server));
+
+        // Copies are normal backups again once they are put back.
+        File.Copy(Path.Combine(_env.BackupStore.CopyFolder(id, Second), first.Id + ".zip"), _env.BackupStore.ZipPath(id, first));
+        Assert.Contains(Status(server).Backups, b => b.Id == first.Id);
+
+        await _backups.DeleteServerAsync(id, deleteBackups: true);
+        await WaitAsync(() => !Directory.Exists(_env.BackupStore.CopyFolder(id, Second)), "all copies to go");
+    }
+
+    [Fact]
+    public async Task SecondFolder_ThatStopsWorking_DoesntFailTheBackup()
+    {
+        var server = await CreateWithWorldAsync();
+        _backups.SaveOptions(server.Definition.Id, new BackupOptions { SecondFolder = Second });
+        await WaitAsync(() => Directory.Exists(_env.BackupStore.CopyFolder(server.Definition.Id, Second)), "the first copy");
+        await Task.Delay(300);
+        Directory.Delete(Second, recursive: true);
+        File.WriteAllText(Second, "in the way");
+
+        await BackUpAsync(server);
+        await WaitAsync(() => Status(server).CopyProblem != null, "the problem");
+        Assert.Single(Status(server).Backups);
+
+        File.Delete(Second);
+        await BackUpAsync(server);
+        await WaitAsync(() => Status(server).CopyProblem == null && Copies(server).Length == 2, "both copies");
+    }
+
+    [Fact]
+    public async Task SecondFolder_HasToBeUsable()
+    {
+        var id = (await CreateWithWorldAsync()).Definition.Id;
+        foreach (var folder in new[] { "backups", Path.Combine(_env.Folder, "Backups"), Path.Combine(_env.Folder, "Backups", "x") })
+            Assert.Throws<GameOperationException>(() => _backups.SaveOptions(id, new BackupOptions { SecondFolder = folder }));
+        Assert.Equal("", _backups.GetStatus(id).Options.SecondFolder);
+    }
+
     [Fact]
     public async Task List_SurvivesALostDescription()
     {

@@ -158,6 +158,7 @@ internal sealed class TestEnvironment : IAsyncDisposable
             {
                 PlayerWarning = TimeSpan.FromMilliseconds(100),
                 StopTimeout = TimeSpan.FromSeconds(2),
+                FrozenAfter = TimeSpan.FromMilliseconds(600),
                 RestartDelays = [TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(100)],
                 StartRetryDelays = [TimeSpan.FromMilliseconds(100)]
             },

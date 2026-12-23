@@ -38,9 +38,10 @@ public class BackupStore(ManagerConfig config, ILogger<BackupStore> logger)
     public void SaveState(string serverId, BackupState state) => Write(Path.Combine(Folder(serverId), StateFile), state);
 
     /// <summary>Newest first.</summary>
-    public List<WorldBackup> List(string serverId)
+    public List<WorldBackup> List(string serverId) => ListIn(Folder(serverId));
+
+    private List<WorldBackup> ListIn(string folder)
     {
-        var folder = Folder(serverId);
         var backups = new List<WorldBackup>();
         if (!Directory.Exists(folder))
             return backups;
@@ -102,6 +103,114 @@ public class BackupStore(ManagerConfig config, ILogger<BackupStore> logger)
         if (Directory.Exists(Folder(serverId)))
             Directory.Delete(Folder(serverId), recursive: true);
     }
+
+    #region Second folder
+
+    /// <summary>Each server has its own folder in the second one, just like in the first.</summary>
+    public string CopyFolder(string serverId, string secondFolder) => Path.Combine(secondFolder, Path.GetFileName(Folder(serverId)));
+
+    /// <summary>Finds out now, and not at the first backup, whether the folder can be used.</summary>
+    public string CheckSecondFolder(string folder)
+    {
+        folder = folder.Trim();
+        if (folder.Length == 0)
+            return "";
+        if (!Path.IsPathFullyQualified(folder))
+            throw new GameOperationException("Write the folder's whole path.");
+
+        folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        var first = Path.GetFullPath(Path.Combine(config.FullDataDirectory, "Backups"));
+        if ((folder + Path.DirectorySeparatorChar).StartsWith(first + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new GameOperationException("The backups are already in that folder. Choose one on another drive or computer.");
+
+        try
+        {
+            Directory.CreateDirectory(folder);
+            var test = Path.Combine(folder, $"{Guid.NewGuid():N}.tmp");
+            File.WriteAllText(test, "");
+            File.Delete(test);
+            return folder;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new GameOperationException($"The manager can't write to that folder: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Copies the backups that the second folder doesn't have yet. Copies whose backup is gone stay until the usual
+    /// rules remove them, so losing the first folder never empties the second one.
+    /// </summary>
+    public async Task CopyAsync(string serverId, string serverName, CancellationToken ct)
+    {
+        var state = LoadState(serverId);
+        var target = CopyFolder(serverId, state.Options.SecondFolder);
+        Directory.CreateDirectory(target);
+        foreach (var file in Directory.GetFiles(target, "*" + Partial))
+            File.Delete(file);
+
+        // The folder is named after an id, so this tells whose backups they are.
+        state.ServerName = serverName;
+        Write(Path.Combine(target, StateFile), state);
+
+        var backups = List(serverId);
+        var copies = ListIn(target).ToDictionary(b => b.Id);
+        foreach (var backup in backups)
+        {
+            var source = ZipPath(serverId, backup);
+            var path = Path.Combine(target, backup.Id + ".zip");
+            if (!copies.TryGetValue(backup.Id, out var copy))
+            {
+                try
+                {
+                    await using (var from = File.OpenRead(source))
+                    await using (var to = File.Create(path + Partial))
+                        await from.CopyToAsync(to, ct);
+                }
+                catch (FileNotFoundException) when (!File.Exists(source))
+                {
+                    continue; // It was removed meanwhile.
+                }
+
+                await BackupArchive.CheckAsync(path + Partial, null, ct);
+                FileTools.MoveOver(path + Partial, path);
+            }
+
+            if (copy == null || copy.Kept != backup.Kept || copy.Reason != backup.Reason)
+                Write(Path.ChangeExtension(path, ".json"), backup);
+        }
+
+        var current = backups.Select(b => b.Id).ToHashSet();
+        var all = ListIn(target);
+        foreach (var old in BackupRetention.Expired(all, state.Options.History, DateTime.UtcNow)
+                     .Concat(BackupRetention.OverLimit(all, state.Options.MaxGigabytes * (1L << 30)))
+                     .Where(b => !current.Contains(b.Id)).DistinctBy(b => b.Id))
+            DeleteCopy(serverId, state.Options.SecondFolder, old);
+    }
+
+    public void DeleteCopy(string serverId, string secondFolder, WorldBackup backup)
+    {
+        var path = Path.Combine(CopyFolder(serverId, secondFolder), backup.Id + ".zip");
+        if (!Directory.Exists(Path.GetDirectoryName(path)))
+            return;
+        File.Delete(path);
+        File.Delete(Path.ChangeExtension(path, ".json"));
+    }
+
+    /// <summary>Only removes backups. Anything else someone put in the folder stays.</summary>
+    public void DeleteAllCopies(string serverId, string secondFolder)
+    {
+        var folder = CopyFolder(serverId, secondFolder);
+        if (!Directory.Exists(folder))
+            return;
+        foreach (var copy in ListIn(folder))
+            DeleteCopy(serverId, secondFolder, copy);
+        File.Delete(Path.Combine(folder, StateFile));
+        if (!Directory.EnumerateFileSystemEntries(folder).Any())
+            Directory.Delete(folder);
+    }
+
+    #endregion
 
     /// <summary>Removes what an interrupted backup left behind.</summary>
     public void CleanUp(string serverId)

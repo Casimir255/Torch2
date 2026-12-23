@@ -50,6 +50,9 @@ namespace IgniteAPI.Machines
         public bool BeforeUpdates { get; set; } = true;
         public bool BeforeModChanges { get; set; } = true;
 
+        /// <summary>A folder on the server's machine that gets a copy of every backup, or empty for none.</summary>
+        public string SecondFolder { get; set; } = "";
+
         public static int UsualInterval(BackupHistory history) => history == BackupHistory.Light ? 180 : 60;
     }
 
@@ -73,6 +76,9 @@ namespace IgniteAPI.Machines
         public string? Problem { get; set; }
 
         public DateTime? ProblemUtc { get; set; }
+
+        /// <summary>Why the backups couldn't be copied to the second folder, until that works.</summary>
+        public string? CopyProblem { get; set; }
 
         /// <summary>The last restore, until it is dismissed or can't be undone any more.</summary>
         public RestoreRecord? LastRestore { get; set; }

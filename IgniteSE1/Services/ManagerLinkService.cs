@@ -12,8 +12,10 @@ using InstanceUtils.Services.Commands.Contexts;
 using InstanceUtils.Services.WebPanel;
 using Microsoft.Extensions.Hosting;
 using NLog;
+using Sandbox;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using System.Threading;
@@ -34,6 +36,7 @@ namespace IgniteSE1.Services
         private readonly WorldCopyService _copies;
         private readonly PluginHost _plugins;
         private readonly IServiceProvider _provider;
+        private volatile bool _gameThreadAsked;
 
         public ManagerLinkService(ManagerLink link, ConfigService configs, WorldManager worlds, ServerStateService serverState,
             CommandService commands, GameService game, GameChatService chat, WorldCopyService copies, PluginHost plugins, IServiceProvider provider)
@@ -73,8 +76,10 @@ namespace IgniteSE1.Services
                 while (!stoppingToken.IsCancellationRequested)
                 {
                     await Task.Delay(1000, stoppingToken);
-                    if (_serverState.CurrentServerStatus == ServerStatusEnum.Running)
-                        SendStatus();
+                    if (_serverState.CurrentServerStatus != ServerStatusEnum.Running)
+                        continue;
+                    SendStatus();
+                    AskGameThread();
                 }
             }
             catch (OperationCanceledException)
@@ -84,8 +89,26 @@ namespace IgniteSE1.Services
             await running;
         }
 
+        /// <summary>The answer comes from the game's own thread, so there is none while that hangs.</summary>
+        private void AskGameThread()
+        {
+            if (_gameThreadAsked || !(MySandboxGame.Static is { } game))
+                return;
+            _gameThreadAsked = true;
+            game.Invoke(() =>
+            {
+                _gameThreadAsked = false;
+                SendAlive();
+            }, nameof(ManagerLinkService));
+        }
+
+        private void SendAlive() => _link.Send(LinkNames.Alive, !Debugger.IsAttached);
+
         private void SendEverything()
         {
+            // Lets a manager that was restarted also notice a game that already hangs.
+            if (_serverState.CurrentServerStatus == ServerStatusEnum.Running)
+                SendAlive();
             _link.Send(ServerEvents.Worlds, _worlds.GetAllWorlds());
             SendPlugins();
             SendStatus();

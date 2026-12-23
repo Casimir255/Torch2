@@ -1,4 +1,5 @@
 using IgniteAPI.Games;
+using IgniteAPI.Links;
 using IgniteAPI.Machines;
 using IgniteManager.Servers;
 using static IgniteManager.Tests.TestEnvironment;
@@ -112,6 +113,56 @@ public sealed class ServerTests : IAsyncDisposable
         await _env.Supervisor.InvokeFeatureAsync(server.Definition.Id, new FeatureRequest { Feature = "test", Action = "crash" }, Ct);
         await WaitAsync(() => crashed, "the crash");
         await WaitForAsync(server, ServerState.Running);
+    }
+
+    private async Task<ManagedServer> StartAliveAsync(bool restartOnCrash)
+    {
+        var server = await _env.CreateAsync(restartOnCrash: restartOnCrash);
+        await server.StartAsync(LaunchMode.Normal);
+        await WaitForAsync(server, ServerState.Running);
+        await AliveAsync(server, true);
+        return server;
+    }
+
+    private static Task AliveAsync(ManagedServer server, bool watch) =>
+        server.CreateContext().Link!.RequestAsync(LinkNames.Alive, watch, Ct);
+
+    [Fact]
+    public async Task FrozenServer_IsRestarted()
+    {
+        string? reason = null;
+        var server = await StartAliveAsync(restartOnCrash: true);
+        server.Changed += s => reason = s.State == ServerState.Crashed ? s.Snapshot().Message : reason;
+        var started = server.StartedUtc;
+        await WaitAsync(() => server.State == ServerState.Running && server.StartedUtc > started, "the restart");
+        Assert.Contains("stopped responding", reason);
+
+        // The new one never said that it is alive, so its silence means nothing.
+        await Task.Delay(1000, Ct);
+        Assert.Equal(ServerState.Running, server.State);
+        Assert.Null(server.Snapshot().Message);
+    }
+
+    [Fact]
+    public async Task FrozenServer_IsOnlyReportedWhenRestartsAreOff()
+    {
+        var server = await StartAliveAsync(restartOnCrash: false);
+        await WaitAsync(() => server.Snapshot().Message?.Contains("stopped responding") == true, "the warning");
+        Assert.Equal(ServerState.Running, server.State);
+
+        await AliveAsync(server, true);
+        await WaitAsync(() => server.Snapshot().Message == null, "the warning to go");
+    }
+
+    [Fact]
+    public async Task ServerWithADebugger_MayBeSilent()
+    {
+        var server = await StartAliveAsync(restartOnCrash: true);
+        await AliveAsync(server, false);
+        var started = server.StartedUtc;
+        await Task.Delay(1500, Ct);
+        Assert.Equal(ServerState.Running, server.State);
+        Assert.Equal(started, server.StartedUtc);
     }
 
     [Fact]

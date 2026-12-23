@@ -25,6 +25,9 @@ public sealed class ManagedServer(
 {
     private const int LogHistorySize = 500;
 
+    // Counting checks instead of time keeps a computer that slept from looking like a frozen game.
+    private const int FreezeChecks = 12;
+
     // Only one of start, stop and restart works on the server at a time.
     private readonly SemaphoreSlim _lifecycle = new(1, 1);
     private readonly object _sync = new();
@@ -45,6 +48,9 @@ public sealed class ManagedServer(
     private bool _detached;
     private DateTime _startedUtc;
     private int _failedStarts;
+    private bool _reportsAlive;
+    private int _silentChecks;
+    private string? _frozen;
     private TaskCompletionSource _exited = Completed();
     private CancellationTokenSource _startCancellation = new();
 
@@ -504,8 +510,12 @@ public sealed class ManagedServer(
             _runningWorld = saved.World;
             _startedUtc = saved.StartedUtc;
             _exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _reportsAlive = false;
+            _silentChecks = 0;
+            _frozen = null;
             if (spec.UsesLink)
             {
+                _ = WatchForFreezeAsync(_exited.Task);
                 _link = new ServerLinkHost(saved.Pipe, saved.Token, OnLinkEvent, OnLinkRequestAsync, logger);
                 _link.Start();
             }
@@ -516,6 +526,53 @@ public sealed class ManagedServer(
             await process.WaitForExitAsync();
             OnExited(process);
         });
+    }
+
+    /// <summary>Ends a game that hangs, so it restarts like after a crash. Without restarts it only says so.</summary>
+    private async Task WatchForFreezeAsync(Task exited)
+    {
+        while (await Task.WhenAny(exited, Task.Delay(options.FrozenAfter / FreezeChecks)) != exited)
+        {
+            string reason;
+            lock (_sync)
+            {
+                if (_detached)
+                    return;
+                if (_state != ServerState.Running || !_reportsAlive)
+                {
+                    _silentChecks = 0;
+                    continue;
+                }
+
+                if (++_silentChecks < FreezeChecks || (_frozen != null && !definition.RestartOnCrash))
+                    continue;
+                reason = _frozen = $"The game stopped responding for {RestartCountdown.Describe(options.FrozenAfter)}.";
+            }
+
+            logger.LogWarning("{Server}: {Reason}", definition.Name, reason);
+            AddLog("Manager", "Error", reason);
+            if (definition.RestartOnCrash)
+            {
+                EndProcess();
+                return;
+            }
+
+            SetState(ServerState.Running, $"{reason} Restart it if it doesn't come back.");
+        }
+    }
+
+    private void OnAlive(bool watch)
+    {
+        lock (_sync)
+        {
+            _reportsAlive = watch;
+            _silentChecks = 0;
+            if (_frozen == null || _state != ServerState.Running || definition.RestartOnCrash)
+                return;
+            _frozen = null;
+        }
+
+        SetState(ServerState.Running);
     }
 
     private void OnExited(Process process)
@@ -529,7 +586,7 @@ public sealed class ManagedServer(
                 return; // The next manager looks after it.
 
             // The host reports that it is stopping when it was told to from its own console.
-            failure = _state == ServerState.Failed ? _message : null;
+            failure = _state == ServerState.Failed ? _message : _frozen;
             expected = _stopRequested || _state == ServerState.Stopping || (_mode == LaunchMode.Setup && failure == null);
             _link?.Dispose();
             _link = null;
@@ -602,6 +659,10 @@ public sealed class ManagedServer(
             case LinkNames.State:
                 if (payload.Deserialize<LinkState>(MachineProtocol.JsonOptions) is { } reported && HasProcess)
                     SetState(reported.State, reported.Message);
+                return;
+
+            case LinkNames.Alive:
+                OnAlive(payload.ValueKind != JsonValueKind.False);
                 return;
 
             case ServerEvents.Log:
@@ -792,6 +853,9 @@ public class ServerOptions
     public TimeSpan PlayerWarning { get; init; } = TimeSpan.FromSeconds(60);
 
     public TimeSpan StopTimeout { get; init; } = TimeSpan.FromSeconds(120);
+
+    /// <summary>How long a running game may be silent. Saving a big world also makes it silent for a while.</summary>
+    public TimeSpan FrozenAfter { get; init; } = TimeSpan.FromMinutes(3);
 
     /// <summary>How long to wait before each restart. After this many crashes the server stays down.</summary>
     public TimeSpan[] RestartDelays { get; init; } =
