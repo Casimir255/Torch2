@@ -6,6 +6,7 @@
 @using IgniteWebUI.PluginPages
 @using IgniteWebUI.Services.Plugins
 @layout InstanceLayout
+@implements IDisposable
 @inject InstanceManager Instances
 @inject InstanceCommandService Commands
 @inject MachineRegistry Machines
@@ -129,6 +130,54 @@ else
     private Tab? Current => Tabs.FirstOrDefault(t => Kind == null || (t.Kind == Kind && t.Id == PageId));
 
     private bool HasChanges => Changes.Count > 0;
+
+    protected override void OnInitialized()
+    {
+        _status = Instances.GetInstanceByID(InstanceId)?.ServerStatus;
+        Instances.OnChange += OnInstanceChanged;
+        ServerPlugins.Changed += OnServerChanged;
+    }
+
+    private ServerStatusEnum? _status;
+
+    // Servers report many times a minute, and only a few of those reports are about plugins.
+    private void OnInstanceChanged(string id)
+    {
+        if (id != _instance?.InstanceID || _instance.ServerStatus == _status)
+            return;
+        _status = _instance.ServerStatus;
+        InvokeAsync(RefreshAsync);
+    }
+
+    private void OnServerChanged(string id)
+    {
+        if (id == _instance?.InstanceID)
+            InvokeAsync(RefreshAsync);
+    }
+
+    /// <summary>Updates what the server says about the plugin, and leaves settings that someone is changing alone.</summary>
+    private async Task RefreshAsync()
+    {
+        if (_plugin == null || _busy)
+            return;
+        if (_settings == null)
+        {
+            await LoadAsync();
+        }
+        else
+        {
+            var (plugins, _) = await ServerPlugins.LoadAsync(_instance!);
+            _plugin = plugins?.FirstOrDefault(p => p.Choice.Id == PluginId) ?? _plugin;
+        }
+
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        Instances.OnChange -= OnInstanceChanged;
+        ServerPlugins.Changed -= OnServerChanged;
+    }
 
     protected override Task OnParametersSetAsync() =>
         _plugin?.Choice.Id == PluginId ? Task.CompletedTask : LoadAsync();

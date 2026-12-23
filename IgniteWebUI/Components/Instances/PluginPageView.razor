@@ -46,7 +46,7 @@ else
 
                 case PageBlockKind.Values:
                     <MudPaper Class="panel pa-4" Elevation="0">
-                        <dl class="d-grid ma-0" style="grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 6px 24px">
+                        <dl class="ma-0" style="display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 6px 24px">
                             @foreach (var row in block.Rows)
                             {
                                 <dt class="muted">@row.Cells[0]</dt>
@@ -168,9 +168,9 @@ else
         {
             while (!_closed.IsCancellationRequested)
             {
-                // Without a page there is a button to try again.
+                // Without a page it keeps trying, because the game may still be starting.
                 await Task.Delay(TimeSpan.FromSeconds(_page is { RefreshSeconds: > 0 } page ? Math.Max(2, page.RefreshSeconds) : 5), _closed.Token);
-                if (_page is not { RefreshSeconds: > 0 } || _busy)
+                if (_page is { RefreshSeconds: <= 0 } || _busy)
                     continue;
                 await InvokeAsync(async () =>
                 {

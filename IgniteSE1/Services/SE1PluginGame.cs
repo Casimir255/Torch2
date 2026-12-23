@@ -32,6 +32,7 @@ namespace IgniteSE1.Services
         private readonly WorldManager _worlds;
         private readonly ManagerLink _link;
         private readonly PatchService _patches;
+        private volatile bool _worldLoaded;
 
         public SE1PluginGame(ConfigService configs, WorldManager worlds, ManagerLink link, PatchService patches)
         {
@@ -50,6 +51,7 @@ namespace IgniteSE1.Services
         /// <summary>Starts watching the game for plugins. Has to run on the game's thread, once the world has loaded.</summary>
         public void Watch(PluginHost plugins)
         {
+            _worldLoaded = true;
             ChatPatch.Received = (sender, text, channel) =>
                 plugins.ChatReceived(CreatePlayer(sender, GetName(sender)), text, channel.ToString());
             ChatPatch.Apply(_patches.Harmony);
@@ -97,7 +99,7 @@ namespace IgniteSE1.Services
                 }
             }
 
-            if (game == null || MySession.Static?.Ready != true)
+            if (game == null || !_worldLoaded || MySession.Static == null)
                 return Task.FromException<T>(new GameNotRunningException());
 
             var result = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);

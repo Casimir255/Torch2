@@ -74,6 +74,8 @@ namespace InstanceUtils.Plugins
                 else
                     Logger.Error($"The server runs without the plugin {plugin.Name}. {plugin.Problem}");
             }
+
+            Progress?.Invoke("Loading the world");
         }
 
         public void WorldLoaded()
