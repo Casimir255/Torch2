@@ -34,6 +34,21 @@ public sealed class PluginTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ServerFiles_CanBeReadWhileTheyAreSaved()
+    {
+        var server = (await _env.CreateAsync()).Definition;
+        var saving = Task.Run(() =>
+        {
+            for (var i = 0; i < 300; i++)
+                _env.Store.Save(server);
+        }, Ct);
+        do
+            Assert.Single(_env.Store.LoadAll());
+        while (!saving.IsCompleted);
+        await saving;
+    }
+
+    [Fact]
     public async Task Update_KeepsTheOldVersionUntilNoServerLoadsIt()
     {
         var server = await _env.CreateAsync();
