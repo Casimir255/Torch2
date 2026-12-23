@@ -47,6 +47,9 @@ namespace IgniteAPI.Plugins
         /// <summary>Why it failed.</summary>
         public string? Problem { get; set; }
 
+        /// <summary>What may not work, although it loaded.</summary>
+        public List<string> Warnings { get; set; } = new();
+
         /// <summary>False until the plugin has loaded once, because only then its settings are known.</summary>
         public bool IsKnown { get; set; }
 
@@ -88,6 +91,9 @@ namespace IgniteAPI.Plugins
         public string Assembly { get; set; } = "";
 
         public string? Problem { get; set; }
+
+        /// <summary>What may not work, although it loaded.</summary>
+        public List<string> Warnings { get; set; } = new();
         public List<string> Dependencies { get; set; } = new();
     }
 
@@ -114,6 +120,7 @@ namespace IgniteAPI.Plugins
         public string Id { get; set; } = "";
         public string Version { get; set; } = "";
         public string? Problem { get; set; }
+        public List<string> Warnings { get; set; } = new();
         public bool NeedsRestart { get; set; }
     }
 

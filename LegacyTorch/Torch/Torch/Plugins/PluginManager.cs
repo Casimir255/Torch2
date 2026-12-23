@@ -200,6 +200,9 @@ namespace Torch.Managers
                 foreach (var plugin in pluginsToLoad)
                 {
                     _pluginItems.Add(plugin);
+                    if (MissesDependency(plugin))
+                        continue;
+
                     try
                     {
                         LoadPlugin(plugin);
@@ -210,9 +213,21 @@ namespace Torch.Managers
                     }
                 }
 
-                // One that fails doesn't keep the others from starting.
-                foreach (var plugin in _plugins.ToList())
+                // One that fails doesn't keep the others from starting, except for those that need it. The order is the same
+                // as in Torch, but a plugin starts after those it needs.
+                var pluginsToStart = _plugins.ToList()
+                    .Select(p => (Plugin: p, Item: pluginsToLoad.First(i => i.Manifest.Guid == p.Key)))
+                    .ToDictionary(p => p.Item, p => p.Plugin);
+                foreach (var item in pluginsToStart.Keys.ToList().TSort(i => i.ResolvedDependencies).ToList())
                 {
+                    if (!pluginsToStart.TryGetValue(item, out var plugin))
+                        continue;
+                    if (MissesDependency(item))
+                    {
+                        _plugins.Remove(plugin.Key);
+                        continue;
+                    }
+
                     Torch2Host.ShowProgress($"Starting {plugin.Value.Name}");
                     try
                     {
@@ -230,6 +245,17 @@ namespace Torch.Managers
 
             _log.Info($"Loaded {_plugins.Count} plugins.");
             PluginsLoaded?.Invoke(_plugins.Values.AsReadOnly());
+        }
+
+        private bool MissesDependency(PluginItem plugin)
+        {
+            var failed = plugin.ResolvedDependencies.FirstOrDefault(d => Problems.ContainsKey(d.Manifest.Guid));
+            if (failed == null)
+                return false;
+
+            Problems[plugin.Manifest.Guid] = $"It needs {failed.Manifest.Name}, which didn't load.";
+            _log.Error($"Plugin {plugin.Manifest.Name} needs {failed.Manifest.Name}, which didn't load. Skipping plugin.");
+            return true;
         }
 
         private void Fail(PluginManifest manifest, Exception ex)
