@@ -3,6 +3,7 @@
 @inject ThemeService Theme
 @inject IgniteWebUICfg Config
 @inherits LayoutComponentBase
+@implements IDisposable
 
 <MudThemeProvider Theme="@Theme.CurrentTheme" IsDarkMode="@Theme.IsDarkMode" />
 <MudPopoverProvider />

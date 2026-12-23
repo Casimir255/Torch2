@@ -5,6 +5,7 @@ using IgniteAPI.Machines;
 using IgniteManager.Configs;
 using IgniteManager.Games;
 using IgniteManager.Games.Apps;
+using IgniteManager.Games.SE1;
 using IgniteManager.Servers;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -78,11 +79,12 @@ internal sealed class TestEnvironment : IAsyncDisposable
     public FakeGame Game { get; } = new();
     public ManagerConfig Config { get; }
     public ServerSupervisor Supervisor { get; private set; }
+    public ServerStore Store { get; private set; } = null!;
     public List<ServerEvent> Events { get; } = [];
 
     public TestEnvironment()
     {
-        Config = new ManagerConfig { DataDirectory = Folder };
+        Config = new ManagerConfig { DataDirectory = Folder, SE1HostPath = FakeGame.HostPath };
         Supervisor = CreateSupervisor();
     }
 
@@ -93,10 +95,12 @@ internal sealed class TestEnvironment : IAsyncDisposable
             new AppDefinition { Id = "echo", Name = "Echo", Executable = FakeGame.HostPath, Arguments = ["--port", "{port}", "{name}"], StopCommand = "quit" },
             new AppDefinition { Id = "crash", Name = "Crasher", Executable = FakeGame.HostPath, Arguments = ["--crash"] }
         };
+        var installs = new InstallUsage();
+        Store = new ServerStore(Config, NullLogger<ServerStore>.Instance);
         var supervisor = new ServerSupervisor(
-            [Game, .. apps.Select(a => new AppGameModule(a))],
-            new ServerStore(Config, NullLogger<ServerStore>.Instance),
-            new InstallUsage(),
+            [Game, new SE1GameModule(Config, null!, installs), .. apps.Select(a => new AppGameModule(a))],
+            Store,
+            installs,
             new ServerOptions
             {
                 StopTimeout = TimeSpan.FromSeconds(2),

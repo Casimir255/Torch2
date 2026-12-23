@@ -34,7 +34,7 @@
             <MudGrid Spacing="2">
                 @foreach (var inst in instances)
                 {
-                    var navUrl = "/Instance/" + inst.InstanceID;
+                    var navUrl = "/instances/" + inst.GetShortId();
                     var (icon, color, label) = GetStatus(inst.ServerStatus);
                     <MudItem xs="12" sm="6">
                         <MudPaper Outlined="true" Class="pa-3"

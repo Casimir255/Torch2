@@ -168,39 +168,22 @@ public class InstanceManagerTests : IDisposable
         Assert.Equal(expected, result?.InstanceID);
     }
 
-    /// <summary>
-    /// Verifies that UpdateProfiles stores profiles on the instance.
-    /// </summary>
+    /// <summary>The chosen world comes from the manager, and the loaded one from the game.</summary>
     [Fact]
-    public void UpdateProfiles_StoresProfilesOnInstance()
+    public void Worlds_ChosenAndLoadedOnesAreKeptApart()
     {
-        Sync(Server(IdA));
+        var server = Server(IdA);
+        server.World = "New";
+        Sync(server);
+        _sut.UpdateStatus(IdA, new TorchInstanceBase { TargetWorld = "Old" });
 
-        var profiles = new List<ProfileCfg>
-        {
-            new() { InstanceName = "Default" },
-            new() { InstanceName = "Custom" }
-        };
+        Assert.Equal("New", _sut.ActiveInstances[IdA].TargetWorld);
+        Assert.Equal("Old", _sut.ActiveInstances[IdA].LoadedWorld);
 
-        var result = _sut.UpdateProfiles(IdA, profiles);
-
-        _output.WriteLine($"UpdateProfiles returned: {result}, profile count: {_sut.ActiveInstances[IdA].Profiles.Count}");
-
-        Assert.True(result);
-        Assert.Equal(2, _sut.ActiveInstances[IdA].Profiles.Count);
-    }
-
-    /// <summary>
-    /// Verifies that UpdateProfiles returns false for unknown instance IDs.
-    /// </summary>
-    [Fact]
-    public void UpdateProfiles_ReturnsFalse_ForUnknownInstance()
-    {
-        var result = _sut.UpdateProfiles("unknown", new List<ProfileCfg>());
-
-        _output.WriteLine($"UpdateProfiles for unknown: {result}");
-
-        Assert.False(result);
+        server.State = ServerState.Stopped;
+        Sync(server);
+        Assert.Equal("New", _sut.ActiveInstances[IdA].TargetWorld);
+        Assert.Equal("", _sut.ActiveInstances[IdA].LoadedWorld);
     }
 
     /// <summary>

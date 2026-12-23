@@ -8,12 +8,12 @@
 @inject InstanceManager InstanceManager
 @inject IJSRuntime JS
 
-<PageTitle>Chat / Players</PageTitle>
+<PageTitle>Chat</PageTitle>
 
-<MudStack Spacing="3" Style="height:calc(100dvh - 120px);">
+<MudStack Spacing="3" Style="height:calc(100dvh - var(--page-top, 120px));">
 
     <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
-        <MudText Typo="Typo.h5">Game Chat</MudText>
+        <MudText Typo="Typo.h5">Chat</MudText>
         <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Outlined">
             @_messages.Count messages
         </MudChip>

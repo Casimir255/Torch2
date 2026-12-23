@@ -5,12 +5,12 @@
 @inject IJSRuntime JS
 @implements IDisposable
 
-<PageTitle>Global Chat Viewer</PageTitle>
+<PageTitle>Chat from all servers</PageTitle>
 
 <MudStack Spacing="3" Style="height:calc(100dvh - 120px);">
 
     <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
-        <MudText Typo="Typo.h5">Global Chat Viewer</MudText>
+        <MudText Typo="Typo.h5">Chat from all servers</MudText>
         <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Outlined">
             @FilteredMessages.Count messages
         </MudChip>

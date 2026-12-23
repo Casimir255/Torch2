@@ -48,9 +48,23 @@ To keep the manager running in the background:
 - **Windows** (as administrator): `sc.exe create IgniteManager binPath= "C:\Ignite\IgniteManager.exe" start= auto`
 - **Linux**: a systemd unit with `Type=notify` and `ExecStart=/opt/ignite/IgniteManager`. If you set `stopServersOnExit: false`, add `KillMode=process`, or systemd ends the servers together with the manager.
 
+### Servers and worlds
+
+A server has one set of settings and one active world, which you choose on its **Settings** page. A new server creates its first world when it starts. For a second setup, add another server: servers on the same Steam branch share one copy of the game.
+
+Settings of the game itself, such as the administrators or the message of the day, are used from the next start. The game keeps them in `Config/SpaceEngineers-Dedicated.cfg` in the server's data folder.
+
+#### Updating from a version with profiles
+
+Stop your servers, then update the website, the manager and the `IgniteSE1` copy in `Hosts/SE1` together. When the manager starts, it converts each server once:
+
+- The profile that was in use becomes the server's settings.
+- Every other profile becomes a server of its own, stopped, with a copy of its world and a free port.
+- The old profiles move to `Backups` in the server's data folder. No world is changed or removed.
+
 ### Adding a game
 
-Implement `IGameModule` from `IgniteAPI/Games` in the manager. It says which settings a server has, how to install it and how to start it, and the website builds its forms from that. Anything only one game has, such as worlds or profiles, is an `IGameFeature`. A game server that uses `LinkClient` from `IgniteAPI/Links` can also report its state and log and take commands. Programs that need none of this can be listed under `apps` in the manager's settings file instead.
+Implement `IGameModule` from `IgniteAPI/Games` in the manager. It says which settings a server has, how to install it and how to start it, and the website builds its forms from that. Settings that live in the game's own files go through `IGameSettings`, and anything only one game can do is an `IGameFeature`. A game server that uses `LinkClient` from `IgniteAPI/Links` can also report its state and log and take commands. Programs that need none of this can be listed under `apps` in the manager's settings file instead.
 
 
 ## 🧠 Why Torch Web?

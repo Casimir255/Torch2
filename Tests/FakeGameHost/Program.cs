@@ -27,7 +27,12 @@ link.RequestReceived = async (name, payload) =>
 {
     switch (name)
     {
+        case LinkNames.Settings:
+            link.Send("settings", payload);
+            return null;
+
         case LinkNames.Start:
+            link.Send("start", payload);
             link.ReportState(ServerState.Running);
             return null;
 

@@ -5,12 +5,12 @@
 @inject IJSRuntime JS
 @implements IDisposable
 
-<PageTitle>Global Log Viewer</PageTitle>
+<PageTitle>Logs from all servers</PageTitle>
 
 <MudStack Spacing="3" Style="height:calc(100dvh - 120px);">
 
     <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
-        <MudText Typo="Typo.h5">Global Log Viewer</MudText>
+        <MudText Typo="Typo.h5">Logs from all servers</MudText>
         <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Outlined">
             @FilteredLines.Count entries
         </MudChip>

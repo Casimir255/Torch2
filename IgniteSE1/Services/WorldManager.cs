@@ -16,6 +16,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using VRage.Game;
+using VRage.ObjectBuilders.Private;
 
 namespace IgniteSE1.Services
 {
@@ -189,7 +190,7 @@ namespace IgniteSE1.Services
         public void LoadAllWorlds()
         {
             var worlds = new List<WorldInfo>();
-            foreach (var worldPath in Directory.GetDirectories(_configs.Folder.Worlds))
+            foreach (var worldPath in Directory.GetDirectories(_configs.Folder.Worlds).Where(SE1ServerFolder.IsWorld))
             {
                 var di = new DirectoryInfo(worldPath);
 
@@ -248,8 +249,8 @@ namespace IgniteSE1.Services
                     return false;
                 }
 
-                var templatepath = source.SessionPath;
-                var checkpoint = MyLocalCache.LoadCheckpoint(templatepath, out _);
+                var templatepath = string.IsNullOrEmpty(source.SessionPath) ? source.SessionDirectoryPath : source.SessionPath;
+                var checkpoint = ReadCheckpoint(templatepath);
                 if (checkpoint == null)
                 {
                     reason = $"Failed to load template checkpoint at {templatepath}";
@@ -288,9 +289,28 @@ namespace IgniteSE1.Services
             }
         }
 
+        /// <summary>
+        /// The game's own LoadCheckpoint reads MySandboxGame.Config, which is still missing until the game starts.
+        /// </summary>
+        private static MyObjectBuilder_Checkpoint? ReadCheckpoint(string folder)
+        {
+            if (!MyObjectBuilderSerializerKeen.DeserializeXML(Path.Combine(folder, "Sandbox.sbc"), out MyObjectBuilder_Checkpoint checkpoint))
+                return null;
+
+            // These replace what the checkpoint says, the same as when the game loads a world.
+            var configuration = MyLocalCache.LoadWorldConfiguration(folder, out _);
+            if (configuration != null)
+            {
+                checkpoint.Settings = configuration.Settings;
+                checkpoint.Mods = configuration.Mods;
+            }
+
+            return checkpoint;
+        }
+
         private static bool IsTemplate(MyWorldInfo world, string template) =>
             string.Equals(world.SessionName, template, StringComparison.OrdinalIgnoreCase)
-            || (world.SessionPath ?? "").Split('\\', '/').SkipWhile(part => part != MyLocalCache.CustomWorlds).Skip(1)
+            || (string.IsNullOrEmpty(world.SessionPath) ? world.SessionDirectoryPath ?? "" : world.SessionPath).Split('\\', '/').SkipWhile(part => part != MyLocalCache.CustomWorlds).Skip(1)
                 .Take(1).Contains(template, StringComparer.OrdinalIgnoreCase);
 
         private static void CopyFolder(string source, string destination)
