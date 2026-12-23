@@ -1,0 +1,138 @@
+@using System.Text.Json
+@using IgniteAPI.Games
+@using IgniteAPI.Machines
+@inject MachineRegistry Machines
+@inject InstanceManager Instances
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@implements IDisposable
+
+@* Installs, updates and uninstalls what a machine's games can have besides plugins. *@
+<MudDialog>
+    <DialogContent>
+        @if (_problem != null)
+        {
+            <EmptyState Title="The add-ons can't be shown" Description="@_problem" IsProblem="true" />
+        }
+        else if (_addOns == null)
+        {
+            <Loading />
+        }
+        else if (_addOns.Count == 0)
+        {
+            <EmptyState Title="No add-ons" Description="The manager on this machine came without add-ons. If you built it yourself, build its add-ons too." Icon="@Icons.Material.Outlined.Extension" />
+        }
+        else
+        {
+            <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">All servers of a game on this machine share its add-ons. Changes count from a server's next start.</MudText>
+            <MudStack Spacing="3">
+                @foreach (var addOn in _addOns)
+                {
+                    <section class="panel pa-4 add-on" @key="(addOn.GameId, addOn.Id)">
+                        <div class="d-flex flex-wrap align-center" style="gap: 4px 12px">
+                            <MudText Typo="Typo.h6" HtmlTag="h3">@addOn.Name</MudText>
+                            <StatusBadge Color="@(addOn.HasUpdate ? Color.Warning : addOn.InstalledVersion != null ? Color.Success : Color.Default)" Text="@State(addOn)" />
+                        </div>
+                        <MudText Typo="Typo.body2">@addOn.Description</MudText>
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary mt-1">@Versions(addOn)</MudText>
+                        @if (addOn.UsedBy.Count > 0)
+                        {
+                            <MudText Typo="Typo.body2" Class="mud-text-secondary">Used by @string.Join(", ", addOn.UsedBy)</MudText>
+                        }
+                        @if (addOn.InUseBy.Count > 0)
+                        {
+                            <MudAlert Severity="Severity.Info" Dense="true" Class="mt-3">
+                                To @(addOn.HasUpdate ? "update or uninstall" : "uninstall") it, stop @(addOn.InUseBy.Count == 1 ? "this server" : "these servers") first: @string.Join(", ", addOn.InUseBy)
+                            </MudAlert>
+                        }
+                        <div class="d-flex flex-wrap mt-3" style="gap: 8px">
+                            @if (addOn.InstalledVersion == null)
+                            {
+                                <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Disabled="_busy" OnClick="() => InstallAsync(addOn)">Install</MudButton>
+                            }
+                            else
+                            {
+                                @if (addOn.HasUpdate)
+                                {
+                                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Disabled="_busy || addOn.InUseBy.Count > 0" OnClick="() => InstallAsync(addOn)">Update</MudButton>
+                                }
+                                <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="_busy || addOn.InUseBy.Count > 0" OnClick="() => UninstallAsync(addOn)">Uninstall</MudButton>
+                            }
+                        </div>
+                    </section>
+                }
+            </MudStack>
+        }
+        @if (_busy)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-3" aria-label="Working" />
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Close()">Close</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public string MachineId { get; set; } = "";
+
+    private List<AddOnStatus>? _addOns;
+    private string? _problem;
+    private bool _busy;
+
+    protected override Task OnInitializedAsync()
+    {
+        Instances.OnChange += OnServerChanged;
+        return LoadAsync();
+    }
+
+    // A server that starts or stops changes what can be done.
+    private void OnServerChanged(string id)
+    {
+        if (Instances.GetInstanceByID(id)?.MachineId == MachineId)
+            InvokeAsync(async () =>
+            {
+                await LoadAsync();
+                StateHasChanged();
+            });
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await Machines.ExecuteAsync(MachineId, MachineOperations.GetAddOns);
+        _problem = result.Success ? null : result.Message;
+        if (result.Success)
+            _addOns = result.Data?.Deserialize<List<AddOnStatus>>(MachineProtocol.JsonOptions) ?? [];
+    }
+
+    private Task InstallAsync(AddOnStatus addOn) =>
+        RunAsync(MachineOperations.InstallAddOn, addOn, $"{addOn.Name}: {(addOn.InstalledVersion == null ? "installed" : "updated")}.");
+
+    private async Task UninstallAsync(AddOnStatus addOn)
+    {
+        var message = "Servers start without the plugins that need it, or don't start when such a plugin is required. Worlds, plugins and their settings stay.";
+        if (await Dialogs.ConfirmAsync($"Uninstall {addOn.Name}?", message, "Uninstall", destructive: true))
+            await RunAsync(MachineOperations.UninstallAddOn, addOn, $"{addOn.Name}: uninstalled.");
+    }
+
+    private async Task RunAsync(string operation, AddOnStatus addOn, string done)
+    {
+        _busy = true;
+        var result = await Machines.ExecuteAsync(MachineId, operation, payload: new AddOnRequest { GameId = addOn.GameId, Id = addOn.Id });
+        Snackbar.Add(result.Success ? done : result.Message, result.Success ? Severity.Success : Severity.Error);
+        await LoadAsync();
+        _busy = false;
+    }
+
+    private static string State(AddOnStatus addOn) =>
+        addOn.InstalledVersion == null ? "Not installed" : addOn.HasUpdate ? "Update available" : "Installed";
+
+    private static string Versions(AddOnStatus addOn) =>
+        addOn.InstalledVersion == null ? $"Version {addOn.AvailableVersion}, came with the manager"
+        : !addOn.HasUpdate ? $"Version {addOn.InstalledVersion}"
+        : addOn.InstalledVersion == addOn.AvailableVersion ? $"Version {addOn.InstalledVersion}. The manager has another build of it."
+        : $"Version {addOn.InstalledVersion}. The manager has {addOn.AvailableVersion}.";
+
+    public void Dispose() => Instances.OnChange -= OnServerChanged;
+}

@@ -20,10 +20,13 @@
       <!-- The rest comes from the server and the game. -->
       <Installed Include="$(TargetPath);$(OutDir)Torch.API.dll;$(OutDir)Torch.dll;$(OutDir)Torch.Server.dll" />
       <Installed Include="$(OutDir)Torch*.pdb" />
+      <Installed Include="addon.json;..\Torch\LICENSE;..\Torch\NOTICE" />
       <!-- Torch asks Steam for the names of mods with these. -->
       <Installed Include="$(OutDir)SteamKit2.dll;$(OutDir)protobuf-net.dll;$(OutDir)Microsoft.Win32.Registry.dll;$(OutDir)System.Security.AccessControl.dll;$(OutDir)System.Security.Principal.Windows.dll" />
     </ItemGroup>
     <Copy SourceFiles="@(Installed)" DestinationFolder="$(InstallFolder)Loaders\torch" />
+    <!-- So that the website can install it with a manager from this repository. Releases have it from Build.ps1. -->
+    <Copy SourceFiles="@(Installed)" DestinationFolder="$(ManagerFolder)AddOns\torch" Condition="Exists('$(ManagerFolder)')" />
   </Target>
 
 </Project>

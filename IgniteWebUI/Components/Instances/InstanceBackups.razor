@@ -272,15 +272,15 @@
             { d => d.IsRunning, IsRunning && IsCurrentWorld(backup) }
         };
         var dialog = await Dialogs.ShowAsync<RestoreBackupDialog>($"Go back to {When(backup.CreatedUtc)}?", parameters, new DialogOptions { MaxWidth = MaxWidth.Small });
-        if (await dialog.Result is { Canceled: false, Data: bool withSettings })
-            await SendAsync(MachineOperations.RestoreBackup, new BackupRequest { BackupId = backup.Id, WithSettings = withSettings });
+        if (await dialog.Result is { Canceled: false, Data: (bool withSettings, bool withServerFiles) })
+            await SendAsync(MachineOperations.RestoreBackup, new BackupRequest { BackupId = backup.Id, WithSettings = withSettings, WithServerFiles = withServerFiles });
     }
 
     private async Task UndoAsync(RestoreRecord restore)
     {
         if (await Dialogs.ConfirmAsync("Undo the restore?", $"{restore.World} goes back to how it was just before you restored it."
                 + (IsRunning ? " Players online get a one minute warning, then the server restarts." : ""), "Undo"))
-            await SendAsync(MachineOperations.RestoreBackup, new BackupRequest { BackupId = restore.UndoId, WithSettings = restore.WithSettings });
+            await SendAsync(MachineOperations.RestoreBackup, new BackupRequest { BackupId = restore.UndoId, WithSettings = restore.WithSettings, WithServerFiles = restore.WithServerFiles });
     }
 
     private Task DismissUndoAsync() => SendAsync(MachineOperations.DismissUndo);

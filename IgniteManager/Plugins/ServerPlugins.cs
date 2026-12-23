@@ -17,20 +17,31 @@ public sealed class ServerPlugins(PluginStore store, ILogger<ServerPlugins> logg
         Read<PluginLoadList>(Path.Combine(dataDirectory, PluginLoadList.FileName))?.Plugins ?? [];
 
     /// <summary>Checks that this machine can get the plugin, before a server is set to use it. A folder says itself which plugin it has.</summary>
-    public async Task<PluginChoice> FetchAsync(PluginChoice plugin, string gameId, CancellationToken ct)
+    public async Task<PluginChoice> FetchAsync(PluginChoice plugin, ServerDefinition server, IGameModule game, CancellationToken ct)
     {
         if (plugin.Folder.Length == 0)
         {
-            await store.GetAsync(plugin, null, ct);
+            var files = await store.GetAsync(plugin, null, ct);
+            if (game is IGameAddOns)
+                CheckAddOn(PluginPackage.ReadUnpacked(files), server, game);
             return plugin;
         }
 
         // Windows puts quotes around a path that is copied in Explorer.
         var folder = plugin.Folder.Trim().Trim('"');
         var (manifest, _) = PluginFolders.Read(folder);
-        if (manifest.Game != gameId)
+        if (manifest.Game != game.Descriptor.Id)
             throw new GameOperationException($"{manifest.Name} is for another game.");
+        CheckAddOn(manifest, server, game);
         return new PluginChoice { Id = manifest.Id, Name = manifest.Name, Version = manifest.Version, Folder = folder, Required = plugin.Required };
+    }
+
+    // A plugin that the server already uses can still be changed, for example so that it is no longer required.
+    private static void CheckAddOn(PluginManifest manifest, ServerDefinition server, IGameModule game)
+    {
+        if (manifest.Format.Length > 0 && game is IGameAddOns addOns && server.Plugins.All(p => p.Id != manifest.Id)
+            && !Directory.Exists(Path.Combine(addOns.AddOnFolder, manifest.Format)))
+            throw new GameOperationException($"{manifest.Name} needs an add-on that isn't installed on this machine. On the Machines page, choose Add-ons in the machine's menu.");
     }
 
     public async Task CleanUpAsync()

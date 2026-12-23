@@ -47,9 +47,9 @@ public sealed class BackupTests : IAsyncDisposable
         return status.Backups[0];
     }
 
-    private async Task<BackupStatus> RestoreAsync(ManagedServer server, string backupId, bool withSettings = false)
+    private async Task<BackupStatus> RestoreAsync(ManagedServer server, string backupId, bool withSettings = false, bool withServerFiles = false)
     {
-        _backups.BeginRestore(server.Definition.Id, backupId, withSettings);
+        _backups.BeginRestore(server.Definition.Id, backupId, withSettings, withServerFiles);
         return await DoneAsync(server);
     }
 
@@ -90,6 +90,37 @@ public sealed class BackupTests : IAsyncDisposable
         Assert.Equal("griefed", Read(World(server)));
         Assert.True(File.Exists(Path.Combine(World(server), "extra.txt")));
         Assert.False(Directory.Exists(Path.Combine(_env.Store.DataDirectory(server.Definition.Id), ".restore")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ServerFiles_OnlyGoBackWhenAsked(bool withServerFiles)
+    {
+        var server = await CreateWithWorldAsync();
+        var root = _env.Store.DataDirectory(server.Definition.Id);
+        var (plugin, mod) = (Path.Combine(root, "Plugin.cfg"), Path.Combine(root, "Config", "Storage", "mod", "mod.cfg"));
+        Directory.CreateDirectory(Path.GetDirectoryName(mod)!);
+        File.WriteAllText(plugin, "old");
+        File.WriteAllText(mod, "old");
+        var backup = await BackUpAsync(server);
+        Assert.True(backup.HasServerFiles);
+        await server.StartAsync(LaunchMode.Normal);
+        await WaitForAsync(server, ServerState.Running);
+
+        File.WriteAllText(plugin, "new");
+        File.WriteAllText(mod, "new");
+        _env.Files.Save(server, new() { Path = "Worlds/Home/Storage/mod/data.xml", Text = "waits", AtNextStart = true });
+        var status = await RestoreAsync(server, backup.Id, withServerFiles: withServerFiles);
+
+        Assert.Null(status.Problem);
+        var expected = withServerFiles ? "old" : "new";
+        Assert.Equal((expected, expected), (File.ReadAllText(plugin), File.ReadAllText(mod)));
+        Assert.Equal("mod data", File.ReadAllText(Path.Combine(World(server), "Storage", "mod", "data.xml")));
+
+        Assert.Equal(withServerFiles, status.LastRestore!.WithServerFiles);
+        await RestoreAsync(server, status.LastRestore.UndoId, withServerFiles: withServerFiles);
+        Assert.Equal("new", File.ReadAllText(plugin));
     }
 
     [Fact]

@@ -93,6 +93,15 @@ namespace IgniteAPI.Machines
         /// <summary>Takes a <see cref="PerformanceRequest"/>. Without a server it is about the whole machine.</summary>
         public const string GetPerformance = "performance.get";
 
+        /// <summary>Answered with a list of <see cref="AddOnStatus"/> for all games of the machine.</summary>
+        public const string GetAddOns = "addons.get";
+
+        /// <summary>Takes an <see cref="AddOnRequest"/>. Also updates an add-on that is installed.</summary>
+        public const string InstallAddOn = "addons.install";
+
+        /// <summary>Takes an <see cref="AddOnRequest"/>.</summary>
+        public const string UninstallAddOn = "addons.uninstall";
+
         /// <summary>Lists the log files of a server, or of the manager itself when no server is given.</summary>
         public const string GetLogFiles = "logs.get";
 
@@ -110,6 +119,39 @@ namespace IgniteAPI.Machines
         /// <summary>Takes a <see cref="BackupPartRequest"/> and returns a <see cref="FilePart"/> of the backup's zip.</summary>
         public const string ReadBackup = "backups.read";
         public const string DismissUndo = "backups.dismiss";
+
+        /// <summary>Takes a <see cref="FileRequest"/> and answers with a <see cref="FolderListing"/>.</summary>
+        public const string ListFiles = "files.list";
+
+        /// <summary>Takes a <see cref="FileRequest"/> and answers with a <see cref="FileText"/>.</summary>
+        public const string OpenFile = "files.open";
+
+        /// <summary>Takes a <see cref="FileRequest"/> and answers with a <see cref="FilePart"/>.</summary>
+        public const string ReadFile = "files.read";
+
+        /// <summary>Takes a <see cref="SaveFileRequest"/> and answers with a <see cref="SaveFileResult"/>.</summary>
+        public const string SaveFile = "files.save";
+
+        /// <summary>Takes an <see cref="UploadPart"/> and answers with the upload's id.</summary>
+        public const string UploadFile = "files.upload";
+
+        /// <summary>Takes a <see cref="PlaceFileRequest"/>.</summary>
+        public const string PlaceFile = "files.place";
+
+        /// <summary>Takes a <see cref="RenameFileRequest"/>.</summary>
+        public const string RenameFile = "files.rename";
+
+        /// <summary>Takes a <see cref="FileChangeRequest"/>.</summary>
+        public const string DeleteFile = "files.delete";
+
+        /// <summary>Takes a <see cref="FileRequest"/>. Forgets the version that waits for the next start.</summary>
+        public const string CancelFile = "files.cancel";
+
+        /// <summary>Answers with a list of <see cref="FileChange"/>, newest first.</summary>
+        public const string GetFileChanges = "files.changes";
+
+        /// <summary>Takes an <see cref="UndoFileRequest"/>.</summary>
+        public const string UndoFile = "files.undo";
     }
 
     /// <summary>Events a server can send. The website ignores names it doesn't know.</summary>

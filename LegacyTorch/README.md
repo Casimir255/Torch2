@@ -30,7 +30,13 @@ in Torch2 has no window, isn't started by Torch and isn't updated by it:
 
 It needs the game's files in `IgniteSE1/DedicatedServer64`, the same as IgniteSE1.
 
-## Installing
+## Installing on the website
+
+The releases contain this for the manager on Windows. With programs built from this repository, build Torch2 first and then this folder, as above. The build puts it next to the manager in `IgniteManager/bin` and next to the website in `IgniteWebUI/bin`. Restart both once, so that they can read Torch plugins.
+
+Then open the machine's menu on the website's **Machines** page, choose **Add-ons** and install "Old Torch plugins". The same place updates and uninstalls it.
+
+## Installing with the script
 
 Build Torch2 first and close its programs. Then run this from the repository's folder:
 
@@ -45,7 +51,7 @@ To do it by hand, the build puts two folders in `LegacyTorch/bin`:
 - Copy `Loaders` next to the `IgniteSE1.exe` that the manager starts, normally in `Hosts/SE1`.
 - Copy `PluginFormats` next to the manager's program and next to the website's program.
 
-## Uninstalling
+## Uninstalling with the script
 
 Remove the Torch plugins from your servers on the website first, because a server doesn't start without a plugin that is
 required. Then close Torch2's programs and run this:
