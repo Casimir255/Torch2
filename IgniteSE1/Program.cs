@@ -1,4 +1,5 @@
-﻿using IgniteSE1.Commands;
+﻿using IgniteAPI.Models.SE1;
+using IgniteSE1.Commands;
 using IgniteSE1.Services;
 using IgniteSE1.Services.Networking;
 using InstanceUtils.Commands;
@@ -32,6 +33,10 @@ namespace IgniteSE1
 
         static async Task<int> Main(string[] args)
         {
+            // The manager asks this without a server, so nothing else of the program may start.
+            if (args.Length == 3 && args[0] == SE1WorldSettings.DescribeArgument)
+                return WorldSettingsDescriber.Run(args[1], args[2]);
+
             // Arguments are always for a server that already runs. Only the manager's own servers ignore them.
             if (args.Length > 0 && !ManagedEnvironment.IsManaged)
                 return await new CommandLineClient(AppContext.BaseDirectory).RunAsync(args);

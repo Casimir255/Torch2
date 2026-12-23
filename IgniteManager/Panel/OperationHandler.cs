@@ -73,6 +73,18 @@ public class OperationHandler(
                 await supervisor.SetModsAsync(request.ServerId, Payload<ModSelection>(request));
                 return OperationResult.Ok();
 
+            case MachineOperations.GetWorldSettings:
+                return OperationResult.Ok(await supervisor.GetWorldSettingsAsync(request.ServerId, Payload<WorldSettingsRequest>(request).World, ct));
+
+            case MachineOperations.SaveWorldSettings:
+                var change = Payload<WorldSettingsChange>(request);
+                await supervisor.SaveWorldSettingsAsync(request.ServerId, change, ct);
+                return OperationResult.Ok(
+                    supervisor.Get(request.ServerId) is { IsActive: true, State: not ServerState.Ready } running
+                    && change.World.Equals(running.CurrentWorld, StringComparison.OrdinalIgnoreCase)
+                        ? "Saved. Restart the server to use the new settings."
+                        : "Saved.");
+
             case MachineOperations.GetPlayers:
                 return OperationResult.Ok(await supervisor.GetPlayersAsync(request.ServerId, ct));
 

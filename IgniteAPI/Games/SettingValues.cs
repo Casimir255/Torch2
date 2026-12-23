@@ -137,6 +137,20 @@ namespace IgniteAPI.Games
                         error = $"{field.Label} must be one of: {string.Join(", ", field.Options)}.";
                     break;
 
+                case SettingType.Flags:
+                    if (value.ValueKind != JsonValueKind.Array
+                        || value.EnumerateArray().Any(v => v.ValueKind != JsonValueKind.String || !field.Options.Contains(v.GetString()!)))
+                        error = $"{field.Label} can only have: {string.Join(", ", field.Options)}.";
+                    break;
+
+                case SettingType.NumberMap:
+                    if (value.ValueKind != JsonValueKind.Object)
+                        error = $"{field.Label} must be a list of names with a number.";
+                    else if (value.EnumerateObject().FirstOrDefault(v => !IsNumberFor(field, v.Value)) is { Value.ValueKind: not JsonValueKind.Undefined } wrong)
+                        error = $"{field.Label}: '{wrong.Name}' needs a whole number"
+                            + (field.Min is { } least && field.Max is { } most ? FormattableString.Invariant($" from {least} to {most}.") : ".");
+                    break;
+
                 case SettingType.World:
                     if (value.ValueKind != JsonValueKind.String)
                         error = $"{field.Label} must be text.";
@@ -152,6 +166,9 @@ namespace IgniteAPI.Games
 
             return error.Length == 0;
         }
+
+        private static bool IsNumberFor(SettingField field, JsonElement value) =>
+            value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) && !(number < field.Min) && !(number > field.Max);
 
         /// <summary>
         /// False for names such as "..\other", which would end up outside the folder they belong in. The same on

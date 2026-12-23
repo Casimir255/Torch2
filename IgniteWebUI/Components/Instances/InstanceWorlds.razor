@@ -90,6 +90,10 @@
             </MudTd>
 
             <MudTd Style="text-align: right;">
+                @if (HasSettings)
+                {
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" Href="@SettingsPage(context.Name)">Settings</MudButton>
+                }
                 @if (!Is(context, _instance.TargetWorld))
                 {
                     <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="() => UseWorldAsync(context.Name)">Use this world</MudButton>
@@ -102,7 +106,21 @@
                 </MudButton>
             </MudTd>
         </RowTemplate>
-        <NoRecordsContent>No worlds yet. Choose "New world" to make one.</NoRecordsContent>
+        <NoRecordsContent>
+            @if (HasSettings && _mods.Count > 0)
+            {
+                @* Only a running server sends the list above, but the machine knows the names and settings without it. *@
+                <MudText Typo="Typo.body2" Class="mb-2">The server isn't running. You can still change the settings of its worlds.</MudText>
+                @foreach (var world in _mods)
+                {
+                    <MudButton @key="world.Mods.World" Variant="Variant.Outlined" Class="ma-1" StartIcon="@Icons.Material.Filled.Tune" Href="@SettingsPage(world.Mods.World)">@world.Mods.World</MudButton>
+                }
+            }
+            else
+            {
+                @:No worlds yet. Choose "New world" to make one.
+            }
+        </NoRecordsContent>
 </MudTable>
 
 @code {
@@ -120,7 +138,8 @@
         InstanceManager.OnChange += OnInstanceUpdated;
 
         await LoadModsAsync();
-        await CommandService.SendCommand(_instance, "Config/Worlds/List");
+        if (_instance is { ServerStatus: not (ServerStatusEnum.Stopped or ServerStatusEnum.Offline) })
+            await CommandService.SendCommand(_instance, "Config/Worlds/List");
     }
 
     private void OnInstanceUpdated(string updatedId)
@@ -162,6 +181,10 @@
         if (saved.Success)
             Snackbar.Add(saved.Message ?? "Saved.", Severity.Success);
     }
+
+    private bool HasSettings => Machines.FindGame(_instance!.MachineId, _instance.GameId)?.SupportsWorldSettings == true;
+
+    private string SettingsPage(string world) => $"/instances/{InstanceId}/worlds/settings?world={Uri.EscapeDataString(world)}";
 
     private ServerWorld? Mods(WorldInfo world) => _mods.FirstOrDefault(m => Is(world, m.Mods.World));
 

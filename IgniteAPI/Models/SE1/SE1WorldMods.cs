@@ -2,7 +2,6 @@ using IgniteAPI.Utils;
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Text.Json;
 using System.Xml;
@@ -88,8 +87,8 @@ namespace IgniteAPI.Models.SE1
             if (choice == null || IsApplied(world, choice))
                 return null;
 
-            var file = SettingsFile(world);
-            var document = Load(file);
+            var file = SE1WorldFile.Find(WorldFolder(world));
+            var document = SE1WorldFile.Load(file);
             var mods = new XElement("Mods", choice.Mods.Select(ToXml));
             var existing = document.Root!.Element("Mods");
             if (existing != null)
@@ -97,9 +96,7 @@ namespace IgniteAPI.Models.SE1
             else
                 document.Root.Add(mods);
 
-            var temporary = file + ".tmp";
-            document.Save(temporary);
-            FileTools.MoveOver(temporary, file);
+            SE1WorldFile.Save(document, file);
             FileTools.WriteInOneStep(AppliedFile(world), choice.Revision);
             return choice.Mods.Count;
         }
@@ -139,7 +136,7 @@ namespace IgniteAPI.Models.SE1
 
             try
             {
-                return (Load(SettingsFile(world)).Root!.Element("Mods")?.Elements("ModItem") ?? Enumerable.Empty<XElement>())
+                return (SE1WorldFile.Load(SE1WorldFile.Find(WorldFolder(world))).Root!.Element("Mods")?.Elements("ModItem") ?? Enumerable.Empty<XElement>())
                     .Where(m => (string?)m.Element("IsDependency") != "true")
                     .Select(FromXml)
                     .ToList();
@@ -148,25 +145,6 @@ namespace IgniteAPI.Models.SE1
             {
                 return null; // The game may be saving at this moment.
             }
-        }
-
-        /// <summary>What the game reads the mods from. The configuration wins from the checkpoint when a world has both.</summary>
-        private string SettingsFile(string world)
-        {
-            var configuration = Path.Combine(WorldFolder(world), "Sandbox_config.sbc");
-            return File.Exists(configuration) ? configuration : Path.Combine(WorldFolder(world), "Sandbox.sbc");
-        }
-
-        private static XDocument Load(string file)
-        {
-            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            var isCompressed = stream.ReadByte() == 0x1f && stream.ReadByte() == 0x8b;
-            stream.Position = 0;
-            if (!isCompressed)
-                return XDocument.Load(stream);
-
-            using var unpacked = new GZipStream(stream, CompressionMode.Decompress);
-            return XDocument.Load(unpacked);
         }
 
         private static XElement ToXml(ModReference mod) => new XElement("ModItem",
