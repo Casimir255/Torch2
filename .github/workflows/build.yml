@@ -1,9 +1,11 @@
 name: Build
 
+# Push a tag such as v1.1.0 to publish a release, or v1.1.0-beta1 for a pre-release.
 # Never add pull_request here. The repository is public, and a pull request's code could do anything on the runner's machine.
 on:
   push:
     branches: [main]
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       game_branch:
@@ -13,31 +15,95 @@ on:
 permissions:
   contents: read
 
-# Builds share the cached game files.
-concurrency: build
+# For each branch and tag, so that a push to main can't cancel a release that is waiting.
+concurrency: build-${{ github.ref }}
 
 jobs:
   build:
     runs-on: [self-hosted, windows, x64]
     timeout-minutes: 120
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0 # With the tags, for the version.
+
+      # A release has its tag's version. Other builds have the last release's version and their own number.
+      - name: Choose the version
+        id: version
+        shell: powershell
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $version = $env:GITHUB_REF_NAME.Substring(1)
+            if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$') { throw "The tag $env:GITHUB_REF_NAME isn't a version such as v1.1.0." }
+          } else {
+            $last = git tag --list 'v*' --merged HEAD --sort=-v:refname | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | Select-Object -First 1
+            if (-not $last) { $last = 'v1.0.0' }
+            $version = "$($last.Substring(1)).$env:GITHUB_RUN_NUMBER"
+          }
+          "version=$version" | Out-File $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "Version $version"
 
       # The cache is outside of the repository's folder, so the game is only downloaded once.
       # Set the repository variable GAME_CACHE to a folder that several runners on one machine should share.
       - name: Build, test and package
         shell: powershell
         env:
+          VERSION: ${{ steps.version.outputs.version }}
           GAME_BRANCH: ${{ inputs.game_branch }}
           GAME_CACHE: ${{ vars.GAME_CACHE || format('{0}\ignite-se', runner.tool_cache) }}
-        run: .\Build.ps1 -Version "1.0.0.$env:GITHUB_RUN_NUMBER" -GameCache "$env:GAME_CACHE" -GameBranch "$env:GAME_BRANCH"
+        run: .\Build.ps1 -Version "$env:VERSION" -GameCache "$env:GAME_CACHE" -GameBranch "$env:GAME_BRANCH"
 
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && steps.version.outputs.version
         with:
-          name: Torch2-1.0.0.${{ github.run_number }}
+          name: Torch2-${{ steps.version.outputs.version }}
           path: Output
           if-no-files-found: ignore
           retention-days: 14
+
+  # Separate, so that the build's code never has a token that can change the repository.
+  release:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: [self-hosted, windows, x64]
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Torch2-${{ needs.build.outputs.version }}
+          path: ${{ runner.temp }}\release
+
+      - name: Publish the release
+        shell: powershell
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
+          $headers = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = 'application/vnd.github+json' }
+          $releases = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/releases"
+          $tag = $env:GITHUB_REF_NAME
+          $zips = @(Get-ChildItem "$env:RUNNER_TEMP\release" -Filter *.zip)
+          if (-not $zips) { throw 'The build has no zip files.' }
+
+          # Nobody sees it before all files are there.
+          $release = Invoke-RestMethod $releases -Method Post -Headers $headers -ContentType 'application/json' -Body (@{
+            tag_name = $tag; name = "Torch2 $($tag.Substring(1))"; draft = $true; prerelease = $tag.Contains('-'); generate_release_notes = $true
+          } | ConvertTo-Json)
+          try {
+            foreach ($zip in $zips) {
+              $upload = "$($release.upload_url -replace '\{.*$')?name=$($zip.Name)"
+              Invoke-RestMethod $upload -Method Post -Headers $headers -ContentType 'application/zip' -InFile $zip.FullName | Out-Null
+              "Uploaded $($zip.Name)"
+            }
+            $release = Invoke-RestMethod "$releases/$($release.id)" -Method Patch -Headers $headers -ContentType 'application/json' -Body '{"draft":false}'
+          } catch {
+            Invoke-RestMethod "$releases/$($release.id)" -Method Delete -Headers $headers | Out-Null
+            throw
+          }
+          "Published $($release.html_url)"

@@ -1,9 +1,9 @@
 using System.Net;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading.Channels;
 using IgniteAPI.Machines;
+using IgniteAPI.Utils;
 using IgniteManager.Configs;
 using IgniteManager.Servers;
 using Microsoft.AspNetCore.SignalR.Client;
@@ -150,7 +150,7 @@ public sealed class PanelConnection(
         {
             MachineName = config.MachineName.Length > 0 ? config.MachineName : Environment.MachineName,
             OperatingSystem = RuntimeInformation.OSDescription,
-            ManagerVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "",
+            ManagerVersion = ProgramVersion.Of(typeof(PanelConnection).Assembly),
             Games = supervisor.Games,
             Servers = supervisor.Snapshots()
         }, ct);

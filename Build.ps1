@@ -9,8 +9,8 @@
     powershell -ExecutionPolicy Bypass -File Build.ps1 -GameCache C:\Caches\ignite-se -Version 1.0.0.25
 #>
 param(
-    # Only used in the names of the zip files.
-    [string]$Version = "local",
+    # Shown by the programs and in the names of the zip files.
+    [string]$Version = "1.0.0",
     # Downloads and updates the game here with SteamCMD. Without it, IgniteSE1\DedicatedServer64 has to exist.
     [string]$GameCache,
     # Steam branch of the game, with its password after a space if it has one. Empty for the normal release.
@@ -58,6 +58,7 @@ function Update-Game([string]$Cache, [string]$Branch) {
 }
 
 Set-Location $PSScriptRoot
+$env:Torch2Version = $Version # Directory.Build.props reads it.
 $output = "$PSScriptRoot\Output"
 $results = "$output\TestResults"
 $stage = "$PSScriptRoot\obj\package"
@@ -123,6 +124,9 @@ Copy-Item LegacyTorch\bin\Loaders, LegacyTorch\bin\PluginFormats, LegacyTorch\To
 # The game's files aren't ours to give away.
 $gameFiles = @(Get-ChildItem $stage -Recurse -File | Where-Object { Test-Path -LiteralPath "$game\$($_.Name)" } | Where-Object { $_.Name -match '^(Sandbox|SpaceEngineers|VRage|Havok)' })
 if ($gameFiles) { throw "The game's files got into the packages: $($gameFiles.FullName -join ', ')" }
+
+$wrong = @(Get-ChildItem $stage -Recurse -File -Include Ignite*.exe, Ignite*.dll, Torch*.dll | Where-Object { $_.VersionInfo.FileVersion -ne $Version.Split("-")[0] })
+if ($wrong) { throw "These files don't have version ${Version}: $($wrong.FullName -join ", ")" }
 
 foreach ($folder in Get-ChildItem $stage -Directory) {
     $zip = "$output\Torch2-$($folder.Name)-$Version.zip"

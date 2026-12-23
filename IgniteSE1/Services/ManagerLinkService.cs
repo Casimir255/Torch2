@@ -4,6 +4,7 @@ using IgniteAPI.Machines;
 using IgniteAPI.Models;
 using IgniteAPI.Models.SE1;
 using IgniteAPI.Plugins;
+using IgniteAPI.Utils;
 using IgniteSE1.Patches;
 using InstanceUtils.Logging;
 using InstanceUtils.Plugins;
@@ -126,7 +127,7 @@ namespace IgniteSE1.Services
                     InstanceID = _configs.Identification.InstanceID.ToString(),
                     Name = _configs.InstanceName,
                     TargetWorld = _worlds.LoadedWorld,
-                    TorchVersion = Assembly.GetEntryAssembly()?.GetName().Version?.ToString() ?? "v0.0.0",
+                    TorchVersion = ProgramVersion.Of(typeof(ManagerLinkService).Assembly),
                     ServerStatus = _serverState.CurrentServerStatus,
                     CurrentStateCmd = _serverState.CurrentStateRequest,
                     StateTime = _serverState.GetStateTime(),

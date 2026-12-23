@@ -1,3 +1,4 @@
+using IgniteAPI.Utils;
 using IgniteSE1.Services;
 using InstanceUtils.Logging;
 using InstanceUtils.Logging;
@@ -120,7 +121,7 @@ namespace InstanceUtils.Services
             TryConsole(() => Console.InputEncoding = new System.Text.UTF8Encoding(false));
             TryConsole(() => Console.OutputEncoding = new System.Text.UTF8Encoding(false));
 
-            var version = Assembly.GetExecutingAssembly().GetName().Version;
+            var version = ProgramVersion.Of(Assembly.GetExecutingAssembly());
 
             AnsiConsole.Write(
                 new Rule($"[yellow]Ignite (Torch2) v{version}[/]")

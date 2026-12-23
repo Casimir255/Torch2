@@ -1,5 +1,7 @@
 <Project>
 
+  <Import Project="..\Directory.Build.props" />
+
   <PropertyGroup>
     <TargetFramework>net481</TargetFramework>
     <PlatformTarget>x64</PlatformTarget>

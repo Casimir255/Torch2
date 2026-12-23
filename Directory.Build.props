@@ -1,0 +1,10 @@
+<Project>
+  <!-- Build.ps1 sets Torch2Version. Other builds are always 1.0.0. -->
+  <PropertyGroup Condition="'$(Torch2Version)' != ''">
+    <Version>$(Torch2Version)</Version>
+    <!-- Only numbers, so without the end of a version such as 1.1.0-beta1. -->
+    <FileVersion>$(Torch2Version.Split('-')[0])</FileVersion>
+    <!-- Stays the same, so that plugins built for one version also load in the others. -->
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+  </PropertyGroup>
+</Project>
