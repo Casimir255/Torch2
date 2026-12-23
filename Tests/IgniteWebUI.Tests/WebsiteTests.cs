@@ -590,6 +590,23 @@ public sealed partial class WebsiteTests : IAsyncLifetime
     }
 
     [Fact]
+    public void WebsitePartNextToTheWebsite_ShowsItsPagesWithoutAPackage()
+    {
+        // The folder has the name of the DLL, as for widgets.
+        var package = Path.Combine(_folder, "unpacked");
+        PluginPackage.Unpack(Path.Combine(AppContext.BaseDirectory, "welcome.zip"), package);
+        var folder = Path.Combine(_folder, "by-hand", "WelcomePlugin.Web");
+        Directory.CreateDirectory(folder);
+        foreach (var file in Directory.GetFiles(Path.Combine(package, "web")).Append(Path.Combine(package, "plugin.json")))
+            File.Copy(file, Path.Combine(folder, Path.GetFileName(file)));
+
+        var parts = new WebParts(Path.Combine(_folder, "other-site"));
+        IgniteWebUI.Widgets.WebPlugins.Load(Path.GetDirectoryName(folder)!, new ServiceCollection()).ForEach(parts.AddFromFolder);
+        Assert.Equal("Live", Assert.Single(parts.Pages("welcome")).Title);
+        Assert.Null(parts.FindApproved("welcome"));
+    }
+
+    [Fact]
     public async Task PluginLibrary_KeepsVersionsApartAndSurvivesARestart()
     {
         var library = Get<PluginLibrary>();

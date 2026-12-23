@@ -14,6 +14,12 @@ namespace IgniteAPI.Plugins
         /// <summary>The SHA-256 of the package, so a machine only runs what the website offered.</summary>
         public string Hash { get; set; } = "";
 
+        /// <summary>
+        /// Set when the plugin comes from this folder on the server's machine instead of from the website. It is read
+        /// again at each start, so the version can change.
+        /// </summary>
+        public string Folder { get; set; } = "";
+
         /// <summary>The server doesn't start without it.</summary>
         public bool Required { get; set; }
 

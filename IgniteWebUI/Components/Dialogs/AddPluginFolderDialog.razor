@@ -1,0 +1,42 @@
+@using IgniteWebUI.Services.Plugins
+@inject ServerPluginService ServerPlugins
+
+<MudDialog>
+    <DialogContent>
+        <MudText Class="mb-4">For a plugin that you are making. The server loads it from the folder again at each start, so build it and restart the server to try a change.</MudText>
+        <MudTextField @bind-Value="_folder" Label="@($"Folder on {Server.MachineName}")" Variant="Variant.Outlined" Immediate="true" AutoFocus="true" Disabled="_busy"
+                      HelperText="The one with plugin.json and the plugin's DLL, usually its build output" OnKeyDown="OnKeyAsync" />
+        @if (_problem != null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-3" Style="overflow-wrap: anywhere">@_problem</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => MudDialog.Cancel()">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddAsync" Disabled="@(_busy || string.IsNullOrWhiteSpace(_folder))">Add plugin</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] public IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter, EditorRequired] public TorchInstance Server { get; set; } = default!;
+
+    private string _folder = "";
+    private string? _problem;
+    private bool _busy;
+
+    private Task OnKeyAsync(KeyboardEventArgs key) =>
+        key.Key == "Enter" && !_busy && !string.IsNullOrWhiteSpace(_folder) ? AddAsync() : Task.CompletedTask;
+
+    // Stays open when it doesn't work, so the path can be corrected.
+    private async Task AddAsync()
+    {
+        _busy = true;
+        var result = await ServerPlugins.UseFolderAsync(Server, _folder);
+        _busy = false;
+        if (result.Success)
+            MudDialog.Close(DialogResult.Ok(true));
+        else
+            _problem = result.Message ?? "That didn't work.";
+    }
+}

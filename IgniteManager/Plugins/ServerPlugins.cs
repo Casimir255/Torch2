@@ -16,8 +16,22 @@ public sealed class ServerPlugins(PluginStore store, ILogger<ServerPlugins> logg
     public static List<PluginToLoad> ReadLoadList(string dataDirectory) =>
         Read<PluginLoadList>(Path.Combine(dataDirectory, PluginLoadList.FileName))?.Plugins ?? [];
 
-    /// <summary>Checks that this machine can get the plugin, before a server is set to use it.</summary>
-    public Task FetchAsync(PluginChoice plugin, CancellationToken ct) => store.GetAsync(plugin, null, ct);
+    /// <summary>Checks that this machine can get the plugin, before a server is set to use it. A folder says itself which plugin it has.</summary>
+    public async Task<PluginChoice> FetchAsync(PluginChoice plugin, string gameId, CancellationToken ct)
+    {
+        if (plugin.Folder.Length == 0)
+        {
+            await store.GetAsync(plugin, null, ct);
+            return plugin;
+        }
+
+        // Windows puts quotes around a path that is copied in Explorer.
+        var folder = plugin.Folder.Trim().Trim('"');
+        var (manifest, _) = PluginFolders.Read(folder);
+        if (manifest.Game != gameId)
+            throw new GameOperationException($"{manifest.Name} is for another game.");
+        return new PluginChoice { Id = manifest.Id, Name = manifest.Name, Version = manifest.Version, Folder = folder, Required = plugin.Required };
+    }
 
     public async Task CleanUpAsync()
     {
@@ -41,9 +55,10 @@ public sealed class ServerPlugins(PluginStore store, ILogger<ServerPlugins> logg
         await _preparing.WaitAsync(ct);
         try
         {
+            PluginFolders.CleanUp(context.DataDirectory, server.Plugins);
             var found = new List<(PluginToLoad Plugin, PluginManifest? Manifest)>();
             foreach (var choice in server.Plugins)
-                found.Add(await FindAsync(choice, server.GameId, progress, ct));
+                found.Add(await FindAsync(choice, server.GameId, context.DataDirectory, progress, ct));
 
             var plugins = Order(found);
             foreach (var plugin in plugins.Where(p => p.Problem != null))
@@ -110,15 +125,29 @@ public sealed class ServerPlugins(PluginStore store, ILogger<ServerPlugins> logg
             JsonSerializer.Serialize(merged, new JsonSerializerOptions(MachineProtocol.JsonOptions) { WriteIndented = true }));
     }
 
-    private async Task<(PluginToLoad, PluginManifest?)> FindAsync(PluginChoice choice, string gameId, IProgress<string> progress, CancellationToken ct)
+    private async Task<(PluginToLoad, PluginManifest?)> FindAsync(PluginChoice choice, string gameId, string dataDirectory, IProgress<string> progress, CancellationToken ct)
     {
         var plugin = new PluginToLoad { Id = choice.Id, Name = choice.Name, Version = choice.Version, Hash = choice.Hash, Required = choice.Required };
         try
         {
-            var folder = await store.GetAsync(choice, progress, ct);
-            var manifest = PluginPackage.ReadUnpacked(folder);
+            var fromFolder = choice.Folder.Length > 0;
+            string folder;
+            PluginManifest manifest;
+            if (fromFolder)
+            {
+                (manifest, folder) = PluginFolders.Copy(choice.Folder, dataDirectory);
+                plugin.Version = manifest.Version;
+            }
+            else
+            {
+                folder = await store.GetAsync(choice, progress, ct);
+                manifest = PluginPackage.ReadUnpacked(folder);
+            }
+
             plugin.Dependencies = manifest.Dependencies.Select(d => d.Id).ToList();
-            if (manifest.Id != choice.Id || manifest.Version != choice.Version)
+            if (fromFolder && manifest.Id != choice.Id)
+                plugin.Problem = $"The folder {choice.Folder} now has the plugin {manifest.Id}. Add it again.";
+            else if (manifest.Id != choice.Id || manifest.Version != plugin.Version)
                 plugin.Problem = "Its package is for another plugin or version.";
             else if (manifest.Server.Length == 0)
                 plugin.Problem = "It only has a part for the website.";

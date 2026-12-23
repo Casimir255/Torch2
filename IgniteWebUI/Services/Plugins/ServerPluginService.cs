@@ -40,9 +40,9 @@ namespace IgniteWebUI.Services.Plugins
                 : (null, result.Message ?? "The server's plugins couldn't be read.");
         }
 
-        /// <summary>The newest version when the server uses an older one.</summary>
+        /// <summary>The newest version when the server uses an older one. A plugin from a folder isn't updated from here.</summary>
         public StoredPlugin? FindUpdate(PluginChoice choice) =>
-            _library.Newest(choice.Id) is { } newest && PluginPackage.CompareVersions(newest.Version, choice.Version) > 0 ? newest : null;
+            choice.Folder.Length == 0 && _library.Newest(choice.Id) is { } newest && PluginPackage.CompareVersions(newest.Version, choice.Version) > 0 ? newest : null;
 
         /// <summary>The plugins that the server has to get as well, or a newer version of. The first ones load first.</summary>
         public (List<StoredPlugin> Plugins, string? Problem) FindDependencies(TorchInstance server, StoredPlugin plugin)
@@ -88,6 +88,10 @@ namespace IgniteWebUI.Services.Plugins
 
             return await SetAsync(server, plugin, required, autoUpdate);
         }
+
+        /// <summary>Lets a server load a plugin from a folder on its own machine. The machine finds out which plugin it is.</summary>
+        public Task<OperationResult> UseFolderAsync(TorchInstance server, string folder) =>
+            _machines.ExecuteAsync(server.MachineId, MachineOperations.SetPlugin, server.InstanceID, new PluginChoice { Folder = folder });
 
         public Task<OperationResult> UpdateAsync(TorchInstance server, PluginChoice choice, StoredPlugin version) =>
             UseAsync(server, version, choice.Required, choice.AutoUpdate);
