@@ -1,13 +1,16 @@
 @page "/instances/{InstanceId}/plugins/{PluginId}"
+@page "/instances/{InstanceId}/plugins/{PluginId}/{Kind}/{PageId}"
 @using System.Text.Json
 @using IgniteAPI.Machines
 @using IgniteAPI.Plugins
+@using IgniteWebUI.PluginPages
 @using IgniteWebUI.Services.Plugins
 @layout InstanceLayout
 @inject InstanceManager Instances
 @inject InstanceCommandService Commands
 @inject MachineRegistry Machines
 @inject ServerPluginService ServerPlugins
+@inject WebParts WebParts
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 
@@ -16,6 +19,17 @@
 <PageHeader Title="@(_plugin?.Choice.Name ?? "Plugin")">
     <MudButton StartIcon="@Icons.Material.Filled.ArrowBack" Href="@($"/instances/{InstanceId}/plugins")">All plugins</MudButton>
 </PageHeader>
+
+@if (_plugin != null && Tabs.Count > 1)
+{
+    <nav class="d-flex flex-wrap mb-4" style="gap: 8px" aria-label="Pages of @_plugin.Choice.Name">
+        @foreach (var tab in Tabs)
+        {
+            <MudButton @key="tab" Href="@tab.Address" Variant="@(tab == Current ? Variant.Filled : Variant.Text)" Color="@(tab == Current ? Color.Primary : Color.Default)"
+                       aria-current="@(tab == Current ? "page" : null)">@tab.Title</MudButton>
+        }
+    </nav>
+}
 
 @if (_problem != null)
 {
@@ -26,6 +40,30 @@
 else if (_plugin == null)
 {
     <Loading Text="Loading the plugin..." />
+}
+else if (Current is { Kind: PageKind } drawn)
+{
+    @if (_plugin.State == PluginState.Loaded)
+    {
+        <PluginPageView @key="drawn" Server="_instance!" PluginId="@PluginId" PageId="@drawn.Id" />
+    }
+    else
+    {
+        <EmptyState Title="Not available now" Description="@(_plugin.Problem ?? "This page works while the server is on and uses the plugin.")">
+            <MudButton Variant="Variant.Outlined" OnClick="LoadAsync">Try again</MudButton>
+        </EmptyState>
+    }
+}
+else if (Current is { Kind: WebKind } custom && WebParts.Pages(PluginId).FirstOrDefault(p => p.Id == custom.Id) is { } component)
+{
+    <ErrorBoundary @key="custom">
+        <ChildContent>
+            <DynamicComponent Type="component.Component" Parameters="@(new Dictionary<string, object> { [nameof(PluginPageBase.Server)] = _instance!, [nameof(PluginPageBase.PluginId)] = PluginId })" />
+        </ChildContent>
+        <ErrorContent>
+            <EmptyState Title="The page had an error" Description="@(context is PluginCallException ? context.Message : "It comes from the plugin. Reload the page to try again.")" IsProblem="true" />
+        </ErrorContent>
+    </ErrorBoundary>
 }
 else if (_settings == null)
 {
@@ -54,6 +92,16 @@ else
     [Parameter] public string InstanceId { get; set; } = default!;
     [Parameter] public string PluginId { get; set; } = default!;
 
+    /// <summary>Which of the pages below, or null for the first one.</summary>
+    [Parameter] public string? Kind { get; set; }
+    [Parameter] public string? PageId { get; set; }
+
+    private const string SettingsKind = "settings";
+    private const string PageKind = "page";
+    private const string WebKind = "web";
+
+    private sealed record Tab(string Kind, string Id, string Title, string Address);
+
     private TorchInstance? _instance;
     private PluginStatus? _plugin;
     private PluginSettings? _settings;
@@ -65,6 +113,20 @@ else
     private Dictionary<string, JsonElement> Changes => _settings == null ? [] : _values
         .Where(v => !_settings.Values.TryGetValue(v.Key, out var saved) || !JsonElement.DeepEquals(saved, v.Value))
         .ToDictionary(v => v.Key, v => v.Value);
+
+    /// <summary>The settings, the pages that the website draws for the plugin, and the pages of its website part.</summary>
+    private List<Tab> Tabs
+    {
+        get
+        {
+            var address = $"/instances/{InstanceId}/plugins/{PluginId}";
+            var pages = (_plugin?.Pages ?? []).Select(p => new Tab(PageKind, p.Id, p.Title, $"{address}/{PageKind}/{p.Id}"))
+                .Concat(WebParts.Pages(PluginId).Select(p => new Tab(WebKind, p.Id, p.Title, $"{address}/{WebKind}/{p.Id}")));
+            return _plugin?.HasSettings == true ? [new Tab(SettingsKind, "", "Settings", address), .. pages] : pages.ToList();
+        }
+    }
+
+    private Tab? Current => Tabs.FirstOrDefault(t => Kind == null || (t.Kind == Kind && t.Id == PageId));
 
     private bool HasChanges => Changes.Count > 0;
 

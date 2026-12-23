@@ -7,6 +7,7 @@
 @inject InstanceManager Instances
 @inject PluginLibrary Library
 @inject ServerPluginService ServerPlugins
+@inject WebParts WebParts
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 
@@ -66,7 +67,7 @@ else
                     {
                         <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="_busy" OnClick="() => RunAsync(ServerPlugins.UpdateAsync(_instance!, choice, update))">Update to @update.Version</MudButton>
                     }
-                    @if (plugin.HasSettings || plugin.Pages.Count > 0)
+                    @if (plugin.HasSettings || plugin.Pages.Count > 0 || WebParts.Pages(choice.Id).Count > 0)
                     {
                         <MudButton Variant="Variant.Outlined" Href="@($"/instances/{InstanceId}/plugins/{choice.Id}")">Open</MudButton>
                     }

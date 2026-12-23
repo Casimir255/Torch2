@@ -88,6 +88,9 @@ public class OperationHandler(ServerSupervisor supervisor, BackupService backups
                 await supervisor.SavePluginSettingsAsync(request.ServerId, Payload<SavePluginSettings>(request), ct);
                 return OperationResult.Ok();
 
+            case MachineOperations.OpenPluginPage or MachineOperations.RunPluginPageAction or MachineOperations.CallPlugin:
+                return OperationResult.Ok(await supervisor.AskPluginAsync(request.ServerId, request.Operation, request.Payload, ct));
+
             case MachineOperations.StartServer:
                 return Begin(request, server => server.StartAsync(LaunchMode.Normal),
                     server => server.IsActive && server.State != ServerState.Ready ? "The server is already on." : null);

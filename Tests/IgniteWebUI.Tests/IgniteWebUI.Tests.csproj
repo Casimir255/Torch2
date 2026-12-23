@@ -24,11 +24,13 @@
     <ProjectReference Include="..\..\IgniteManager\IgniteManager.csproj" />
     <ProjectReference Include="..\FakeGameHost\FakeGameHost.csproj" />
     <ProjectReference Include="..\FakeWebPlugin\FakeWebPlugin.csproj" ReferenceOutputAssembly="false" OutputItemType="WebPlugin" />
+    <ProjectReference Include="..\..\Examples\WelcomePlugin\Web\WelcomePlugin.Web.csproj" ReferenceOutputAssembly="false" OutputItemType="ExamplePlugin" />
   </ItemGroup>
 
   <!-- Installed the way a user would, instead of being referenced. -->
   <Target Name="InstallFakeWebPlugin" AfterTargets="Build">
     <Copy SourceFiles="@(WebPlugin)" DestinationFolder="$(OutDir)Plugins\FakeWebPlugin" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(ExamplePlugin->'%(RootDir)%(Directory)welcome.zip')" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
   </Target>
 
 </Project>

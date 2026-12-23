@@ -77,6 +77,9 @@ link.RequestReceived = async (name, payload) =>
             link.Send("saved", payload);
             return null;
 
+        case PluginRequests.Call:
+            return payload.Deserialize<PluginCall>(MachineProtocol.JsonOptions)!.Payload.GetInt32() * 2;
+
         case "restart me":
             return await link.RequestAsync(LinkNames.Restart, null);
 

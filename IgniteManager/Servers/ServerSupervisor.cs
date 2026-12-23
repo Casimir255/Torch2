@@ -215,6 +215,13 @@ public sealed class ServerSupervisor(
             ServerPlugins.SaveSettings(store.DataDirectory(serverId), request);
     }
 
+    /// <summary>Passes a request on to a plugin on a running server, and returns its answer.</summary>
+    public async Task<JsonElement> AskPluginAsync(string serverId, string request, JsonElement? payload, CancellationToken ct)
+    {
+        var link = Get(serverId).CreateContext().Link ?? throw new GameOperationException("The server is off. Start it to use its plugins.");
+        return await link.RequestAsync(request, payload, ct);
+    }
+
     private async Task ChangePluginsAsync(ManagedServer server, Action<List<PluginChoice>> change)
     {
         await _changes.WaitAsync();

@@ -5,6 +5,7 @@
 @implements IDisposable
 @inject PluginLibrary Library
 @inject ServerPluginService ServerPlugins
+@inject WebParts WebParts
 @inject InstanceManager Instances
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
@@ -58,6 +59,25 @@ else
                     }
                 </MudStack>
 
+                @if (newest.Manifest.Web.Length > 0 || WebParts.FindApproved(newest.Id) != null || WebParts.FindRunning(newest.Id) != null)
+                {
+                    var approved = WebParts.FindApproved(newest.Id);
+                    var isNew = newest.Manifest.Web.Length > 0 && approved?.Hash != newest.Hash;
+                    <div class="d-flex flex-wrap align-center mt-3" style="gap: 8px 16px">
+                        <MudText Typo="Typo.body2">@WebPartState(newest)</MudText>
+                        @if (isNew)
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" Disabled="_busy" OnClick="() => TurnOnAsync(newest)">
+                                @(approved == null ? "Turn on" : $"Use {newest.Version}")
+                            </MudButton>
+                        }
+                        @if (approved != null)
+                        {
+                            <MudButton Size="Size.Small" Disabled="_busy" OnClick="() => WebParts.TurnOff(newest.Id)">Turn off</MudButton>
+                        }
+                    </div>
+                }
+
                 @if (used.Count == 0)
                 {
                     <MudText Typo="Typo.body2" Class="mud-text-secondary mt-3">No connected server uses it.</MudText>
@@ -104,6 +124,7 @@ else
     protected override void OnInitialized()
     {
         Library.Changed += Refresh;
+        WebParts.Changed += Refresh;
         Instances.OnChange += OnServerChanged;
     }
 
@@ -136,6 +157,34 @@ else
         _busy = false;
     }
 
+    private string WebPartState(StoredPlugin plugin)
+    {
+        var approved = WebParts.FindApproved(plugin.Id);
+        if (WebParts.NeedsRestart(plugin.Id))
+            return approved == null ? "Its part of the website turns off when the website restarts."
+                : $"Its part of the website uses {approved.Version} once the website restarts.";
+        if (approved == null)
+            return "It has a part for the website, which is off.";
+        return WebParts.Failed(plugin.Id) ? $"Its part of the website, {approved.Version}, couldn't be loaded. The website's log has the details."
+            : $"Its part of the website is on, with version {approved.Version}.";
+    }
+
+    private async Task TurnOnAsync(StoredPlugin plugin)
+    {
+        if (!await Dialogs.ConfirmAsync($"Turn on the website part of {plugin.Name} {plugin.Version}?",
+                "It can do anything that this website can do, on every server and every machine. Only turn it on when you trust whoever made it. It starts working when the website restarts.", "Turn on"))
+            return;
+
+        try
+        {
+            WebParts.TurnOn(plugin, Library.FindFile(plugin.Id, plugin.Version) ?? throw new GameOperationException("The version was deleted."));
+        }
+        catch (Exception ex) when (ex is GameOperationException or IOException)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
     private async Task UpdateAsync(StoredPlugin newest, List<(TorchInstance Server, PluginChoice Choice)> servers)
     {
         _busy = true;
@@ -166,6 +215,7 @@ else
     public void Dispose()
     {
         Library.Changed -= Refresh;
+        WebParts.Changed -= Refresh;
         Instances.OnChange -= OnServerChanged;
     }
 }

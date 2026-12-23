@@ -6,5 +6,6 @@
   "author": "Torch2",
   "game": "se1",
   "server": "WelcomePlugin.dll",
+  "web": "WelcomePlugin.Web.dll",
   "apiVersion": 1
 }

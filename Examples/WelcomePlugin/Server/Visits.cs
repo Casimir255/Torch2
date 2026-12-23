@@ -23,8 +23,6 @@ namespace WelcomePlugin
                 _visitors[ulong.Parse(parts[0])] = new Visitor(ulong.Parse(parts[0]), parts[2], int.Parse(parts[1]));
         }
 
-        public event Action? Changed;
-
         public IReadOnlyList<Visitor> All
         {
             get
@@ -56,8 +54,6 @@ namespace WelcomePlugin
                 change();
                 File.WriteAllLines(_file, _visitors.Values.Select(v => $"{v.SteamId}\t{v.Count}\t{v.Name}"));
             }
-
-            Changed?.Invoke();
         }
     }
 

@@ -139,8 +139,12 @@ public sealed class PluginTests : IAsyncDisposable
         await _env.Supervisor.SavePluginSettingsAsync(id, Save(("votes", 5)), Ct);
         await TestEnvironment.WaitAsync(() => { lock (_env.Events) return _env.Events.Any(e => e.Name == "saved"); }, "the save");
 
+        var call = TestEnvironment.Args(new PluginCall { PluginId = "Votes", Name = "double", Payload = TestEnvironment.Args(21) });
+        Assert.Equal(42, (await _env.Supervisor.AskPluginAsync(id, PluginRequests.Call, call, Ct)).GetInt32());
+
         await server.StopAsync();
         Assert.Equal(PluginState.NotLoaded, _env.Supervisor.GetPlugins(id).Single().State);
+        await Assert.ThrowsAsync<GameOperationException>(() => _env.Supervisor.AskPluginAsync(id, PluginRequests.Call, call, Ct));
     }
 
     [Fact]

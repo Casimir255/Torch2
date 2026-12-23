@@ -87,9 +87,29 @@ Without `--server`, commands go to the server started by hand from the same fold
 Implement `IGameModule` from `IgniteAPI/Games` in the manager. It says which settings a server has, how to install it and how to start it, and the website builds its forms from that. Settings that live in the game's own files go through `IGameSettings`, and anything only one game can do is an `IGameFeature`. A game server that uses `LinkClient` from `IgniteAPI/Links` can also report its state and log and take commands. It can ask the manager for things too, which the module answers through `IServerRequests`. Programs that need none of this can be listed under `apps` in the manager's settings file instead.
 
 
+### Plugins
+
+Add a plugin's zip file once, on the website's Plugins page. Then choose it on the Plugins page of each server that should use it. A machine downloads each version once, into `Plugins` in the manager's data folder, and all its servers load that copy. Everything else about a plugin is separate for each server, in `PluginData` in the server's data folder: its settings, its files and its pages on the website.
+
+- Changes to the list count from the server's next start. Settings that don't need a restart work right away.
+- When a plugin can't be loaded, the server starts without it and the website shows why. With "Required" on, the server doesn't start instead.
+- "Update automatically" uses every new version that you add to the website, from the server's next start.
+- Some plugins also have a part for the website. It is off until you turn it on on the Plugins page and restart the website, because it can do anything that the website can.
+
+### Writing a plugin
+
+A plugin is a .NET Framework 4.8.1 library that references `Torch2.PluginsAPI`. Its zip file has `plugin.json`, the library and what it needs in `server`, and optionally a part for the website in `web`. `Examples/WelcomePlugin` uses everything below, and building its `Web` project makes the zip file.
+
+- A class that inherits `ServerPlugin` starts the plugin. `StartingAsync` runs before the game is created, and the server waits for it.
+- Constructors can ask for `IServer`, `IChat`, `IPlayers`, `ICommands`, `ILog`, `IPluginInfo`, `IWebsite`, `ISettings<T>` and the plugin's own `[PluginService]` classes. With `Shared = true`, plugins that depend on this one can ask for them too.
+- `[Setting]` properties become a form on the website, for each server.
+- `[Commands]` classes work in the game's chat as `!name`, and in the console without the exclamation mark. Only admins can use a command, unless it sets another `Rank`.
+- `[Page]` classes describe a page with values, tables, buttons and forms. The website draws it, so it needs no code there.
+- For anything else, a component in the website part that inherits `PluginPageBase` and has `[PluginPage]` becomes a page of every server with the plugin. It talks to the server's part with `CallAsync` and `OnMessage`, which are `IWebsite.OnCall` and `IWebsite.Publish` on the other side.
+
 ### Adding a dashboard widget
 
-A website plugin is a Razor class library that references `IgniteWebUI`. Put its build output in `Plugins/<Name>/<Name>.dll` next to the website and restart it. Plugins run with the same rights as the website, so only install ones you trust. These are separate from plugins of a game server.
+A website plugin is a Razor class library that references `IgniteWebUI`. It can be the `web` part of a plugin's zip file. Without a zip file, put its build output in `Plugins/<Name>/<Name>.dll` next to the website and restart it. Website plugins run with the same rights as the website, so only install ones you trust.
 
 Every component that inherits `WidgetBase` and has `[Widget]` can be put on a dashboard:
 

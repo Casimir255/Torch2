@@ -49,7 +49,14 @@ public sealed partial class WebsiteTests : IAsyncLifetime
     {
         await _app.DisposeAsync();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        Directory.Delete(_folder, recursive: true);
+        try
+        {
+            Directory.Delete(_folder, recursive: true);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Windows keeps a plugin's loaded libraries until the tests end.
+        }
     }
 
     private HttpClient Browser() => new(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = new Uri(_url) };
@@ -515,6 +522,38 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await machine.GetAsync(path)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await machine.GetAsync(MachineProtocol.PluginPath("Votes", "9.0.0"))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await machine.GetAsync(MachineProtocol.PluginPath("..%2F..", "1.0.0"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task WebsitePartOfAPlugin_OnlyRunsAfterSomeoneTurnedItOn()
+    {
+        var site = Path.Combine(_folder, "site");
+        var library = Get<PluginLibrary>();
+        StoredPlugin plugin;
+        await using (var package = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "welcome.zip")))
+            plugin = await library.AddAsync(package);
+        Assert.Empty(new WebParts(site).Load(new ServiceCollection()));
+
+        var parts = Get<WebParts>();
+        parts.TurnOn(plugin, library.FindFile(plugin.Id, plugin.Version)!);
+        Assert.True(parts.NeedsRestart(plugin.Id));
+        Assert.Empty(parts.Pages(plugin.Id));
+
+        var restarted = new WebParts(site);
+        Assert.Single(restarted.Load(new ServiceCollection()));
+        Assert.False(restarted.NeedsRestart(plugin.Id));
+        var page = Assert.Single(restarted.Pages(plugin.Id));
+        Assert.Equal("Live", page.Title);
+        Assert.True(page.Component.IsAssignableTo(typeof(IgniteWebUI.PluginPages.PluginPageBase)));
+
+        // It keeps running until the next start.
+        restarted.TurnOff(plugin.Id);
+        Assert.True(restarted.NeedsRestart(plugin.Id));
+        Assert.Single(restarted.Pages(plugin.Id));
+        Assert.Empty(new WebParts(site).Load(new ServiceCollection()));
+
+        await library.AddAsync(PluginZip("Votes", "1.0.0"));
+        Assert.Throws<GameOperationException>(() => parts.TurnOn(library.Newest("Votes")!, library.FindFile("Votes", "1.0.0")!));
     }
 
     [Fact]

@@ -63,6 +63,11 @@ namespace IgniteAPI.Machines
         public const string GetPluginSettings = "plugins.settings.get";
         public const string SavePluginSettings = "plugins.settings.save";
 
+        /// <summary>These are answered by the plugin itself, so its server has to be on.</summary>
+        public const string OpenPluginPage = PluginRequests.OpenPage;
+        public const string RunPluginPageAction = PluginRequests.RunPageAction;
+        public const string CallPlugin = PluginRequests.Call;
+
         public const string GetBackups = "backups.get";
         public const string CreateBackup = "backups.create";
         public const string RestoreBackup = "backups.restore";

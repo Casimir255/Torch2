@@ -29,6 +29,7 @@
   </Project>
   <Project Path="IgniteUtils/InstanceUtils.shproj" Id="834c8593-3128-43ff-b7c8-c26ebb8aa1d3" />
   <Project Path="Examples/WelcomePlugin/Server/WelcomePlugin.csproj" />
+  <Project Path="Examples/WelcomePlugin/Web/WelcomePlugin.Web.csproj" />
   <Project Path="IgniteWebUI/IgniteWebUI.csproj" Id="5eda7124-a8b3-4534-a65f-03fc10bd4f8d" />
   <Project Path="Torch2.PluginsAPI/Torch2.PluginsAPI.csproj" Id="5d0f3a52-6c1b-4a5e-9a0e-2f6d3c8b7e11" />
 </Solution>

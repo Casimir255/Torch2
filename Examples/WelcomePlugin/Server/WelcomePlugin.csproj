@@ -11,15 +11,4 @@
     <ProjectReference Include="..\..\..\Torch2.PluginsAPI\Torch2.PluginsAPI.csproj" Private="false" />
   </ItemGroup>
 
-  <!-- Makes the package that is uploaded on the website's Plugins page. -->
-  <Target Name="Package" AfterTargets="Build">
-    <PropertyGroup>
-      <PackageFolder>$(IntermediateOutputPath)package\</PackageFolder>
-    </PropertyGroup>
-    <RemoveDir Directories="$(PackageFolder)" />
-    <Copy SourceFiles="..\plugin.json" DestinationFolder="$(PackageFolder)" />
-    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PackageFolder)server\" />
-    <ZipDirectory SourceDirectory="$(PackageFolder)" DestinationFile="$(OutputPath)welcome.zip" Overwrite="true" />
-  </Target>
-
 </Project>
