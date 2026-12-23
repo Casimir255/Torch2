@@ -16,6 +16,7 @@ using IgniteWebUI.Services.InstanceServices;
 using IgniteWebUI.Services.Machines;
 using IgniteWebUI.Services.ModServices;
 using IgniteWebUI.Services.Plugins;
+using IgniteWebUI.Services.Setup;
 using IgniteWebUI.Models.DTOs;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.SignalR.Client;
@@ -184,6 +185,47 @@ public sealed partial class WebsiteTests : IAsyncLifetime
 
         using var other = Browser();
         Assert.Equal(HttpStatusCode.Redirect, (await other.GetAsync("/setup")).StatusCode);
+    }
+
+    [Fact]
+    public async Task SetupGuide_LeadsFromTheFirstUserToARunningServer()
+    {
+        using var browser = Browser();
+        var created = await SubmitAsync(browser, "/setup",
+            ("Form.Code", Get<SetupCode>().Value), ("Form.Name", "Garrison"), ("Form.Password", Password), ("Form.Repeat", Password));
+        Assert.EndsWith("/setup-guide", created.Headers.Location!.ToString());
+        Assert.Contains("Waiting for the manager", await browser.GetStringAsync("/setup-guide"));
+        Assert.Contains("href=\"/setup-guide\"", await browser.GetStringAsync("/"));
+
+        using var manager = await StartManagerAsync();
+        await WaitAsync(() => Get<MachineRegistry>().Machines.Count == 1, "the machine");
+        Assert.Contains("Create server", await browser.GetStringAsync("/setup-guide"));
+
+        var machine = Get<MachineRegistry>().Machines.Single();
+        var result = await Get<MachineRegistry>().ExecuteAsync(machine.Id, MachineOperations.CreateServer, payload: new CreateServerRequest
+        {
+            GameId = "app:echo",
+            Configuration = new() { Name = "First", Settings = new() { ["port"] = JsonSerializer.SerializeToElement(27016) } }
+        });
+        Assert.True(result.Success, result.Message);
+        await WaitAsync(() => !Get<InstanceManager>().ActiveInstances.IsEmpty, "the server");
+        Assert.Contains("Start server", await browser.GetStringAsync("/setup-guide"));
+
+        var server = Get<InstanceManager>().ActiveInstances.Values.Single();
+        await Get<MachineRegistry>().ExecuteAsync(machine.Id, MachineOperations.StartServer, server.InstanceID);
+        await WaitAsync(() => !Get<SetupGuide>().IsUnfinished, "the guide to end");
+        Assert.Contains("Your server is running", await browser.GetStringAsync("/setup-guide"));
+        Assert.DoesNotContain("href=\"/setup-guide\"", await browser.GetStringAsync("/"));
+        await manager.StopAsync();
+    }
+
+    [Fact]
+    public async Task SetupGuide_DoesNotShowOnAWebsiteFromBeforeIt()
+    {
+        await CreateUserAsync();
+        using var browser = Browser();
+        await SignInAsync(browser, Password);
+        Assert.DoesNotContain("href=\"/setup-guide\"", await browser.GetStringAsync("/"));
     }
 
     [Fact]

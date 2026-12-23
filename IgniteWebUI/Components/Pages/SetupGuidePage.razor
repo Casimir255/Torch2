@@ -1,0 +1,98 @@
+@page "/setup-guide"
+@using IgniteWebUI.Components.Setup
+@inject SetupGuide Guide
+@inject InstanceManager Servers
+@inject MachineRegistry Machines
+@inject NavigationManager Navigation
+@inherits RefreshingComponent
+
+@{
+    // Everything is read from what is really there, so the guide also fits when somebody did a step another way.
+    var server = Servers.ActiveInstances.Values.OrderByDescending(s => s.ServerStatus == ServerStatusEnum.Running).ThenByDescending(s => s.IsOnline)
+        .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+    var machine = Machines.Find(server?.MachineId) ?? Machines.Machines.FirstOrDefault(m => m.Info.Games.Any(g => g.IsAvailable));
+    var game = machine?.Info.Games.FirstOrDefault(g => g.IsAvailable);
+    var running = server?.ServerStatus == ServerStatusEnum.Running;
+    var connected = server == null ? game != null : server.IsOnline;
+}
+
+<div class="setup-guide">
+    <PageHeader Title="Set up your first server" Description="Four steps. The page notices by itself when one is done.">
+        @if (Guide.IsSuggested && !running)
+        {
+            <MudButton OnClick="Skip">Skip for now</MudButton>
+        }
+    </PageHeader>
+
+    <ol class="setup-steps">
+        <SetupStep Number="1" Title="Create your account" IsDone="true" />
+
+        <SetupStep Number="2" Title="Connect the computer for your game servers" IsDone="connected" IsCurrent="!connected"
+                   Result="@($"{machine?.Info.MachineName ?? server?.MachineName} is connected")">
+            @if (server == null)
+            {
+                <ConnectMachineStep />
+            }
+            else
+            {
+                <p>@server.MachineName isn't connected any more. Start <strong>IgniteManager.exe</strong> there to continue.</p>
+            }
+        </SetupStep>
+
+        <SetupStep Number="3" Title="Create a server" IsDone="server != null" IsCurrent="connected && server == null" Result="@server?.Name">
+            <CreateServerStep Machine="machine!" Game="game!" @key="machine!.Id" />
+        </SetupStep>
+
+        <SetupStep Number="4" Title="Start it" IsDone="running" IsCurrent="connected && server != null" Result="Your server is running">
+            <StartServerStep Server="server!" />
+        </SetupStep>
+    </ol>
+
+    @if (running)
+    {
+        <section class="panel setup-done">
+            <h2>Join your server</h2>
+            @if (server!.GamePort > 0)
+            {
+                <p>In Space Engineers choose <strong>Join Game</strong>, then <strong>Direct Connect</strong>, and enter <code>@Address(server)</code>.</p>
+                <p>For players from the internet, open UDP port @server.GamePort in the firewall of @server.MachineName, and forward it in your router.</p>
+            }
+            <h2>What's next</h2>
+            <ul>
+                <li><a href="@($"/instances/{server.GetShortId()}/settings")">Settings</a>: players, administrators and scheduled restarts</li>
+                <li><a href="/mods">Mod lists</a>: add mods from the Steam workshop</li>
+                <li><a href="/plugins">Plugins</a>: add features to your server</li>
+            </ul>
+            <div>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="@($"/instances/{server.GetShortId()}")">Go to your server</MudButton>
+            </div>
+        </section>
+    }
+</div>
+
+@code {
+    // A manager on the website's computer connects from there, and players can use the same address only on it.
+    private static string Address(TorchInstance server) =>
+        $"{(System.Net.IPAddress.TryParse(server.IPAddress, out var ip) && System.Net.IPAddress.IsLoopback(ip) ? "127.0.0.1" : server.IPAddress)}:{server.GamePort}";
+
+    private void Skip()
+    {
+        Guide.Skip();
+        Navigation.NavigateTo("/");
+    }
+
+    protected override void OnInitialized()
+    {
+        Servers.OnChange += OnServerChanged;
+        Machines.Changed += Refresh;
+        Guide.Changed += Refresh;
+        OnRemoved(() =>
+        {
+            Servers.OnChange -= OnServerChanged;
+            Machines.Changed -= Refresh;
+            Guide.Changed -= Refresh;
+        });
+    }
+
+    private void OnServerChanged(string _) => Refresh();
+}

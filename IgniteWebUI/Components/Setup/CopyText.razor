@@ -1,0 +1,23 @@
+@inject IJSRuntime JS
+@inject ISnackbar Snackbar
+
+@* A command to run somewhere else, with a button that copies it. *@
+<div class="copy-text">
+    <code @ref="_code">@Text</code>
+    <MudIconButton Icon="@Icons.Material.Outlined.ContentCopy" Size="Size.Small" title="Copy" aria-label="Copy" OnClick="CopyAsync" />
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+
+    private ElementReference _code;
+
+    private async Task CopyAsync()
+    {
+        await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./" + Assets["copy.js"]);
+        if (await module.InvokeAsync<bool>("copy", _code))
+            Snackbar.Add("Copied.", Severity.Success);
+        else
+            Snackbar.Add("Your browser doesn't allow that. The text is selected, so press Ctrl+C.", Severity.Info);
+    }
+}
