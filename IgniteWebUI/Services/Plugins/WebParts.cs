@@ -12,7 +12,7 @@ namespace IgniteWebUI.Services.Plugins
     /// <summary>A version of a plugin whose website part someone turned on.</summary>
     public sealed record ApprovedWebPart(string Id, string Name, string Version, string Hash, string Assembly);
 
-    public sealed record WebPartPage(string Id, string Title, Type Component);
+    public sealed record WebPartPage(string Id, string Title, Type Component, string Permission = "");
 
     /// <summary>
     /// The website parts of plugins. They run with the same rights as the website, so each version only runs after
@@ -151,7 +151,7 @@ namespace IgniteWebUI.Services.Plugins
             .Select(t => (Type: t, Page: t.GetCustomAttribute<PluginPageAttribute>()))
             .Where(t => t.Page != null && t.Type.IsAssignableTo(typeof(PluginPageBase)))
             .OrderBy(t => t.Page!.Order).ThenBy(t => t.Page!.Title)
-            .Select(t => new WebPartPage(t.Type.Name, t.Page!.Title, t.Type))
+            .Select(t => new WebPartPage(t.Type.Name, t.Page!.Title, t.Type, t.Page.Permission))
             .ToList();
     }
 }

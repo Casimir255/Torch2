@@ -1,4 +1,5 @@
 @page "/machines"
+@attribute [Needs(Permissions.ViewMachines, Permissions.ManageMachines)]
 @using IgniteWebUI.Models.Database
 @inject MachineKeys Keys
 @inject MachineRegistry Registry
@@ -6,10 +7,11 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject VisitorTime Times
+@inject MyAccess Access
 @implements IDisposable
 
 <PageHeader Title="Machines" Description="The computers that run your game servers.">
-    @if (_machines is { Count: > 0 })
+    @if (_machines is { Count: > 0 } && MayManage)
     {
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddAsync">Add machine</MudButton>
     }
@@ -24,7 +26,10 @@
 else if (_machines.Count == 0)
 {
     <EmptyState Title="No machines yet" Description="Add the computers that should run your game servers. Each one needs the Ignite Manager." Icon="@Icons.Material.Outlined.Computer">
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddAsync">Add machine</MudButton>
+        @if (MayManage)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddAsync">Add machine</MudButton>
+        }
     </EmptyState>
 }
 else
@@ -66,15 +71,21 @@ else
             <MudTd DataLabel="Servers">@Instances.ActiveInstances.Values.Count(i => i.MachineId == context.Id)</MudTd>
             <MudTd Style="text-align: right">
                 <div class="d-inline-flex align-center">
-                    <MudButton Color="Color.Primary" Size="Size.Small" Href="@($"/machines/{context.Id}/performance")">Performance</MudButton>
-                    <MudButton Color="Color.Primary" Size="Size.Small" Href="@($"/machines/{context.Id}/settings")">Settings</MudButton>
-                    <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" AriaLabel="@($"More for {context.Name}")">
-                        @if (connected?.Info.Games.Any(g => g.SupportsAddOns && g.IsAvailable) == true)
-                        {
-                            <MudMenuItem Icon="@Icons.Material.Filled.Extension" OnClick="() => ShowAddOnsAsync(connected)">Add-ons</MudMenuItem>
-                        }
-                        <MudMenuItem Icon="@Icons.Material.Filled.Delete" IconColor="Color.Error" OnClick="() => RemoveAsync(context)">Remove</MudMenuItem>
-                    </MudMenu>
+                    @if (Access.Can(Permissions.ViewMachines))
+                    {
+                        <MudButton Color="Color.Primary" Size="Size.Small" Href="@($"/machines/{context.Id}/performance")">Performance</MudButton>
+                    }
+                    @if (MayManage)
+                    {
+                        <MudButton Color="Color.Primary" Size="Size.Small" Href="@($"/machines/{context.Id}/settings")">Settings</MudButton>
+                        <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" AriaLabel="@($"More for {context.Name}")">
+                            @if (connected?.Info.Games.Any(g => g.SupportsAddOns && g.IsAvailable) == true)
+                            {
+                                <MudMenuItem Icon="@Icons.Material.Filled.Extension" OnClick="() => ShowAddOnsAsync(connected)">Add-ons</MudMenuItem>
+                            }
+                            <MudMenuItem Icon="@Icons.Material.Filled.Delete" IconColor="Color.Error" OnClick="() => RemoveAsync(context)">Remove</MudMenuItem>
+                        </MudMenu>
+                    }
                 </div>
             </MudTd>
         </RowTemplate>
@@ -83,6 +94,8 @@ else
 
 @code {
     private List<Machine>? _machines;
+
+    private bool MayManage => Access.Can(Permissions.ManageMachines);
 
     protected override async Task OnInitializedAsync()
     {
@@ -98,6 +111,10 @@ else
 
     private async Task AddAsync()
     {
+        if (!Access.Check(Permissions.ManageMachines))
+            return;
+
+        await Access.RememberAsync("made a code to add a machine");
         var dialog = await Dialogs.ShowAsync<AddMachineDialog>("Add machine", new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
         await dialog.Result;
         _machines = await Keys.ListAsync();
@@ -111,13 +128,14 @@ else
     private async Task RemoveAsync(Machine machine)
     {
         if (!await Dialogs.ConfirmAsync($"Remove {machine.Name}?",
-                "Its key stops working at once. Its servers keep running and their files stay on the machine.", "Remove machine", destructive: true))
+                "Its key stops working at once. Its servers keep running and their files stay on the machine.", "Remove machine", destructive: true) || !Access.Check(Permissions.ManageMachines))
             return;
 
         await Keys.RemoveAsync(machine.Id);
         Registry.Drop(machine.Id);
         await Instances.RemoveMachineAsync(machine.Id);
         _machines = await Keys.ListAsync();
+        await Access.RememberAsync($"removed the machine {machine.Name}");
         Snackbar.Add($"{machine.Name} was removed.", Severity.Success);
     }
 

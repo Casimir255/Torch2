@@ -53,7 +53,7 @@ public static class OperationRules
         MachineOperations.GetPluginSettings => new(Permissions.ChangePluginSettings),
         MachineOperations.SavePluginSettings => new(Permissions.ChangePluginSettings, $"changed the settings of the plugin {(payload as SavePluginSettings)?.PluginId}"),
 
-        // The website looks at the plugin's own permissions first. The plugin's part on the server checks each page.
+        // MachineRegistry looks at the plugin's permissions too, and the plugin on the server knows what each page needs.
         MachineOperations.OpenPluginPage => new(Permissions.ViewServer),
         MachineOperations.RunPluginPageAction => new(Permissions.ViewServer, $"used a page of the plugin {(payload as PluginRequest)?.PluginId}"),
         MachineOperations.CallPlugin => new(Permissions.ViewServer) { ChangesSomething = true },

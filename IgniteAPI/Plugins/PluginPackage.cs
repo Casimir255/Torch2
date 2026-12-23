@@ -39,8 +39,24 @@ namespace IgniteAPI.Plugins
 
         public List<PluginDependency> Dependencies { get; set; } = new();
 
+        /// <summary>What roles on the website can allow in this plugin. New ones start off, except for administrators.</summary>
+        public List<PluginPermission> Permissions { get; set; } = new();
+
         /// <summary>The <see cref="IPluginFormat"/> it came in. Empty for packages with a plugin.json.</summary>
         public string Format { get; set; } = "";
+    }
+
+    /// <summary>Something in a plugin that a role can allow, on each server.</summary>
+    public class PluginPermission
+    {
+        /// <summary>Never changes between versions, such as "reset".</summary>
+        public string Id { get; set; } = "";
+
+        public string Name { get; set; } = "";
+        public string Description { get; set; } = "";
+
+        /// <summary>Why somebody should think twice before they allow it, or nothing.</summary>
+        public string Careful { get; set; } = "";
     }
 
     /// <summary>Another plugin that has to load first.</summary>
@@ -56,7 +72,7 @@ namespace IgniteAPI.Plugins
     public static class PluginPackage
     {
         /// <summary>Goes up when plugins get something new to build on.</summary>
-        public const int ApiVersion = 1;
+        public const int ApiVersion = 2;
 
         public const string ManifestFile = "plugin.json";
         public const string ServerFolder = "server";
@@ -67,6 +83,8 @@ namespace IgniteAPI.Plugins
         public const long MaxBytes = 100 * 1024 * 1024;
 
         public const long MaxUnpackedBytes = 500 * 1024 * 1024;
+
+        private const int MaxPermissions = 50;
 
         private static readonly JsonSerializerOptions ManifestOptions = new()
         {
@@ -226,6 +244,18 @@ namespace IgniteAPI.Plugins
             {
                 if (!IsId(dependency.Id) || (dependency.MinVersion.Length > 0 && !TryParseVersion(dependency.MinVersion, out _)))
                     throw new GameOperationException($"The dependency '{dependency.Id}' isn't valid.");
+            }
+
+            if (manifest.Permissions.Count > MaxPermissions)
+                throw new GameOperationException($"A plugin can have at most {MaxPermissions} permissions.");
+            foreach (var permission in manifest.Permissions)
+            {
+                if (!IsId(permission.Id))
+                    throw new GameOperationException($"The permission '{permission.Id}' isn't valid. Its id has to start with a letter, and can only have letters, numbers, dashes, underscores and dots.");
+                if (string.IsNullOrWhiteSpace(permission.Name))
+                    throw new GameOperationException($"The permission '{permission.Id}' needs a name.");
+                if (manifest.Permissions.Count(p => p.Id == permission.Id) > 1)
+                    throw new GameOperationException($"The plugin has the permission '{permission.Id}' twice.");
             }
         }
 

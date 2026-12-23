@@ -11,4 +11,10 @@ public sealed class PluginPageAttribute(string title) : Attribute
 
     /// <summary>Where the page comes when a plugin has more than one. Lower is first.</summary>
     public int Order { get; set; }
+
+    /// <summary>
+    /// The id of the permission in plugin.json that somebody needs to open the page. Without it, they need "Use plugin
+    /// pages". The plugin on the server checks its calls itself.
+    /// </summary>
+    public string Permission { get; set; } = "";
 }

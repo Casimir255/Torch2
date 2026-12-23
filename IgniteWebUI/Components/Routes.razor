@@ -1,7 +1,9 @@
 @inject VisitorTime Times
+@inject CurrentPage Page
 <CascadingValue Value="_mode" IsFixed="true">
 <Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(Pages.NotFound)">
     <Found Context="routeData">
+        @{ (Page.Type, Page.IsOnServer) = (routeData.PageType, routeData.RouteValues.ContainsKey("InstanceId")); }
         <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
             <NotAuthorized><RedirectToLogin /></NotAuthorized>
         </AuthorizeRouteView>

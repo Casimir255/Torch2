@@ -4,14 +4,16 @@
 @layout MainLayout
 @inject NavigationManager Nav
 @inject InstanceManager InstanceManager
+@inject MyAccess Access
+@inject CurrentPage Page
 @implements IDisposable
 
 @* The server's name, state and pages. The menu around it stays the same as on every other page. *@
-@if (_instance is null)
+@if (_instance is null || !Access.CanView(_instance))
 {
     <PageTitle>Server not found</PageTitle>
     <EmptyState Title="This server doesn't exist" Description="It may have been deleted, or its machine was removed." Icon="@Icons.Material.Outlined.SearchOff">
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/instances">See all servers</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/">Go to the home page</MudButton>
     </EmptyState>
 }
 else
@@ -35,7 +37,14 @@ else
 
             <InstanceNavMenu ServerId="@_context.InstanceId" Server="_instance" />
 
-            @Body
+            @if (Page.Type is { } type && !Access.MayOpen(type, _instance))
+            {
+                <NotAllowed />
+            }
+            else
+            {
+                @Body
+            }
         </div>
     </CascadingValue>
 }

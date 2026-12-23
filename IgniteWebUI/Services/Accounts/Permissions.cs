@@ -1,7 +1,7 @@
 namespace IgniteWebUI.Services.Accounts;
 
 /// <summary>Something a role can allow.</summary>
-/// <param name="Id">Stored in the database, so it never changes. A plugin's permission has the plugin's id and a slash in front.</param>
+/// <param name="Id">Stored in the database, so it never changes. <see cref="PermissionCatalog"/> says how a plugin's permission looks.</param>
 /// <param name="Careful">Why somebody should think twice before they allow it, or nothing.</param>
 /// <param name="OnServers">True when it is about one server, and servers can make exceptions. False for the whole website.</param>
 public sealed record Permission(string Id, string Group, string Name, string Description = "", string Careful = "", bool OnServers = true);
@@ -83,7 +83,7 @@ public static class Permissions
 
         new(ChoosePlugins, "Plugins", "Choose plugins", "Add, update and remove plugins from the website's list"),
         new(ChangePluginSettings, "Plugins", "Change plugin settings", "See and edit the settings of each plugin"),
-        new(UsePluginPages, "Plugins", "Use plugin pages", "Everything on the pages of plugins without permissions of their own"),
+        new(UsePluginPages, "Plugins", "Use plugin pages", "Open the pages of plugins. A plugin can have permissions of its own instead"),
 
         new(Administrator, WebsiteGroup, "Administrator", "Everything, on every server, now and after updates", "Full control", OnServers: false),
         new(CreateServers, WebsiteGroup, "Create servers", "Add a new server on any machine", OnServers: false),

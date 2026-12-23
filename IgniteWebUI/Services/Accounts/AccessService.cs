@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Security.Claims;
+using IgniteAPI.Plugins;
 using IgniteWebUI.Models;
 using IgniteWebUI.Models.Database;
 using IgniteWebUI.Services.InstanceServices;
@@ -31,6 +32,32 @@ public class AccessService(IServiceScopeFactory scopes, InstanceManager servers)
             : Caller.Nobody;
 
     public Person? Find(Caller caller) => caller.UserId is { } id ? _rules.People.GetValueOrDefault(id) : null;
+
+    /// <summary>Whether somebody has more than what everyone has.</summary>
+    public bool HasRole(Caller caller) => caller.Preview switch
+    {
+        { RoleId: { } role } => _rules.Find(role) is { IsEveryone: false },
+        { UserId: { } other } => _rules.People.TryGetValue(other, out var shown) && (shown.IsOwner || shown.Roles.Count > 0),
+        _ => Find(caller) is { } person && (person.IsOwner || person.Roles.Count > 0)
+    };
+
+    /// <summary>What a plugin gets to know about whoever uses it on a server.</summary>
+    public PluginUser DescribeForPlugin(Caller caller, string pluginId, string serverId)
+    {
+        var prefix = PermissionCatalog.PrefixOf(pluginId);
+        var rules = _rules;
+        return new PluginUser
+        {
+            Name = caller.Name,
+            MayDoEverything = Can(caller, Permissions.Administrator),
+            MayUsePages = Can(caller, Permissions.UsePluginPages, serverId),
+            Permissions =
+            [
+                .. rules.Roles.SelectMany(r => r.Permissions).Concat(rules.Exceptions.SelectMany(e => e.Allow)).Distinct()
+                    .Where(p => p.StartsWith(prefix, StringComparison.Ordinal) && Can(caller, p, serverId)).Select(p => p[prefix.Length..])
+            ]
+        };
+    }
 
     public TorchInstance? FindServer(string serverId) => servers.ActiveInstances.GetValueOrDefault(serverId);
 
@@ -101,6 +128,9 @@ public class AccessService(IServiceScopeFactory scopes, InstanceManager servers)
             return (null, "Enter a name of up to 50 characters.");
         if (rules.Roles.Any(r => r.Id != role.Id && r.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
             return (null, "There already is a role with that name.");
+
+        if (role.Color.Length != 7 || role.Color[0] != '#' || !role.Color.Skip(1).All(char.IsAsciiHexDigit))
+            return (null, "Choose a colour.");
 
         var old = rules.Find(role.Id);
         if (old == null && role.Id != 0)

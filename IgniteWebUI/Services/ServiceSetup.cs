@@ -29,7 +29,8 @@ namespace IgniteWebUI.Services
             Services.AddFluentMigratorCore().ConfigureRunner(rb => rb.AddSQLite().WithGlobalConnectionString(SQLiteConnectionString).ScanIn(typeof(ServiceSetup).Assembly).For.Migrations());
 
             // Register Mods Service
-            Services.AddScoped<IModsService, ModsService>();
+            Services.AddScoped<ModsService>();
+            Services.AddScoped<IModsService, GuardedModsService>();
             Services.AddSingleton<WorldModsService>();
 
             // Register Steam Service for fetching mod metadata

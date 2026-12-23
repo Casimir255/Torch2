@@ -1,4 +1,5 @@
 @page "/users"
+@attribute [Needs(Permissions.ManageUsers, Permissions.ManageRoles)]
 @using IgniteWebUI.Models.Database
 @inject AccountService Accounts
 @inject IDialogService Dialogs

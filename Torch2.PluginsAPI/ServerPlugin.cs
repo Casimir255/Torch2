@@ -105,7 +105,10 @@ namespace Torch2.PluginsAPI
         /// <summary>Sends something to everyone who has one of the plugin's own pages open for this server.</summary>
         void Publish(string name, object? payload = null);
 
-        /// <summary>Answers a call from the plugin's part of the website.</summary>
+        /// <summary>Answers a call from the plugin's part of the website, for people who have "Use plugin pages".</summary>
         void OnCall<TRequest, TAnswer>(string name, Func<TRequest, Task<TAnswer>> answer);
+
+        /// <summary>Answers a call from the plugin's part of the website, for people who have a permission from plugin.json.</summary>
+        void OnCall<TRequest, TAnswer>(string name, string permission, Func<TRequest, IWebsiteUser, Task<TAnswer>> answer);
     }
 }

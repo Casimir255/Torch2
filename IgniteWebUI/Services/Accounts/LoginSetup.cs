@@ -29,6 +29,8 @@ namespace IgniteWebUI.Services.Accounts
             services.AddSingleton<AccessService>();
             services.AddSingleton<HistoryService>();
             services.AddScoped<MyAccess>();
+            services.AddScoped<CurrentPage>();
+            services.AddSingleton<PermissionCatalog>();
             services.AddSingleton<SetupCode>();
             services.AddCascadingAuthenticationState();
             services.AddScoped<AuthenticationStateProvider, LoginRevalidation>();

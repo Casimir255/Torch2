@@ -23,6 +23,41 @@ namespace InstanceUtils.Plugins
         public string PackageFolder { get; set; } = "";
     }
 
+    /// <summary>Somebody on the website who uses one plugin.</summary>
+    internal sealed class WebsiteUser : IWebsiteUser
+    {
+        private readonly PluginUser _user;
+        private readonly PluginToLoad _plugin;
+
+        public WebsiteUser(PluginUserRequest request, PluginToLoad plugin)
+        {
+            _user = request.User ?? new PluginUser { MayDoEverything = true };
+            _plugin = plugin;
+        }
+
+        public string Name => _user.Name;
+
+        public bool Can(string permission)
+        {
+            Check(_plugin, permission);
+            return _user.Can(permission);
+        }
+
+        /// <summary>For a page or call, which can also need no permission of the plugin's own.</summary>
+        public void Need(string permission)
+        {
+            if (!_user.Can(permission))
+                throw new PluginException("You don't have permission to do that.");
+        }
+
+        /// <summary>A mistake in a permission would otherwise only show to people who aren't administrators.</summary>
+        public static void Check(PluginToLoad plugin, string permission)
+        {
+            if (plugin.Permissions.All(p => p.Id != permission))
+                throw new PluginException($"The plugin uses the permission '{permission}', but its plugin.json doesn't have it.");
+        }
+    }
+
     internal sealed class PluginLog : ILog
     {
         private readonly Logger _logger;
@@ -124,28 +159,38 @@ namespace InstanceUtils.Plugins
 
     internal sealed class PluginWebsite : IWebsite
     {
-        private readonly ConcurrentDictionary<string, Func<JsonElement, Task<object?>>> _calls = new();
+        private readonly ConcurrentDictionary<string, (string Permission, Func<JsonElement, IWebsiteUser, Task<object?>> Answer)> _calls = new();
         private readonly IPluginGame _game;
-        private readonly string _pluginId;
+        private readonly PluginToLoad _plugin;
 
-        public PluginWebsite(IPluginGame game, string pluginId)
+        public PluginWebsite(IPluginGame game, PluginToLoad plugin)
         {
             _game = game;
-            _pluginId = pluginId;
+            _plugin = plugin;
         }
 
         public void Publish(string name, object? payload = null) => _game.Send(ServerEvents.PluginMessage, new PluginMessage
         {
-            PluginId = _pluginId,
+            PluginId = _plugin.Id,
             Name = name,
             Payload = JsonSerializer.SerializeToElement(payload, MachineProtocol.JsonOptions)
         });
 
         public void OnCall<TRequest, TAnswer>(string name, Func<TRequest, Task<TAnswer>> answer) =>
-            _calls[name] = async payload => await answer(payload.Deserialize<TRequest>(MachineProtocol.JsonOptions)!);
+            _calls[name] = ("", async (payload, _) => await answer(payload.Deserialize<TRequest>(MachineProtocol.JsonOptions)!));
 
-        public Task<object?> CallAsync(string name, JsonElement payload) => _calls.TryGetValue(name, out var call)
-            ? call(payload)
-            : throw new PluginException($"The plugin on the server doesn't know the call '{name}'. It may be another version than the website's part.");
+        public void OnCall<TRequest, TAnswer>(string name, string permission, Func<TRequest, IWebsiteUser, Task<TAnswer>> answer)
+        {
+            WebsiteUser.Check(_plugin, permission);
+            _calls[name] = (permission, async (payload, user) => await answer(payload.Deserialize<TRequest>(MachineProtocol.JsonOptions)!, user));
+        }
+
+        public Task<object?> CallAsync(string name, JsonElement payload, WebsiteUser user)
+        {
+            if (!_calls.TryGetValue(name, out var call))
+                throw new PluginException($"The plugin on the server doesn't know the call '{name}'. It may be another version than the website's part.");
+            user.Need(call.Permission);
+            return call.Answer(payload, user);
+        }
     }
 }

@@ -31,6 +31,22 @@ namespace Torch2.PluginsAPI
 
         /// <summary>Draws the page again every so many seconds while someone looks at it. 0 never does.</summary>
         public int RefreshSeconds { get; set; }
+
+        /// <summary>
+        /// The id of the permission in plugin.json that somebody needs to open the page. Without it, they need "Use
+        /// plugin pages".
+        /// </summary>
+        public string Permission { get; set; } = "";
+    }
+
+    /// <summary>Somebody who uses the website.</summary>
+    public interface IWebsiteUser
+    {
+        string Name { get; }
+
+        /// <summary>Whether their roles allow one of the permissions in plugin.json on this server. Administrators have all of them.</summary>
+        /// <param name="permission">The id of the permission, such as "reset".</param>
+        bool Can(string permission);
     }
 
     public enum MessageKind
@@ -47,6 +63,12 @@ namespace Torch2.PluginsAPI
     /// </summary>
     public abstract class PageBuilder
     {
+        /// <summary>
+        /// Who looks at the page. Only add a button when they may use it. That is enough, because nobody can press a
+        /// button that isn't on their page.
+        /// </summary>
+        public abstract IWebsiteUser User { get; }
+
         public abstract void Heading(string text);
         public abstract void Text(string text);
         public abstract void Message(string text, MessageKind kind = MessageKind.Info);

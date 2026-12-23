@@ -14,14 +14,16 @@ namespace IgniteWebUI.Services.Plugins
         private readonly PluginLibrary _library;
         private readonly InstanceManager _instances;
         private readonly MachineRegistry _machines;
+        private readonly PermissionCatalog _permissions;
         private readonly ILogger<ServerPluginService> _logger;
         private readonly SemaphoreSlim _updates = new(1, 1);
 
-        public ServerPluginService(PluginLibrary library, InstanceManager instances, MachineRegistry machines, ILogger<ServerPluginService> logger)
+        public ServerPluginService(PluginLibrary library, InstanceManager instances, MachineRegistry machines, PermissionCatalog permissions, ILogger<ServerPluginService> logger)
         {
             _library = library;
             _instances = instances;
             _machines = machines;
+            _permissions = permissions;
             _logger = logger;
             library.Changed += () => _ = Task.Run(() => UpdateAutomaticallyAsync());
         }
@@ -36,10 +38,18 @@ namespace IgniteWebUI.Services.Plugins
         public async Task<(List<PluginStatus>? Plugins, string? Error)> LoadAsync(Caller caller, TorchInstance server)
         {
             var result = await _machines.ExecuteAsync(caller, server.MachineId, MachineOperations.GetPlugins, server.InstanceID);
-            return result.Success
-                ? (result.Data!.Value.Deserialize<List<PluginStatus>>(MachineProtocol.JsonOptions), null)
-                : (null, result.Message ?? "The server's plugins couldn't be read.");
+            if (!result.Success)
+                return (null, result.Message ?? "The server's plugins couldn't be read.");
+
+            var plugins = result.Data!.Value.Deserialize<List<PluginStatus>>(MachineProtocol.JsonOptions);
+            plugins?.ForEach(_permissions.Learn);
+            return (plugins, null);
         }
+
+        /// <summary>Finds the permissions of plugins that only servers know, because they come from a folder there.</summary>
+        public Task LearnPermissionsAsync() => Task.WhenAll(_instances.ActiveInstances.Values
+            .Where(s => s.IsOnline && s.Plugins.Any(p => p.Folder.Length > 0))
+            .Select(s => LoadAsync(Caller.Website, s)));
 
         /// <summary>The newest version when the server uses an older one. A plugin from a folder isn't updated from here.</summary>
         public StoredPlugin? FindUpdate(PluginChoice choice) =>

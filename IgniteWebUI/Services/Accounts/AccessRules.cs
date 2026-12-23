@@ -61,6 +61,29 @@ public sealed record AccessRules(ImmutableList<Role> Roles, ImmutableList<RoleEx
         string.Join('|', new[] { r.IsEveryone.ToString(), r.OnAllServers.ToString(), List(r.Servers), List(r.Permissions) }
             .Concat(Exceptions.Where(e => e.RoleId == r.Id).OrderBy(e => e.ServerId, StringComparer.Ordinal).Select(e => $"{e.ServerId}+{List(e.Allow)}-{List(e.Deny)}")))));
 
+    /// <summary>Whether somebody with only this role may do something on a server, and what decides that.</summary>
+    public (bool Allowed, string Why) Explain(Role role, string permission, string serverId)
+    {
+        List<Role> roles = [.. Roles.Where(r => r.IsEveryone && r.Id != role.Id), role];
+        if (IsFull(roles))
+            return (true, "Administrators may do everything");
+        if (!OnServer(roles, Permissions.ViewServer, serverId))
+            return (false, permission == Permissions.ViewServer ? Reason() : "Needs View server");
+        return (OnServer(roles, permission, serverId), Reason());
+
+        string Reason()
+        {
+            foreach (var one in roles.Where(r => r.CountsOn(serverId)).Reverse())
+            {
+                if (FindException(one.Id, serverId) is { } exception && (exception.Allow.Contains(permission) || exception.Deny.Contains(permission)))
+                    return one.Id == role.Id ? "Exception here" : $"Exception for {one.Name}";
+            }
+
+            return roles.FirstOrDefault(r => r.CountsOn(serverId) && r.Permissions.Contains(permission)) is { } giving
+                ? $"From the role {giving.Name}" : "Not in the role";
+        }
+    }
+
     private static string List(IEnumerable<string> ids) => string.Join(',', ids.Order(StringComparer.Ordinal));
 
     // A role for chosen servers says nothing about the whole website.

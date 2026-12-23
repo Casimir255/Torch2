@@ -1,9 +1,10 @@
 @using IgniteWebUI.Models
 @inject MachineRegistry Machines
+@inject MyAccess Access
 @implements IDisposable
 
 <nav class="server-tabs" aria-label="Server pages">
-    @foreach (var tab in ServerPages.For(Machines.FindGame(Server.MachineId, Server.GameId)))
+    @foreach (var tab in ServerPages.For(Machines.FindGame(Server.MachineId, Server.GameId), Access, Server))
     {
         <NavLink @key="tab.Path"
                  href="@($"/instances/{ServerId}/{tab.Path}".TrimEnd('/'))"

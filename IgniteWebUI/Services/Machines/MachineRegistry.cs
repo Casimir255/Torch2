@@ -35,6 +35,13 @@ namespace IgniteWebUI.Services.Machines
             var rule = OperationRules.Of(operation, serverId, payload, game);
             if (Refuse(caller, rule, serverId) is { } refused)
                 return OperationResult.Fail(refused);
+            if (payload is PluginUserRequest plugin)
+            {
+                plugin.User = access.DescribeForPlugin(caller, plugin.PluginId, serverId);
+                if (plugin.User is { MayDoEverything: false, MayUsePages: false, Permissions.Count: 0 })
+                    return OperationResult.Fail(AccessService.Refused);
+            }
+
             if (Find(machineId) is not { } machine)
                 return OperationResult.Fail("The machine isn't connected.");
 

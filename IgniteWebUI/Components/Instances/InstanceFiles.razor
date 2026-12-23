@@ -1,4 +1,5 @@
 @page "/instances/{InstanceId}/files"
+@attribute [Needs(Permissions.ReadFiles)]
 @using System.Text.Json
 @using IgniteAPI.Machines
 @using IgniteWebUI.Components.Files
@@ -19,7 +20,7 @@
     @if (_instance != null)
     {
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.History" OnClick="ShowChangesAsync">Recent changes</MudButton>
-        @if (File == null && _folder is { Locked: null })
+        @if (File == null && _folder is { Locked: null } && MayChange)
         {
             <MudFileUpload T="IReadOnlyList<IBrowserFile>" @ref="_upload" MaximumFileCount="50" FilesChanged="UploadAsync" Disabled="_busy">
                 <CustomContent Context="upload">
@@ -140,7 +141,7 @@ else
                 }
                 <span class="muted small size">@(entry.IsFolder ? "" : SizeText(entry.Size))</span>
                 <span class="muted small time">@Times.Local(entry.ModifiedUtc).ToString("yyyy-MM-dd HH:mm")</span>
-                @if (entry.IsFolder && (entry.IsFixed || entry.Locked != null))
+                @if (entry.IsFolder && (entry.IsFixed || entry.Locked != null || !MayChange))
                 {
                     <span class="no-menu"></span>
                 }
@@ -151,7 +152,7 @@ else
                         {
                             <MudMenuItem OnClick="() => DownloadAsync(path)">Download</MudMenuItem>
                         }
-                        @if (!entry.IsFixed && entry.Locked == null)
+                        @if (!entry.IsFixed && entry.Locked == null && MayChange)
                         {
                             <MudMenuItem OnClick="() => RenameAsync(entry)">Rename</MudMenuItem>
                             <MudMenuItem OnClick="() => DeleteAsync(entry)">Delete</MudMenuItem>
@@ -210,6 +211,8 @@ else
     private MudFileUpload<IReadOnlyList<IBrowserFile>>? _upload;
 
     private string Current => Folder ?? "";
+
+    private bool MayChange => Access.Can(Permissions.ChangeFiles, _instance);
 
     private bool IsOn => _instance?.ServerStatus is not (null or ServerStatusEnum.Stopped or ServerStatusEnum.Offline);
 

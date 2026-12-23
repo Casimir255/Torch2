@@ -1,6 +1,12 @@
 @using IgniteWebUI.Components.Performance
 @inherits RefreshingComponent
 @inject MachineRegistry Machines
+@inject MyAccess Access
+
+@if (!Access.Can(Permissions.ViewMachines))
+{
+    return;
+}
 
 @* A warning for each connected machine whose drive is almost full. *@
 @foreach (var machine in Machines.Machines.Where(m => m.Info.LowDiskFree != null).OrderBy(m => m.Info.MachineName))

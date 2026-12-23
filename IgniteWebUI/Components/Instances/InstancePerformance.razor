@@ -1,4 +1,5 @@
 @page "/instances/{InstanceId}/performance"
+@attribute [Needs()]
 @using IgniteAPI.Machines
 @using IgniteWebUI.Components.Performance
 @layout InstanceLayout
@@ -69,11 +70,14 @@
                       Summary="@(Growth(Report.History))" Empty="Disk space is measured once an hour. The first time is within a few minutes." />
     </div>
 
-    <div>
-        <MudButton Variant="Variant.Outlined" Href="@($"/machines/{Target.MachineId}/performance")" StartIcon="@Icons.Material.Filled.Computer">
-            Compare the servers of @_instance?.MachineName
-        </MudButton>
-    </div>
+    @if (Access.Can(Permissions.ViewMachines))
+    {
+        <div>
+            <MudButton Variant="Variant.Outlined" Href="@($"/machines/{Target.MachineId}/performance")" StartIcon="@Icons.Material.Filled.Computer">
+                Compare the servers of @_instance?.MachineName
+            </MudButton>
+        </div>
+    }
 </div>
 
 @code {

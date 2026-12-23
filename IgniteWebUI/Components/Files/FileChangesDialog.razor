@@ -2,6 +2,7 @@
 @using IgniteAPI.Machines
 @inject InstanceCommandService Commands
 @inject ISnackbar Snackbar
+@inject MyAccess Access
 @inject VisitorTime Times
 
 @* What was changed on the Files page, with a way back for each change. *@
@@ -25,7 +26,10 @@
                         <div class="name">@change.Path</div>
                         <div class="muted small">@Describe(change)</div>
                     </div>
-                    <MudButton Variant="Variant.Text" Color="Color.Primary" Disabled="_busy" OnClick="() => UndoAsync(change)">Undo</MudButton>
+                    @if (Access.Can(Permissions.ChangeFiles, Server))
+                    {
+                        <MudButton Variant="Variant.Text" Color="Color.Primary" Disabled="_busy" OnClick="() => UndoAsync(change)">Undo</MudButton>
+                    }
                 </div>
             }
         }

@@ -3,8 +3,14 @@
 @inject MachineKeys Keys
 @inject MachineRegistry Registry
 @inject InstanceManager Servers
+@inject MyAccess Access
 @attribute [Widget("core.machines", "Machines", Category = WidgetCategories.AllServers, Description = "Which machines are connected, and their servers", Icon = Icons.Material.Filled.Computer, Width = 4, Height = 3, Link = "/machines")]
 
+@if (!Access.Can(Permissions.ViewMachines))
+{
+    <div class="widget-empty">You can't see the machines.</div>
+    return;
+}
 @if (_machines is { Count: 0 })
 {
     <div class="widget-empty">There are no machines yet.</div>

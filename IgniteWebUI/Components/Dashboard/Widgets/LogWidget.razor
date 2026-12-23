@@ -11,7 +11,7 @@
 @{ var shown = Newest(); }
 @if (shown.Count == 0)
 {
-    <div class="widget-empty">@(ProblemsOnly ? "No warnings or errors." : "No log lines yet.")</div>
+    <div class="widget-empty">@(_serverId.Length > 0 && !MayRead(_serverId) ? "You can't read this server's log." : ProblemsOnly ? "No warnings or errors." : "No log lines yet.")</div>
 }
 <div class="log-lines">
     @foreach (var line in shown)

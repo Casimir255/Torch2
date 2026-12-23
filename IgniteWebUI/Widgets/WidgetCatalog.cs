@@ -40,7 +40,7 @@ public sealed record WidgetSetting(string Name, Type Type, WidgetSettingAttribut
 }
 
 /// <summary>Every kind of widget that can be put on a dashboard.</summary>
-public sealed class WidgetCatalog(IServiceScopeFactory services, ILogger<WidgetCatalog> logger)
+public sealed class WidgetCatalog(IServiceScopeFactory services, InstanceManager servers, ILogger<WidgetCatalog> logger)
 {
     private readonly ConcurrentDictionary<string, WidgetType> _types = new(StringComparer.OrdinalIgnoreCase);
 
@@ -57,13 +57,14 @@ public sealed class WidgetCatalog(IServiceScopeFactory services, ILogger<WidgetC
 
     public WidgetType? Find(string id) => _types.GetValueOrDefault(id);
 
-    /// <summary>What users can choose for a setting. Empty when its <see cref="IWidgetOptions"/> fails.</summary>
-    public List<WidgetOption> OptionsOf(WidgetSetting setting)
+    /// <summary>What somebody can choose for a setting, without the servers they can't see. Empty when its <see cref="IWidgetOptions"/> fails.</summary>
+    public List<WidgetOption> OptionsOf(WidgetSetting setting, MyAccess access)
     {
         try
         {
             using var scope = services.CreateScope();
-            return [.. ((IWidgetOptions)ActivatorUtilities.CreateInstance(scope.ServiceProvider, setting.Info.Options!)).GetOptions()];
+            return [.. ((IWidgetOptions)ActivatorUtilities.CreateInstance(scope.ServiceProvider, setting.Info.Options!)).GetOptions()
+                .Where(o => servers.GetInstanceByID(o.Value) is not { } server || access.CanView(server))];
         }
         catch (Exception ex)
         {

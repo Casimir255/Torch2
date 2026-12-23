@@ -1,4 +1,5 @@
 @page "/instances/{InstanceId}/backups"
+@attribute [Needs(Permissions.MakeBackups, Permissions.RestoreBackups, Permissions.DownloadBackups, Permissions.DeleteBackups)]
 @using System.Text.Json
 @using IgniteAPI.Machines
 @using IgniteWebUI.Components.Dialogs
@@ -45,10 +46,10 @@
 
     @if (_status.LastRestore is { } restore && _status.Activity == null)
     {
-        <MudAlert Severity="Severity.Success" ShowCloseIcon="true" CloseIconClicked="DismissUndoAsync">
+        <MudAlert Severity="Severity.Success" ShowCloseIcon="May(Permissions.RestoreBackups)" CloseIconClicked="DismissUndoAsync">
             <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3">
                 <span>@restore.World is back to @When(restore.ToUtc).</span>
-                @if (restore.UndoId.Length > 0)
+                @if (restore.UndoId.Length > 0 && May(Permissions.RestoreBackups))
                 {
                     <MudButton Variant="Variant.Outlined" Color="Color.Inherit" Size="Size.Small" OnClick="() => UndoAsync(restore)">Undo</MudButton>
                 }
@@ -63,9 +64,12 @@
                 <MudText Typo="Typo.h6">@Summary.Title</MudText>
                 <MudText Typo="Typo.body2" Class="mud-text-secondary">@Summary.Text</MudText>
             </div>
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="IsBusy" OnClick="CreateAsync">
-                @(_status.Problem != null ? "Try again" : "Back up now")
-            </MudButton>
+            @if (May(Permissions.MakeBackups))
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="IsBusy" OnClick="CreateAsync">
+                    @(_status.Problem != null ? "Try again" : "Back up now")
+                </MudButton>
+            }
         </MudStack>
         @if (_status.Activity != null)
         {
@@ -95,12 +99,27 @@
                             <StatusBadge Color="Color.Info" Text="Kept forever" />
                         }
                         <MudText Typo="Typo.body2" Class="mud-text-secondary">@ReadableSize(backup.SizeBytes)</MudText>
-                        <MudButton Variant="Variant.Text" Color="Color.Primary" Disabled="IsBusy" OnClick="() => RestoreAsync(backup)">Restore</MudButton>
+                        @if (May(Permissions.RestoreBackups))
+                        {
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" Disabled="IsBusy" OnClick="() => RestoreAsync(backup)">Restore</MudButton>
+                        }
                         <MudMenu Icon="@Icons.Material.Filled.MoreHoriz" AriaLabel="@($"More for {When(backup.CreatedUtc)}")" Disabled="IsBusy">
-                            <MudMenuItem OnClick="() => DownloadAsync(backup)">Download</MudMenuItem>
-                            <MudMenuItem OnClick="() => OpenAsWorldAsync(backup)">Open as a new world</MudMenuItem>
-                            <MudMenuItem OnClick="() => KeepAsync(backup)">@(backup.Kept ? "Stop keeping forever" : "Keep forever")</MudMenuItem>
-                            <MudMenuItem OnClick="() => DeleteAsync(backup)">Delete</MudMenuItem>
+                            @if (May(Permissions.DownloadBackups))
+                            {
+                                <MudMenuItem OnClick="() => DownloadAsync(backup)">Download</MudMenuItem>
+                            }
+                            @if (May(Permissions.RestoreBackups))
+                            {
+                                <MudMenuItem OnClick="() => OpenAsWorldAsync(backup)">Open as a new world</MudMenuItem>
+                            }
+                            @if (May(Permissions.MakeBackups))
+                            {
+                                <MudMenuItem OnClick="() => KeepAsync(backup)">@(backup.Kept ? "Stop keeping forever" : "Keep forever")</MudMenuItem>
+                            }
+                            @if (May(Permissions.DeleteBackups))
+                            {
+                                <MudMenuItem OnClick="() => DeleteAsync(backup)">Delete</MudMenuItem>
+                            }
                         </MudMenu>
                     </div>
                 }
@@ -112,6 +131,8 @@
         </div>
     }
 
+    @if (May(Permissions.DeleteBackups))
+    {
     <MudPaper Class="panel pa-4" Elevation="0">
         <MudText Typo="Typo.h6" Class="mb-2">How far back do you want to be able to go?</MudText>
         <MudRadioGroup T="BackupHistory" Value="_status.Options.History" ValueChanged="SetHistoryAsync">
@@ -149,6 +170,7 @@
             </MudExpansionPanel>
         </MudExpansionPanels>
     </MudPaper>
+    }
 </MudStack>
 
 @code {
@@ -174,6 +196,8 @@
     private string? _offline;
     private bool _sending;
     private Timer? _timer;
+
+    private bool May(string permission) => Access.Can(permission, _instance);
 
     private bool IsBusy => _sending || _status?.Activity != null || _offline != null;
 

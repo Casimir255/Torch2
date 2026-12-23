@@ -12,7 +12,7 @@
 }
 @if (messages.Count == 0)
 {
-    <div class="widget-empty">Nobody has said anything yet.</div>
+    <div class="widget-empty">@(serverId.Length > 0 && !MayRead(serverId) ? "You can't read this server's chat." : "Nobody has said anything yet.")</div>
 }
 <div class="log-lines">
     @foreach (var message in messages)

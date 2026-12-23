@@ -32,6 +32,9 @@ public abstract class PluginPageBase : RefreshingComponent
         return answer is { } json ? json.Deserialize<T>(MachineProtocol.JsonOptions) : default;
     }
 
+    /// <summary>Whether the visitor's roles allow one of the permissions in plugin.json on this server.</summary>
+    protected bool Can(string permission) => Access.Can(PermissionCatalog.IdOf(PluginId, permission), Server);
+
     /// <summary>
     /// The plugin on this server used IWebsite.Publish. Can run on any thread, so call <see cref="RefreshingComponent.Refresh"/>
     /// when something new should show.

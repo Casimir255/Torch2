@@ -48,9 +48,31 @@ public sealed class MyAccess : IDisposable
 
     public bool CanView(TorchInstance server) => Can(Permissions.ViewServer, server);
 
+    /// <summary>Whether this person may use something of a plugin that needs one of its own permissions, or "Use plugin pages" when it names none.</summary>
+    public bool CanInPlugin(string pluginId, string permission, TorchInstance server) =>
+        Can(permission.Length == 0 ? Permissions.UsePluginPages : PermissionCatalog.IdOf(pluginId, permission), server);
+
     /// <summary>Whether this person may do something on at least one server, or on the website when it is about that.</summary>
     public bool CanAnywhere(string permission) =>
         Permissions.IsOnServers(permission) ? _servers.ActiveInstances.Values.Any(s => Can(permission, s)) : Can(permission);
+
+    /// <summary>Whether this person may open a page, on a server when it is the page of one.</summary>
+    public bool MayOpen(Type page, TorchInstance? server = null)
+    {
+        var needs = NeedsAttribute.Of(page);
+        return server == null
+            ? needs.Count == 0 || needs.Any(CanAnywhere)
+            : CanView(server) && (needs.Count == 0 || needs.Any(p => Can(p, server)));
+    }
+
+    /// <summary>False when the website has nothing to show to this person.</summary>
+    public bool HasAnything => Servers.Any() || Permissions.All.Any(p => !p.OnServers && Can(p.Id));
+
+    /// <summary>False when nobody gave this person a role yet.</summary>
+    public bool HasRole => _access.HasRole(Caller);
+
+    /// <summary>Who to ask for a role, for use in a sentence.</summary>
+    public string WhoCanHelp => _access.Rules.People.Values.FirstOrDefault(p => p.IsOwner) is { } owner && owner.Id != Caller.UserId ? owner.Name : "The owner";
 
     /// <summary>Why this person can't change something, or null.</summary>
     public string? Refuse(string permission, string? serverId = null) => _access.Refuse(Caller, permission, serverId);

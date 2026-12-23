@@ -217,16 +217,16 @@ namespace InstanceUtils.Plugins
         }
 
         public Task<PageModel> OpenPageAsync(PageRequest request) =>
-            RunForWebsiteAsync(request, plugin => _game.RunOnGameThreadAsync(() => Build(plugin, request.PageId).Model));
+            RunForWebsiteAsync(request, plugin => _game.RunOnGameThreadAsync(() => Build(plugin, request).Model));
 
         /// <summary>Presses a button. The page is built again to find the button, and once more to show what changed.</summary>
         public Task<PageActionResult> RunPageActionAsync(PageActionRequest request) => RunForWebsiteAsync(request, async plugin =>
         {
-            var message = await await _game.RunOnGameThreadAsync(() => Build(plugin, request.PageId).RunAsync(request.ButtonId, request.Values));
-            return new PageActionResult { Message = message, Page = await _game.RunOnGameThreadAsync(() => Build(plugin, request.PageId).Model) };
+            var message = await await _game.RunOnGameThreadAsync(() => Build(plugin, request).RunAsync(request.ButtonId, request.Values));
+            return new PageActionResult { Message = message, Page = await _game.RunOnGameThreadAsync(() => Build(plugin, request).Model) };
         });
 
-        public Task<object?> CallAsync(PluginCall call) => RunForWebsiteAsync(call, plugin => plugin.Website.CallAsync(call.Name, call.Payload));
+        public Task<object?> CallAsync(PluginCall call) => RunForWebsiteAsync(call, plugin => plugin.Website.CallAsync(call.Name, call.Payload, new WebsiteUser(call, plugin.Source)));
 
         string IPluginLoaderHost.ServerName => _game.ServerName;
 
@@ -257,10 +257,12 @@ namespace InstanceUtils.Plugins
             }
         }
 
-        private static PageModelBuilder Build(LoadedPlugin plugin, string pageId)
+        private static PageModelBuilder Build(LoadedPlugin plugin, PageRequest request)
         {
-            var attribute = plugin.FindPage(pageId, out var page);
-            var builder = new PageModelBuilder { Model = { Title = attribute.Title, RefreshSeconds = attribute.RefreshSeconds } };
+            var attribute = plugin.FindPage(request.PageId, out var page);
+            var user = new WebsiteUser(request, plugin.Source);
+            user.Need(attribute.Permission);
+            var builder = new PageModelBuilder(user) { Model = { Title = attribute.Title, RefreshSeconds = attribute.RefreshSeconds } };
             page.Build(builder);
             return builder;
         }

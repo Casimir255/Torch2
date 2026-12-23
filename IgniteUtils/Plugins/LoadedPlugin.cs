@@ -26,7 +26,7 @@ namespace InstanceUtils.Plugins
             Chat = new PluginChat(game, log);
             Players = new PluginPlayers(game, log);
             Commands = new PluginCommandEvents(log);
-            Website = new PluginWebsite(game, source.Id);
+            Website = new PluginWebsite(game, source);
             Server = new PluginServer(game, isRunning, log);
         }
 
@@ -117,6 +117,8 @@ namespace InstanceUtils.Plugins
 
             foreach (var type in types.Where(t => typeof(ServerPage).IsAssignableFrom(t)))
                 _pages.Add(type.Name, (type, type.GetCustomAttribute<PageAttribute>() ?? throw new PluginException($"The page {type.Name} needs a [Page] with a title.")));
+            foreach (var (_, page) in _pages.Values.Where(p => p.Page.Permission.Length > 0))
+                WebsiteUser.Check(Source, page.Permission);
             CommandClasses.AddRange(types.Where(t => t.GetCustomAttribute<CommandsAttribute>() != null));
 
             _services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });
@@ -129,7 +131,8 @@ namespace InstanceUtils.Plugins
                 Version = Source.Version,
                 Settings = Settings?.Fields ?? new(),
                 Pages = _pages.OrderBy(p => p.Value.Page.Order).ThenBy(p => p.Value.Page.Title)
-                    .Select(p => new PluginPageInfo { Id = p.Key, Title = p.Value.Page.Title }).ToList()
+                    .Select(p => new PluginPageInfo { Id = p.Key, Title = p.Value.Page.Title, Permission = p.Value.Page.Permission }).ToList(),
+                Permissions = Source.Permissions
             }, MachineProtocol.JsonOptions));
         }
 

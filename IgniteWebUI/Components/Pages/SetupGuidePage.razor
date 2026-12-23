@@ -1,9 +1,11 @@
 @page "/setup-guide"
+@attribute [Needs(Permissions.Administrator)]
 @using IgniteWebUI.Components.Setup
 @inject SetupGuide Guide
 @inject InstanceManager Servers
 @inject MachineRegistry Machines
 @inject NavigationManager Navigation
+@inject MyAccess Access
 @inherits RefreshingComponent
 
 @{
@@ -79,6 +81,8 @@
 
     private void Skip()
     {
+        if (!Access.Check(Permissions.Administrator))
+            return;
         Guide.Skip();
         Navigation.NavigateTo("/");
     }

@@ -1,4 +1,5 @@
 @page "/instances/{InstanceId}/plugins/{PluginId}"
+@attribute [Needs()]
 @page "/instances/{InstanceId}/plugins/{PluginId}/{Kind}/{PageId}"
 @using System.Text.Json
 @using IgniteAPI.Machines
@@ -67,6 +68,10 @@ else if (Current is { Kind: WebKind } custom && WebParts.Pages(PluginId).FirstOr
         </ErrorContent>
     </ErrorBoundary>
 }
+else if (!MaySet)
+{
+    <NotAllowed />
+}
 else if (_settings == null)
 {
     <EmptyState Title="No settings" Description="@(_plugin.IsKnown ? "This plugin has nothing to set." : "The plugin's settings show here after the server has started with it once.")" />
@@ -122,15 +127,25 @@ else
         get
         {
             var address = $"/instances/{InstanceId}/plugins/{PluginId}";
-            var pages = (_plugin?.Pages ?? []).Select(p => new Tab(PageKind, p.Id, p.Title, $"{address}/{PageKind}/{p.Id}"))
-                .Concat(WebParts.Pages(PluginId).Select(p => new Tab(WebKind, p.Id, p.Title, $"{address}/{WebKind}/{p.Id}")));
-            return _plugin?.HasSettings == true ? [new Tab(SettingsKind, "", "Settings", address), .. pages] : pages.ToList();
+            if (_plugin == null || _instance == null)
+                return [];
+            var pages = _plugin.Pages.Where(p => Access.CanInPlugin(PluginId, p.Permission, _instance)).Select(p => new Tab(PageKind, p.Id, p.Title, $"{address}/{PageKind}/{p.Id}"))
+                .Concat(WebParts.Pages(PluginId).Where(p => Access.CanInPlugin(PluginId, p.Permission, _instance)).Select(p => new Tab(WebKind, p.Id, p.Title, $"{address}/{WebKind}/{p.Id}")));
+            return _plugin.HasSettings && MaySet ? [new Tab(SettingsKind, "", "Settings", address), .. pages] : pages.ToList();
         }
     }
 
     private Tab? Current => Tabs.FirstOrDefault(t => Kind == null || (t.Kind == Kind && t.Id == PageId));
 
     private bool HasChanges => Changes.Count > 0;
+
+    private bool MaySet => Access.Can(Permissions.ChangePluginSettings, _instance);
+
+    /// <summary>Whether the page of a plugin has anything for this person.</summary>
+    public static bool HasSomething(PluginStatus plugin, WebParts parts, MyAccess access, TorchInstance server) =>
+        (plugin.HasSettings || !plugin.IsKnown) && access.Can(Permissions.ChangePluginSettings, server)
+        || plugin.Pages.Select(p => p.Permission).Concat(parts.Pages(plugin.Choice.Id).Select(p => p.Permission))
+            .Any(p => access.CanInPlugin(plugin.Choice.Id, p, server));
 
     protected override void OnInitialized()
     {
@@ -202,7 +217,7 @@ else
             return;
         }
 
-        if (!_plugin.HasSettings)
+        if (!_plugin.HasSettings || !MaySet)
             return;
 
         var result = await Machines.ExecuteAsync(Access.Caller, _instance.MachineId, MachineOperations.GetPluginSettings, _instance.InstanceID, new PluginRequest { PluginId = PluginId });

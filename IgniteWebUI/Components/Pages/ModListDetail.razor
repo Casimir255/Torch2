@@ -1,4 +1,5 @@
 @page "/mods/{Id:int}"
+@attribute [Needs(Permissions.ManageModLists, Permissions.ChooseMods)]
 @page "/mods/{ModListName}"
 @using IgniteAPI.Games
 @using IgniteWebUI.Components.Mods
@@ -27,11 +28,14 @@ else if (_list == null)
 else
 {
     <PageHeader Title="@_list.Name" Description="@_list.Description">
-        <MudTooltip Text="Get the latest titles, pictures and sizes from Steam">
-            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh" OnClick="RefreshAsync"
-                       Disabled="@(_refreshing || _list.Mods.All(m => m.Source != ModSources.SteamWorkshop))">@(_refreshing ? "Refreshing" : "Refresh details")</MudButton>
-        </MudTooltip>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddAsync">Add mods</MudButton>
+        @if (MayManage)
+        {
+            <MudTooltip Text="Get the latest titles, pictures and sizes from Steam">
+                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh" OnClick="RefreshAsync"
+                           Disabled="@(_refreshing || _list.Mods.All(m => m.Source != ModSources.SteamWorkshop))">@(_refreshing ? "Refreshing" : "Refresh details")</MudButton>
+            </MudTooltip>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddAsync">Add mods</MudButton>
+        }
     </PageHeader>
 
     <MudPaper Elevation="0" Class="panel pa-4 mb-4">
@@ -44,8 +48,11 @@ else
                     Update @(Behind.Count == 1 ? "1 world" : $"{Behind.Count} worlds")
                 </MudButton>
             }
-            <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Dns" Disabled="@(_usage == null)"
-                       OnClick="() => UseAsync(_usage!.Worlds.Where(w => !w.Uses(_list)).ToList(), false)">Use on more servers</MudButton>
+            @if (Access.CanAnywhere(Permissions.ChooseMods))
+            {
+                <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Dns" Disabled="@(_usage == null)"
+                           OnClick="() => UseAsync(_usage!.Worlds.Where(w => !w.Uses(_list) && MayChoose(w)).ToList(), false)">Use on more servers</MudButton>
+            }
         </MudStack>
         @if (_usage == null)
         {
@@ -75,12 +82,15 @@ else
     @if (_list.Mods.Count == 0)
     {
         <EmptyState Title="This list is empty" Description="Add workshop links, IDs or a whole collection." Icon="@Icons.Material.Outlined.Extension">
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddAsync">Add mods</MudButton>
+            @if (MayManage)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddAsync">Add mods</MudButton>
+            }
         </EmptyState>
     }
     else
     {
-        <MudTable T="ModDto" Items="Shown" Class="panel" Elevation="0" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm" MultiSelection="true" @bind-SelectedItems="_selected" Comparer="ById">
+        <MudTable T="ModDto" Items="Shown" Class="panel" Elevation="0" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm" MultiSelection="MayManage" @bind-SelectedItems="_selected" Comparer="ById">
             <ToolBarContent>
                 @if (_selected.Count > 0)
                 {
@@ -108,8 +118,11 @@ else
                 <MudTd DataLabel="Load order">
                     <MudStack Row="true" Spacing="0" AlignItems="AlignItems.Center">
                         <MudText Typo="Typo.body2" Style="min-width: 28px">@(place + 1)</MudText>
-                        <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small" aria-label="Move up" Disabled="@(place == 0)" OnClick="() => MoveAsync(context, -1)" />
-                        <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small" aria-label="Move down" Disabled="@(place == _list.Mods.Count - 1)" OnClick="() => MoveAsync(context, 1)" />
+                        @if (MayManage)
+                        {
+                            <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small" aria-label="Move up" Disabled="@(place == 0)" OnClick="() => MoveAsync(context, -1)" />
+                            <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small" aria-label="Move down" Disabled="@(place == _list.Mods.Count - 1)" OnClick="() => MoveAsync(context, 1)" />
+                        }
                     </MudStack>
                 </MudTd>
                 <MudTd DataLabel="Mod">
@@ -140,7 +153,10 @@ else
                 <MudTd DataLabel="Size">@FormatSize(SizeOf(context))</MudTd>
                 <MudTd DataLabel="Updated">@(context.TimeUpdated > 0 ? Times.Local(DateTimeOffset.FromUnixTimeSeconds(context.TimeUpdated).UtcDateTime).ToString("d") : "")</MudTd>
                 <MudTd Style="text-align: right">
-                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" aria-label="@($"Remove {context.DisplayName}")" OnClick="() => RemoveAsync([context])" />
+                    @if (MayManage)
+                    {
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" aria-label="@($"Remove {context.DisplayName}")" OnClick="() => RemoveAsync([context])" />
+                    }
                 </MudTd>
             </RowTemplate>
             <NoRecordsContent>No mod matches your search.</NoRecordsContent>
@@ -165,7 +181,11 @@ else
 
     private List<ServerWorld> Users => _usage?.Worlds.Where(w => w.Uses(_list!)).ToList() ?? [];
 
-    private List<ServerWorld> Behind => Users.Where(w => WorldModsService.NeedsUpdate(w.Mods, _list!)).ToList();
+    private bool MayManage => Access.Can(Permissions.ManageModLists);
+
+    private bool MayChoose(ServerWorld world) => Access.Can(Permissions.ChooseMods, world.Server);
+
+    private List<ServerWorld> Behind => Users.Where(w => MayChoose(w) && WorldModsService.NeedsUpdate(w.Mods, _list!)).ToList();
 
     private IEnumerable<ModDto> Shown => string.IsNullOrWhiteSpace(_search) ? _list!.Mods
         : _list!.Mods.Where(m => m.DisplayName.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase) || m.ModId == _search.Trim());
@@ -224,6 +244,8 @@ else
 
     private async Task MoveAsync(ModDto mod, int steps)
     {
+        if (!Access.Check(Permissions.ManageModLists))
+            return;
         await ModsService.MoveModAsync(mod.Id, steps);
         await ReloadAsync();
     }
@@ -232,7 +254,7 @@ else
     {
         var what = mods.Count == 1 ? $"'{mods.First().DisplayName}'" : $"{mods.Count} mods";
         var message = Users.Count > 0 ? "Worlds that use the list keep it until you update them." : "You can add it again later.";
-        if (!await Dialogs.ConfirmAsync($"Remove {what} from this list?", message, "Remove"))
+        if (!await Dialogs.ConfirmAsync($"Remove {what} from this list?", message, "Remove") || !Access.Check(Permissions.ManageModLists))
             return;
 
         await ModsService.RemoveModsAsync([.. mods.Select(m => m.Id)]);
@@ -248,7 +270,7 @@ else
             return;
         }
 
-        if (await ShowAsync<ChooseModListDialog>($"Copy {_selected.Count} mod(s) to", new() { ["Lists"] = lists }) is not { Data: ModListDto target })
+        if (await ShowAsync<ChooseModListDialog>($"Copy {_selected.Count} mod(s) to", new() { ["Lists"] = lists }) is not { Data: ModListDto target } || !Access.Check(Permissions.ManageModLists))
             return;
 
         var added = await ModsService.CopyModsAsync([.. _selected.Select(m => m.Id)], target.Id);
@@ -266,6 +288,9 @@ else
 
     private async Task RefreshAsync()
     {
+        if (!Access.Check(Permissions.ManageModLists))
+            return;
+
         _refreshing = true;
         var updated = await ModsService.RefreshSteamMetadataAsync(_list!.Id);
         _refreshing = false;
