@@ -27,6 +27,18 @@ namespace IgniteSE1.Services
 
         public string InstanceName => ManagedEnvironment.ServerName ?? Config.IgniteCMDName;
 
+        /// <summary>The name that players see in the game. One that was set by hand in the game's own settings is kept.</summary>
+        public string GetGameServerName(string? inGameSettings)
+        {
+            var given = File.Exists(Folder.GivenServerName) ? File.ReadAllText(Folder.GivenServerName) : null;
+            if (!string.IsNullOrWhiteSpace(inGameSettings) && inGameSettings != given)
+                return inGameSettings!;
+
+            Directory.CreateDirectory(Folder.Config);
+            File.WriteAllText(Folder.GivenServerName, InstanceName);
+            return InstanceName;
+        }
+
         // Full paths, because the game changes the working directory when it starts.
         public string SteamCMDPath => ManagedEnvironment.IsManaged ? string.Empty : FullPath(Config.Directories.SteamCMDFolder);
 

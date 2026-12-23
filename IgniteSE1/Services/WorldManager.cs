@@ -91,6 +91,7 @@ namespace IgniteSE1.Services
             if (!TryApplyMods(world))
                 return false;
 
+            settings.ServerName = _configs.GetGameServerName(settings.ServerName);
             settings.WorldName = world;
             settings.LoadWorld = WorldPath(world);
             settings.IgnoreLastSession = true; // The game would prefer the world it had last time.

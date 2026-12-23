@@ -24,6 +24,9 @@ namespace IgniteAPI.Models.SE1
 
         public string DedicatedConfig => Path.Combine(Config, DedicatedFile);
 
+        /// <summary>The name the game got from Torch2. The game saves it, so this tells it from one that was set by hand.</summary>
+        public string GivenServerName => Path.Combine(Config, "given-server-name.txt");
+
         public string Backups => Path.Combine(Root, "Backups");
 
         public string Worlds => Resolve(ReadPaths().Directories.WorldsDir);

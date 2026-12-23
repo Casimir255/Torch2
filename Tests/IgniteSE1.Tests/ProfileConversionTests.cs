@@ -8,6 +8,7 @@ using Xunit;
 namespace IgniteSE1.Tests
 {
     /// <summary>A server that was started by hand converts its own profiles, because no manager does it.</summary>
+    [Collection("Server folder")]
     public class ProfileConversionTests : IDisposable
     {
         private readonly SE1ServerFolder _folder = new SE1ServerFolder(AppContext.BaseDirectory);
