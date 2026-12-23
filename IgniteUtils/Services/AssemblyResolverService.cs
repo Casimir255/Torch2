@@ -1,4 +1,5 @@
 ﻿using InstanceUtils.Models.Server;
+using InstanceUtils.Plugins;
 using NLog;
 using System;
 using System.Collections.Generic;
@@ -47,6 +48,9 @@ namespace InstanceUtils.Services
 
         private Assembly ResolveAssembliesFromFolders(object sender, ResolveEventArgs args)
         {
+            if (PluginAssemblies.Resolve(args) is { } fromPlugin)
+                return fromPlugin;
+
             string assemblyName = new AssemblyName(args.Name).Name + ".dll";
 
             foreach (string dir in _searchDirs)

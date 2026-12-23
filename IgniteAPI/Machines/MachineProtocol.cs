@@ -85,6 +85,9 @@ namespace IgniteAPI.Machines
 
         /// <summary>A <see cref="BackupStatus"/>, sent whenever something about the backups changes.</summary>
         public const string Backups = "backups";
+
+        /// <summary>A <see cref="IgniteAPI.Plugins.PluginMessage"/> from a plugin to its own pages.</summary>
+        public const string PluginMessage = "plugins.message";
         public const string Status = "status";
         public const string Worlds = "worlds";
         public const string WorldTemplates = "worlds.templates";

@@ -104,6 +104,7 @@ public sealed class ServerPlugins(PluginStore store, ILogger<ServerPlugins> logg
             ?? throw new GameOperationException("The plugin's settings aren't known yet. Start the server once with it.");
         if (!SettingValues.TryMerge(fields, ReadValues(dataDirectory, request.PluginId), request.Values, out var merged, out var error))
             throw new GameOperationException(error);
+        SettingValues.KeepEmptyTexts(fields, merged);
         PrivateFile.Write(
             Path.Combine(Folder(dataDirectory, request.PluginId), PluginDescription.SettingsFile),
             JsonSerializer.Serialize(merged, new JsonSerializerOptions(MachineProtocol.JsonOptions) { WriteIndented = true }));

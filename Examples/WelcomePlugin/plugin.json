@@ -1,0 +1,10 @@
+{
+  "id": "welcome",
+  "name": "Welcome",
+  "version": "1.0.0",
+  "description": "Greets players and counts their visits.",
+  "author": "Torch2",
+  "game": "se1",
+  "server": "WelcomePlugin.dll",
+  "apiVersion": 1
+}

@@ -4,6 +4,7 @@ using IgniteSE1.Services.Networking;
 using InstanceUtils.Commands;
 using InstanceUtils.Commands.TestCommand;
 using InstanceUtils.Models.Server;
+using InstanceUtils.Plugins;
 using InstanceUtils.Services;
 using InstanceUtils.Services.Networking;
 using InstanceUtils.Services.WebPanel;
@@ -62,6 +63,9 @@ namespace IgniteSE1
                 services.AddSingletonWithBase<ConsoleManager>(IgniteConsole);
                 services.AddSingletonWithBase<SteamService>();
 
+                services.AddSingleton<SE1PluginGame>();
+                services.AddSingleton<IPluginGame>(sp => sp.GetRequiredService<SE1PluginGame>());
+                services.AddSingleton<PluginHost>();
                 services.AddSingletonWithBase<GameService>();
                 services.AddSingletonWithBase<GameChatService>();
                 services.AddSingletonWithBase<WorldManager>();

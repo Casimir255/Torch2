@@ -61,6 +61,15 @@ namespace IgniteAPI.Games
             return true;
         }
 
+        /// <summary>
+        /// Writes down that a text was left empty on purpose. A text that is missing gets its default the next time.
+        /// </summary>
+        public static void KeepEmptyTexts(IReadOnlyList<SettingField> fields, Dictionary<string, JsonElement> merged)
+        {
+            foreach (var field in fields.Where(f => f.Type is SettingType.Text or SettingType.MultilineText && f.Default != null && !merged.ContainsKey(f.Key)))
+                merged[field.Key] = ToElement("");
+        }
+
         /// <summary>Copies the values without any secrets, so they can be sent to the website.</summary>
         public static Dictionary<string, JsonElement> WithoutSecrets(
             IReadOnlyList<SettingField> fields, IReadOnlyDictionary<string, JsonElement> values)

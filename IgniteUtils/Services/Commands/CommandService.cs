@@ -1,4 +1,5 @@
 using InstanceUtils.Commands;
+using InstanceUtils.Plugins;
 using InstanceUtils.Services.Commands;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -63,6 +64,28 @@ namespace InstanceUtils.Services
                 CLIRoot.Add(cmd);
             }
 
+        }
+
+        /// <summary>Makes the commands of plugins work in the console as well. Ignite's own commands keep their names.</summary>
+        public void AddPluginCommands(PluginHost plugins)
+        {
+            foreach (var (name, description) in plugins.CommandNames)
+            {
+                if (CLIRoot.Subcommands.Any(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                {
+                    AnsiConsole.MarkupLineInterpolated($"[yellow]The plugin command '{name}' only works in the game's chat, because Ignite has a command with this name.[/]");
+                    continue;
+                }
+
+                var words = new Argument<string[]>("words") { Arity = ArgumentArity.ZeroOrMore, Description = "What the plugin's command needs" };
+                var command = new Command(name, description) { words };
+                command.SetAction(async (result, _) =>
+                {
+                    var text = string.Join(" ", new[] { name }.Concat(result.GetValue(words) ?? Array.Empty<string>()).Select(w => w.Any(char.IsWhiteSpace) || w.Length == 0 ? $"\"{w}\"" : w));
+                    result.InvocationConfiguration.Output.WriteLine(await plugins.RunConsoleCommandAsync(text));
+                });
+                CLIRoot.Add(command);
+            }
         }
 
         /// <summary>

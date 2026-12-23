@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net481</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The server has this library itself, so it doesn't belong in the package. -->
+    <ProjectReference Include="..\..\..\Torch2.PluginsAPI\Torch2.PluginsAPI.csproj" Private="false" />
+  </ItemGroup>
+
+  <!-- Makes the package that is uploaded on the website's Plugins page. -->
+  <Target Name="Package" AfterTargets="Build">
+    <PropertyGroup>
+      <PackageFolder>$(IntermediateOutputPath)package\</PackageFolder>
+    </PropertyGroup>
+    <RemoveDir Directories="$(PackageFolder)" />
+    <Copy SourceFiles="..\plugin.json" DestinationFolder="$(PackageFolder)" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PackageFolder)server\" />
+    <ZipDirectory SourceDirectory="$(PackageFolder)" DestinationFile="$(OutputPath)welcome.zip" Overwrite="true" />
+  </Target>
+
+</Project>
