@@ -1,0 +1,8 @@
+@inherits WidgetBase
+@attribute [Widget("core.note", "Note", Description = "Your own text", Icon = Icons.Material.Filled.StickyNote2, Height = 2)]
+
+<div style="white-space: pre-wrap; overflow-wrap: anywhere">@(Text.Length > 0 ? Text : "Nothing written yet. Edit the dashboard and open this widget's settings.")</div>
+
+@code {
+    [Parameter, WidgetSetting("Text", Multiline = true)] public string Text { get; set; } = "";
+}

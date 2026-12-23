@@ -1,0 +1,45 @@
+@inherits WidgetBase
+@inject InstanceManager Servers
+@inject MachineRegistry Machines
+@attribute [Widget("server.info", "Server details", Description = "World, machine, address and version of a server", Icon = Icons.Material.Filled.Info, Width = 4, Height = 4)]
+
+@if (Servers.GetInstanceByID(ServerOrPage(Server)) is not { } server)
+{
+    <div class="widget-empty">This server is gone.</div>
+}
+else
+{
+    <dl class="details">
+        @foreach (var (label, value) in Details(server).Where(d => !string.IsNullOrWhiteSpace(d.Value)))
+        {
+            <div><dt>@label</dt><dd>@value</dd></div>
+        }
+    </dl>
+}
+
+@code {
+    [Parameter, WidgetSetting("Server", Options = typeof(ServerOptions), Empty = "Choose a server", Required = true)] public string Server { get; set; } = "";
+
+    private IEnumerable<(string Label, string? Value)> Details(TorchInstance server) =>
+    [
+        ("State", server.ServerStatus.ToString()),
+        ("Game", Machines.FindGame(server.MachineId, server.GameId)?.Name ?? server.GameId),
+        ("World", server.TargetWorld),
+        ("Machine", server.MachineName),
+        ("Address", server.GamePort > 0 ? $"{server.IPAddress}:{server.GamePort}" : server.IPAddress),
+        ("Uptime", server.ServerStatus == ServerStatusEnum.Running ? server.GetFormattedGameUptime() : null),
+        ("Torch version", server.TorchVersion)
+    ];
+
+    protected override void OnInitialized()
+    {
+        Servers.OnChange += OnServerChanged;
+        OnRemoved(() => Servers.OnChange -= OnServerChanged);
+    }
+
+    private void OnServerChanged(string id)
+    {
+        if (Servers.GetInstanceByID(ServerOrPage(Server)) is not { } server || server.InstanceID == id)
+            Refresh();
+    }
+}

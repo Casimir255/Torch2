@@ -1,0 +1,258 @@
+@using IgniteWebUI.Models.Contexts
+@inject DashboardStore Store
+@inject WidgetCatalog Catalog
+@inject IDialogService Dialogs
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<section class="dashboard" aria-label="@Title">
+    <div class="dashboard-bar">
+        <MudText Typo="Typo.h5">@Title</MudText>
+        <MudSpacer />
+        @if (_editing)
+        {
+            <MudButton Size="Size.Small" OnClick="Reset">Use the standard layout</MudButton>
+            <MudButton Size="Size.Small" OnClick="Cancel">Cancel</MudButton>
+            <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">Save</MudButton>
+        }
+        else
+        {
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Edit" OnClick="() => _editing = true">Edit</MudButton>
+        }
+    </div>
+
+    <div @ref="_area">
+        @if (_editing)
+        {
+            <div class="dashboard-palette">
+                <p class="when-wide">Drag a widget onto the dashboard, or click it to add it. Move widgets by their title and resize them by the corner. Arrow keys work too, with Shift to resize.</p>
+                <p class="when-narrow">Click a widget to add it. To move or resize widgets, use a wider window.</p>
+                @foreach (var type in Catalog.All)
+                {
+                    <button type="button" @key="type.Info.Id" data-new="@type.Info.Id" title="@type.Info.Description" @onclick="() => AddAsync(type)">
+                        <MudIcon Icon="@type.Info.Icon" Size="Size.Small" />
+                        @type.Info.Name
+                        @if (type.Plugin != null)
+                        {
+                            <small>@type.Plugin</small>
+                        }
+                    </button>
+                }
+            </div>
+        }
+
+        <div class="dashboard-grid @(_editing ? "editing" : "")">
+            @foreach (var widget in _widgets)
+            {
+                <article @key="widget.Id" class="widget @(widget.Id == _dragged?.Id ? "dragged" : "")" data-id="@widget.Id"
+                         style="--x:@(widget.X + 1);--y:@(widget.Y + 1);--w:@widget.Width;--h:@widget.Height;--half:@(widget.Width > 6 ? 2 : 1)"
+                         tabindex="@(_editing ? 0 : null)" @onkeydown="e => OnKey(e, widget)">
+                    <WidgetFrame Placement="widget" Editing="_editing" OnSettings="() => OpenSettingsAsync(widget.Id)" OnRemove="() => Remove(widget.Id)" />
+                    @if (_editing)
+                    {
+                        <div class="widget-resize" data-resize></div>
+                    }
+                </article>
+            }
+        </div>
+        @if (_widgets.Count == 0)
+        {
+            <div class="widget-empty">@(_editing ? "Add the first widget from the list above." : "This dashboard is empty.")</div>
+        }
+    </div>
+</section>
+
+@code {
+    /// <summary>Which saved dashboard this is.</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = default!;
+    [Parameter, EditorRequired] public string Title { get; set; } = default!;
+
+    /// <summary>What to show until somebody changes the dashboard.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<WidgetPlacement> Default { get; set; } = default!;
+
+    [CascadingParameter] public InstanceContext? Page { get; set; }
+
+    private ElementReference _area;
+    private DotNetObjectReference<DashboardGrid>? _self;
+    private IJSObjectReference? _dragging;
+    private bool _editing;
+
+    // Sorted for reading. While editing the order stays the same, because moving an element ends a drag by touch.
+    private List<WidgetPlacement> _widgets = [];
+
+    // During a drag: the widgets from before it, and the dragged one. Every step starts from there, so widgets go
+    // back to their place when the dragged one passes.
+    private List<WidgetPlacement>? _beforeDrag;
+    private WidgetPlacement? _dragged;
+
+    protected override void OnInitialized()
+    {
+        Load();
+        Store.Changed += OnSaved;
+    }
+
+    private void Load() => _widgets = [.. WidgetLayout.Sorted(Store.Load(Id) ?? Default)];
+
+    // Somebody saved this dashboard in another tab.
+    private void OnSaved(string id) => InvokeAsync(() =>
+    {
+        if (_editing || !id.Equals(Id, StringComparison.OrdinalIgnoreCase))
+            return;
+        Load();
+        StateHasChanged();
+    });
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _self = DotNetObjectReference.Create(this);
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./" + Assets["dashboard.js"]);
+            _dragging = await module.InvokeAsync<IJSObjectReference>("enableDragging", _area, _self);
+        }
+    }
+
+    /// <summary>The browser calls this when the pointer reaches another cell.</summary>
+    /// <param name="key">The id of a widget here, or of a widget type for a new one.</param>
+    [JSInvokable]
+    public void Drag(string key, int x, int y, bool resize)
+    {
+        if (!_editing)
+            return;
+
+        if (_beforeDrag == null)
+        {
+            _dragged = Guid.TryParse(key, out var id) ? _widgets.Find(w => w.Id == id) : Catalog.Find(key) is { } type ? New(type) : null;
+            if (_dragged == null)
+                return;
+            _beforeDrag = _widgets;
+        }
+
+        _widgets = WidgetLayout.Change(_beforeDrag, resize ? Resized(_dragged!, x, y) : _dragged! with { X = x, Y = y });
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public async Task EndDrag(bool keep)
+    {
+        if (_beforeDrag is not { } before)
+            return;
+
+        var dragged = _dragged!;
+        if (!keep)
+            _widgets = before;
+        _beforeDrag = null;
+        _dragged = null;
+        StateHasChanged();
+        if (keep && before.All(w => w.Id != dragged.Id))
+            await AskForTargetAsync(dragged.Id);
+    }
+
+    private void OnKey(KeyboardEventArgs e, WidgetPlacement widget)
+    {
+        var (x, y) = e.Key switch
+        {
+            "ArrowLeft" => (-1, 0),
+            "ArrowRight" => (1, 0),
+            "ArrowUp" => (0, -1),
+            "ArrowDown" => (0, 1),
+            _ => (0, 0)
+        };
+        if (!_editing || (x, y) == (0, 0))
+            return;
+
+        // One step up or down has to pass the neighbour, or the widgets would only close the gap again.
+        if (!e.ShiftKey && y != 0)
+            y *= Neighbour(widget, y)?.Height ?? 1;
+        _widgets = WidgetLayout.Change(_widgets, e.ShiftKey
+            ? Resized(widget, widget.Width + x, widget.Height + y)
+            : widget with { X = widget.X + x, Y = widget.Y + y });
+    }
+
+    private WidgetPlacement? Neighbour(WidgetPlacement widget, int direction)
+    {
+        var column = _widgets.Where(w => w.Id != widget.Id && w.X < widget.X + widget.Width && widget.X < w.X + w.Width);
+        return direction < 0
+            ? column.Where(w => w.Y < widget.Y).MaxBy(w => w.Y + w.Height)
+            : column.Where(w => w.Y > widget.Y).MinBy(w => w.Y);
+    }
+
+    private WidgetPlacement Resized(WidgetPlacement widget, int width, int height)
+    {
+        var info = Catalog.Find(widget.Type)?.Info;
+        return widget with
+        {
+            Width = Math.Clamp(width, Math.Min(info?.MinWidth ?? 1, WidgetLayout.Columns - widget.X), WidgetLayout.Columns - widget.X),
+            Height = Math.Max(height, info?.MinHeight ?? 1)
+        };
+    }
+
+    private static WidgetPlacement New(WidgetType type) => WidgetPlacement.At(type.Info.Id, 0, 0, type.Info.Width, type.Info.Height);
+
+    private async Task AddAsync(WidgetType type)
+    {
+        var widget = New(type);
+        _widgets = WidgetLayout.Add(_widgets, widget);
+        await AskForTargetAsync(widget.Id);
+    }
+
+    /// <summary>Opens the settings of a new widget that can't show anything without them.</summary>
+    private Task AskForTargetAsync(Guid id)
+    {
+        var needsChoice = _widgets.Find(w => w.Id == id) is { } widget && Catalog.Find(widget.Type) is { } type
+            && type.Settings.Any(s => s.Info.Required && !(Page != null && s.Info.Options == typeof(ServerOptions)));
+        return needsChoice ? OpenSettingsAsync(id) : Task.CompletedTask;
+    }
+
+    private void Remove(Guid id) => _widgets = WidgetLayout.Settle([.. _widgets.Where(w => w.Id != id)]);
+
+    private async Task OpenSettingsAsync(Guid id)
+    {
+        if (_widgets.Find(w => w.Id == id) is not { } widget || Catalog.Find(widget.Type) is not { } type)
+            return;
+
+        _editing = true;
+        var parameters = new DialogParameters<WidgetSettingsDialog>
+        {
+            { d => d.Type, type }, { d => d.Placement, widget }, { d => d.OnServerPage, Page != null }
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true };
+        var dialog = await Dialogs.ShowAsync<WidgetSettingsDialog>(type.Info.Name, parameters, options);
+        if (await dialog.Result is { Canceled: false, Data: WidgetPlacement changed })
+            _widgets = [.. _widgets.Select(w => w.Id == id ? w with { Title = changed.Title, Settings = changed.Settings } : w)];
+    }
+
+    private void Reset() => _widgets = [.. Default];
+
+    private void Cancel()
+    {
+        _editing = false;
+        Load();
+    }
+
+    private void Save()
+    {
+        _editing = false;
+        Store.Save(Id, _widgets);
+        Load();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Store.Changed -= OnSaved;
+        try
+        {
+            if (_dragging != null)
+            {
+                await _dragging.InvokeVoidAsync("stop");
+                await _dragging.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The tab is closed, and its listeners with it.
+        }
+
+        _self?.Dispose();
+    }
+}

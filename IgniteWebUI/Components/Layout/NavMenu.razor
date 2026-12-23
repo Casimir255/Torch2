@@ -32,7 +32,7 @@
                         Href="@ServerPages.Link(server.GetShortId(), Machines.FindGame(server.MachineId, server.GameId), currentPage)"
                         Match="NavLinkMatch.Prefix"
                         Icon="@Icons.Material.Filled.Circle"
-                        IconColor="@GetStatusColor(server.ServerStatus)"
+                        IconColor="@ServerStatusColors.Of(server.ServerStatus)"
                         Class="nav-server">
                 <span title="@($"{server.Name}: {server.ServerStatus}")">@server.Name</span>
             </MudNavLink>
@@ -96,15 +96,6 @@
 
     // The server links keep the open page, so they change with it.
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => Refresh();
-
-    private static Color GetStatusColor(ServerStatusEnum status) => status switch
-    {
-        ServerStatusEnum.Running => Color.Success,
-        ServerStatusEnum.Starting or ServerStatusEnum.Stopping => Color.Warning,
-        ServerStatusEnum.Initializing or ServerStatusEnum.Installing or ServerStatusEnum.Idle => Color.Info,
-        ServerStatusEnum.Error => Color.Error,
-        _ => Color.Default
-    };
 
     public void Dispose()
     {

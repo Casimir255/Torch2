@@ -1,0 +1,78 @@
+@using IgniteAPI.DTOs.Logs
+@inherits WidgetBase
+@inject InstanceLogService Logs
+@inject InstanceManager Servers
+@attribute [Widget("core.log", "Log", Description = "The newest log lines, or only warnings and errors", Icon = Icons.Material.Filled.Article, Width = 6, Height = 4, MinWidth = 3, Link = "/logs")]
+
+@{ var shown = Newest(); }
+@if (shown.Count == 0)
+{
+    <div class="widget-empty">@(ProblemsOnly ? "No warnings or errors." : "No log lines yet.")</div>
+}
+<div class="log-lines">
+    @foreach (var line in shown)
+    {
+        <div class="@(IsError(line) ? "error" : IsProblem(line) ? "warning" : "")" title="@line.Message">
+            <time>@line.Timestamp.ToLocalTime().ToString("HH:mm:ss")</time>
+            @if (_serverId.Length == 0)
+            {
+                <span class="from">@line.InstanceName</span>
+            }
+            <span>@line.Message</span>
+        </div>
+    }
+</div>
+
+@code {
+    private const int MaxLines = 100;
+
+    [Parameter, WidgetSetting("Server", Options = typeof(ServerOptions), Empty = "All servers")] public string Server { get; set; } = "";
+    [Parameter, WidgetSetting("Only warnings and errors")] public bool ProblemsOnly { get; set; }
+
+    // Newest last. Log lines arrive on other threads.
+    private readonly Queue<LogLine> _lines = new();
+    private string _serverId = "";
+
+    protected override void OnInitialized()
+    {
+        _serverId = ServerOrPage(Server) is { Length: > 0 } id ? Servers.GetInstanceByID(id)?.InstanceID ?? id : "";
+        Logs.OnLog += OnLog;
+        OnRemoved(() => Logs.OnLog -= OnLog);
+        lock (_lines)
+        {
+            foreach (var line in _serverId.Length > 0 ? Logs.GetHistory(_serverId) : Logs.GetAllHistory())
+                Add(line);
+        }
+    }
+
+    private void OnLog(string serverId, LogLine line)
+    {
+        if (_serverId.Length > 0 && serverId != _serverId)
+            return;
+        lock (_lines)
+        {
+            if (!Add(line))
+                return;
+        }
+        Refresh();
+    }
+
+    private bool Add(LogLine line)
+    {
+        if (ProblemsOnly && !IsProblem(line))
+            return false;
+        _lines.Enqueue(line);
+        if (_lines.Count > MaxLines)
+            _lines.Dequeue();
+        return true;
+    }
+
+    private List<LogLine> Newest()
+    {
+        lock (_lines)
+            return [.. _lines.Reverse()];
+    }
+
+    private static bool IsError(LogLine line) => line.Level?.ToUpperInvariant() is "ERROR" or "FATAL" or "CRITICAL";
+    private static bool IsProblem(LogLine line) => IsError(line) || line.Level?.StartsWith("warn", StringComparison.OrdinalIgnoreCase) == true;
+}

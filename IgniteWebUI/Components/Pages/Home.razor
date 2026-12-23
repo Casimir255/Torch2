@@ -1,8 +1,7 @@
-﻿@page "/"
-@using IgniteWebUI.Services
+@page "/"
 @using IgniteWebUI.Components.Dashboard
-@inject DashboardLayoutService LayoutService
+@using IgniteWebUI.Widgets
 
 <PageTitle>Home</PageTitle>
 
-<WidgetGrid LayoutService="LayoutService" Name="Main Dashboard"  />
+<DashboardGrid Id="@DefaultDashboards.HomeId" Title="Home" Default="DefaultDashboards.Home" />

@@ -5,16 +5,14 @@ using NLog;
 using NLog.Extensions.Logging;
 using NLog.Targets;
 using IgniteWebUI.Components;
-using IgniteWebUI.Components.Dashboard;
-using IgniteWebUI.Components.Dashboard.InstanceInfoWidgets;
 using IgniteWebUI.Configs;
 using IgniteWebUI.Logging;
-using IgniteWebUI.Models.Dashboard;
 using IgniteAPI.Machines;
 using IgniteWebUI.Services;
 using IgniteWebUI.Services.Accounts;
 using IgniteWebUI.Services.InstanceServices;
 using IgniteWebUI.Services.Machines;
+using IgniteWebUI.Widgets;
 
 namespace IgniteWebUI
 {
@@ -32,7 +30,7 @@ namespace IgniteWebUI
             LogManager.GlobalThreshold = NLog.LogLevel.FromString(config.Logging.LogLevel);
 
             Console.WriteLine("Starting Torch2 Web UI...");
-            var app = await CreateAppAsync(args, config, Path.Combine(AppContext.BaseDirectory, "Data"));
+            var app = await CreateAppAsync(args, config, Path.Combine(AppContext.BaseDirectory, "Data"), Path.Combine(AppContext.BaseDirectory, "Plugins"));
 
             Console.WriteLine("Torch2 Web UI started successfully!");
             LogViewerTarget.Register(app.Services.GetRequiredService<InstanceLogService>());
@@ -47,8 +45,8 @@ namespace IgniteWebUI
             await app.RunAsync();
         }
 
-        /// <summary>Builds the website, ready to run. Its database goes in <paramref name="dataDirectory"/>.</summary>
-        internal static async Task<WebApplication> CreateAppAsync(string[] args, IgniteWebUICfg config, string dataDirectory)
+        /// <summary>Builds the website, ready to run. Its database and dashboards go in <paramref name="dataDirectory"/>.</summary>
+        internal static async Task<WebApplication> CreateAppAsync(string[] args, IgniteWebUICfg config, string dataDirectory, string? pluginDirectory = null)
         {
             var builder = WebApplication.CreateBuilder(args);
 
@@ -66,8 +64,8 @@ namespace IgniteWebUI
             builder.Services.AddScoped<InstanceCommandService>();
             builder.Services.AddSingleton<InstanceMetricsService>();
             builder.Services.AddSingleton<ThemeService>();
-            builder.Services.AddSingleton<WidgetRegistry>();
-            builder.Services.AddSingleton<DashboardLayoutService>();
+            builder.Services.AddSingleton<WidgetCatalog>();
+            builder.Services.AddSingleton(s => new DashboardStore(dataDirectory, s.GetRequiredService<ILogger<DashboardStore>>()));
             builder.Services.AddSingleton(config);
             builder.Services.AddServerEventHandlers(typeof(Program).Assembly);
             builder.Services.SetupSQL(dataDirectory);
@@ -81,6 +79,8 @@ namespace IgniteWebUI
                 .AddJsonProtocol(options => MachineProtocol.Configure(options.PayloadSerializerOptions));
             builder.Logging.ClearProviders();
             builder.Logging.AddNLog();
+
+            var plugins = pluginDirectory == null ? [] : WebPlugins.Load(pluginDirectory, builder.Services);
 
             var app = builder.Build();
 
@@ -122,9 +122,10 @@ namespace IgniteWebUI
                     app.Services.GetRequiredService<SetupCode>().Value);
             }
 
-            // Auto-register widgets from attributes
-            var widgetRegistry = app.Services.GetRequiredService<WidgetRegistry>();
-            widgetRegistry.AutoRegisterWidgets(typeof(Program).Assembly);
+            // The website's own widgets come first, so a plugin can't replace them.
+            var widgets = app.Services.GetRequiredService<WidgetCatalog>();
+            widgets.AddFrom(typeof(Program).Assembly);
+            plugins.ForEach(p => widgets.AddFrom(p, p.GetName().Name));
             return app;
         }
     }

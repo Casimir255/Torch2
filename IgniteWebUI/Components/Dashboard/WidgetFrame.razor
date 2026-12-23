@@ -1,0 +1,100 @@
+@using IgniteWebUI.Models.Contexts
+@inject WidgetCatalog Catalog
+@inject ILogger<WidgetFrame> Logger
+
+<header>
+    <MudIcon Icon="@(_type?.Info.Icon ?? Icons.Material.Filled.ExtensionOff)" Size="Size.Small" Color="Color.Primary" />
+    <h2>@(Placement.Title ?? _type?.Info.Name ?? "Missing widget")@if (_target != null)
+        {<span>&nbsp;@_target</span>}
+    </h2>
+    @if (Editing)
+    {
+        @if (_type != null)
+        {
+            <MudIconButton Icon="@Icons.Material.Filled.Settings" Size="Size.Small" title="Settings" aria-label="Settings" OnClick="OnSettings" />
+        }
+        <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" title="Remove" aria-label="Remove" OnClick="OnRemove" />
+    }
+    else if (_type?.Info.Link is { } link)
+    {
+        <MudIconButton Icon="@Icons.Material.Filled.OpenInNew" Size="Size.Small" title="Open page" aria-label="Open page" Href="@link" />
+    }
+</header>
+<div class="widget-body">
+    @if (_type == null)
+    {
+        <div class="widget-empty">The plugin with "@Placement.Type" isn't installed.</div>
+    }
+    else if (_needsChoice)
+    {
+        <div class="widget-empty">
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="OnSettings">@_type.Settings.First(s => s.Info.Required).Info.Empty</MudButton>
+        </div>
+    }
+    else
+    {
+        <ErrorBoundary @key="Placement.Settings">
+            <ChildContent>
+                <DynamicComponent Type="_type.Component" Parameters="_values" />
+            </ChildContent>
+            <ErrorContent Context="error">
+                @{ LogOnce(error); }
+                <div class="widget-empty">This widget stopped working. The website's log says why.</div>
+            </ErrorContent>
+        </ErrorBoundary>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public WidgetPlacement Placement { get; set; } = default!;
+    [Parameter] public bool Editing { get; set; }
+    [Parameter] public EventCallback OnSettings { get; set; }
+    [Parameter] public EventCallback OnRemove { get; set; }
+    [CascadingParameter] public InstanceContext? Page { get; set; }
+
+    private WidgetType? _type;
+    private Dictionary<string, object?> _values = [];
+    private IReadOnlyDictionary<string, System.Text.Json.JsonElement>? _shownSettings;
+    private string? _shownTitle;
+    private string? _target;
+    private bool _needsChoice;
+    private bool _wasEditing;
+    private bool _changed;
+    private Exception? _logged;
+
+    // Moving a widget only changes the element around this one, so its content isn't drawn again.
+    protected override bool ShouldRender() => _changed;
+
+    protected override void OnAfterRender(bool firstRender) => _changed = false;
+
+    protected override void OnParametersSet()
+    {
+        _changed |= _wasEditing != Editing || _shownTitle != Placement.Title;
+        _wasEditing = Editing;
+        _shownTitle = Placement.Title;
+        if (ReferenceEquals(_shownSettings, Placement.Settings))
+            return;
+
+        _changed = true;
+        _shownSettings = Placement.Settings;
+        _type = Catalog.Find(Placement.Type);
+        _values = _type?.ReadSettings(Placement) ?? [];
+        _target = null;
+        _needsChoice = false;
+        foreach (var setting in _type?.Settings.Where(s => s.Info.Options != null) ?? [])
+        {
+            if (_values[setting.Name] is string { Length: > 0 } value)
+                _target ??= Catalog.OptionsOf(setting).FirstOrDefault(o => o.Value == value)?.Label;
+            else if (setting.Info.Required && !(Page != null && setting.Info.Options == typeof(ServerOptions)))
+                _needsChoice = true;
+        }
+    }
+
+    private void LogOnce(Exception error)
+    {
+        if (ReferenceEquals(_logged, error))
+            return;
+        _logged = error;
+        Logger.LogError(error, "The widget {Widget} stopped working", Placement.Type);
+    }
+}

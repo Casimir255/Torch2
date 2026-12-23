@@ -1,0 +1,16 @@
+@using IgniteWebUI.Widgets
+@using Microsoft.AspNetCore.Components
+@inherits WidgetBase
+@inject VoteSites Sites
+@attribute [Widget("fakeplugin.votes", "Votes", Description = "Votes on a voting site", Width = 3, Height = 2)]
+
+@if (Broken)
+{
+    throw new InvalidOperationException("Broken on purpose");
+}
+<p>@Sites.Votes[Site] votes</p>
+
+@code {
+    [Parameter, WidgetSetting("Voting site", Options = typeof(VoteSiteOptions), Empty = "Choose a site", Required = true)] public string Site { get; set; } = "";
+    [Parameter, WidgetSetting("Broken")] public bool Broken { get; set; }
+}
