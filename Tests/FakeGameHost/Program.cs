@@ -46,6 +46,8 @@ link.RequestReceived = async (name, payload) =>
             return null;
 
         case LinkNames.Stop when Environment.GetEnvironmentVariable("FAKE_IGNORE_STOP") == "1":
+            // A report from just before the stop can arrive after it.
+            link.ReportState(ServerState.Running);
             return null;
 
         case LinkNames.Stop:

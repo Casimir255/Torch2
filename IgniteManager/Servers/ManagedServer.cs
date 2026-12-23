@@ -592,7 +592,7 @@ public sealed class ManagedServer(
                 return;
             }
 
-            SetState(ServerState.Running, $"{reason} Restart it if it doesn't come back.");
+            ReportState(ServerState.Running, $"{reason} Restart it if it doesn't come back.");
         }
     }
 
@@ -607,7 +607,7 @@ public sealed class ManagedServer(
             _frozen = null;
         }
 
-        SetState(ServerState.Running);
+        ReportState(ServerState.Running);
     }
 
     private void OnExited(Process process)
@@ -693,7 +693,7 @@ public sealed class ManagedServer(
         {
             case LinkNames.State:
                 if (payload.Deserialize<LinkState>(MachineProtocol.JsonOptions) is { } reported && HasProcess)
-                    SetState(reported.State, reported.Message);
+                    ReportState(reported.State, reported.Message);
                 return;
 
             case LinkNames.Alive:
@@ -835,10 +835,16 @@ public sealed class ManagedServer(
         return await Task.WhenAny(exited, Task.Delay(timeout)) == exited;
     }
 
-    private void SetState(ServerState state, string? message = null)
+    /// <summary>Takes over what the running process says about itself.</summary>
+    private void ReportState(ServerState state, string? message = null) => SetState(state, message, isReport: true);
+
+    private void SetState(ServerState state, string? message = null, bool isReport = false)
     {
         lock (_sync)
         {
+            // A process that is stopping never goes back, so this was sent before it heard about the stop.
+            if (isReport && _state == ServerState.Stopping && state is (ServerState.Starting or ServerState.Ready or ServerState.Running))
+                return;
             if (_state == state && _message == message)
                 return;
             if (_state != state)
