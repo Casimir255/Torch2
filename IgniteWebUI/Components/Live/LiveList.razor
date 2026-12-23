@@ -1,0 +1,234 @@
+@typeparam TItem where TItem : class
+@inherits RefreshingComponent
+@inject IJSRuntime JS
+
+@* A list that keeps growing at the bottom, such as a log. It follows the newest line until somebody scrolls up or
+   pauses it. Then it stands still, so what they are reading doesn't move. *@
+@{
+    if (Live)
+        _items = Load();
+    var filters = Filters(_items);
+    var filter = filters.FirstOrDefault(f => f.Label == _filter);
+    var found = _items.Where(IsWanted).ToList();
+    var matching = filter == null ? found : found.Where(filter.Includes).ToList();
+    var older = Math.Max(0, matching.Count - _limit);
+    var day = DateTime.MinValue;
+}
+<section class="live">
+    @if (Title != null)
+    {
+        <MudText Typo="Typo.h5">@Title</MudText>
+    }
+
+    <div class="live-bar">
+        <MudTextField T="string" Value="_search" ValueChanged="Search" Immediate="true" DebounceInterval="250" Clearable="true"
+                      Placeholder="@($"Search {Noun}")" Variant="Variant.Outlined" Margin="Margin.Dense" Class="live-search"
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" aria-label="@($"Search {Noun}")" />
+        @if (ShowServers)
+        {
+            <MudSelect T="string" Value="_server" ValueChanged="ChooseServer" Variant="Variant.Outlined" Margin="Margin.Dense" Class="live-server" aria-label="Server">
+                <MudSelectItem T="string" Value="@("")">All servers</MudSelectItem>
+                @foreach (var server in _items.Select(ServerOf).Append(_server).Where(s => !string.IsNullOrEmpty(s)).Distinct().Order(StringComparer.OrdinalIgnoreCase))
+                {
+                    <MudSelectItem T="string" Value="@server">@server</MudSelectItem>
+                }
+            </MudSelect>
+        }
+        <div class="live-actions">
+            <MudButton StartIcon="@(Live ? Icons.Material.Filled.Pause : Icons.Material.Filled.PlayArrow)" OnClick="PauseOrFollowAsync">@(Live ? "Pause" : "Resume")</MudButton>
+            <MudButton StartIcon="@Icons.Material.Filled.ClearAll" OnClick="ClearAsync" Disabled="@(_items.Count == 0)" title="Empties this page only. Nothing is deleted.">Clear</MudButton>
+        </div>
+    </div>
+
+    <div class="live-filters" role="group" aria-label="Show">
+        @FilterButton("", "All", found.Count)
+        @foreach (var choice in filters)
+        {
+            @FilterButton(choice.Label, choice.Label, found.Count(choice.Includes))
+        }
+    </div>
+
+    <div class="live-frame">
+        <div class="live-list" @ref="_list" role="log" aria-live="off" aria-label="@(Title ?? Noun)" tabindex="0">
+            @if (older > 0)
+            {
+                <button type="button" class="live-older" data-older @onclick="@(() => _limit += PageSize)">Show older @Noun (@older.ToString("N0") more)</button>
+            }
+            else if (_cleared.Count > 0)
+            {
+                <button type="button" class="live-older" data-older @onclick="UnclearAsync">Show cleared @Noun</button>
+            }
+
+            @if (matching.Count == 0)
+            {
+                <div class="live-empty">@(_items.Count > 0 ? $"No {Noun} match." : _cleared.Count > 0 ? $"Cleared. New {Noun} appear here." : Empty)</div>
+            }
+
+            @foreach (var item in matching.Skip(older))
+            {
+                var time = TimeOf(item).ToLocalTime();
+                if (time.Date != day)
+                {
+                    day = time.Date;
+                    <div class="live-day" @key="day">@day.ToString("dddd d MMMM yyyy")</div>
+                }
+                <div class="live-row @RowClass?.Invoke(item)" @key="item">
+                    <time title="@time.ToString("yyyy-MM-dd HH:mm:ss.fff")">@time.ToString("HH:mm:ss")</time>
+                    @if (ShowServers)
+                    {
+                        <span class="live-from" title="@ServerOf(item)">@ServerOf(item)</span>
+                    }
+                    @Row((item, _search))
+                </div>
+            }
+        </div>
+        @if (!Live)
+        {
+            <MudButton Class="live-newest" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.ArrowDownward" OnClick="FollowAsync">
+                @(_arrived > 0 ? $"{_arrived:N0} new" : "Newest")
+            </MudButton>
+        }
+    </div>
+</section>
+
+@code {
+    private const int PageSize = 500;
+
+    [Parameter] public string? Title { get; set; }
+
+    /// <summary>What the items are called, such as "lines".</summary>
+    [Parameter, EditorRequired] public string Noun { get; set; } = "";
+
+    /// <summary>Shown when there is nothing yet.</summary>
+    [Parameter, EditorRequired] public string Empty { get; set; } = "";
+
+    /// <summary>Gets everything there is, newest last.</summary>
+    [Parameter, EditorRequired] public Func<TItem[]> Read { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<TItem, DateTime> TimeOf { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<TItem, string?> ServerOf { get; set; } = default!;
+
+    /// <summary>Whether an item has the text somebody searches for.</summary>
+    [Parameter, EditorRequired] public Func<TItem, string, bool> Matches { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<IReadOnlyList<TItem>, IReadOnlyList<LiveFilter<TItem>>> Filters { get; set; } = default!;
+
+    /// <summary>Everything in a row after its time and server.</summary>
+    [Parameter, EditorRequired] public RenderFragment<(TItem Item, string Search)> Row { get; set; } = default!;
+    [Parameter] public Func<TItem, string>? RowClass { get; set; }
+
+    /// <summary>Shows which server each item is from, and lets people choose one.</summary>
+    [Parameter] public bool ShowServers { get; set; }
+
+    private IReadOnlyList<TItem> _items = [];
+    private string _search = "";
+    private string _server = "";
+    private string _filter = "";
+    private int _limit = PageSize;
+
+    private bool _paused;
+    private volatile bool _atEnd = true;
+    private int _arrived;
+
+    // The newest time that was cleared, per server, because the clocks of machines can differ.
+    private Dictionary<string, DateTime> _cleared = [];
+
+    private ElementReference _list;
+    private IJSObjectReference? _scroller;
+
+    private bool Live => _atEnd && !_paused;
+
+    /// <summary>Call this when there is something new. Any thread will do.</summary>
+    public void Arrived(TItem item)
+    {
+        if (!Live && IsWanted(item) && Filters([item]).FirstOrDefault(f => f.Label == _filter)?.Includes(item) != false)
+            Interlocked.Increment(ref _arrived);
+        Refresh();
+    }
+
+    private List<TItem> Load()
+    {
+        _arrived = 0;
+        return [.. Read().Where(i => !_cleared.TryGetValue(ServerOf(i) ?? "", out var until) || TimeOf(i) > until)];
+    }
+
+    private bool IsWanted(TItem item) =>
+        (_server.Length == 0 || ServerOf(item) == _server) && (_search.Length == 0 || Matches(item, _search));
+
+    private void Search(string? text)
+    {
+        _search = text?.Trim() ?? "";
+        _limit = PageSize;
+    }
+
+    private void ChooseServer(string? server)
+    {
+        _server = server ?? "";
+        _limit = PageSize;
+    }
+
+    private void ChooseFilter(string filter)
+    {
+        _filter = filter;
+        _limit = PageSize;
+    }
+
+    private async Task PauseOrFollowAsync()
+    {
+        if (Live)
+            _paused = true;
+        else
+            await FollowAsync();
+    }
+
+    private async Task FollowAsync()
+    {
+        _paused = false;
+        _atEnd = true;
+        _limit = PageSize;
+        if (_scroller != null)
+            await _scroller.InvokeVoidAsync("toEnd");
+    }
+
+    private Task ClearAsync()
+    {
+        foreach (var server in _items.GroupBy(i => ServerOf(i) ?? ""))
+            _cleared[server.Key] = server.Max(TimeOf);
+        return FollowAsync();
+    }
+
+    private Task UnclearAsync()
+    {
+        _cleared = [];
+        return FollowAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        var owner = DotNetObjectReference.Create(this);
+        OnRemoved(owner.Dispose);
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./" + Assets["live.js"]);
+            _scroller = await module.InvokeAsync<IJSObjectReference>("follow", _list, owner);
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page closed in the meantime.
+        }
+    }
+
+    /// <summary>The browser calls this when somebody scrolls away from the newest item, or back to it.</summary>
+    [JSInvokable]
+    public void Scrolled(bool atEnd)
+    {
+        _atEnd = atEnd;
+        if (atEnd)
+            _limit = PageSize;
+        StateHasChanged();
+    }
+
+    private RenderFragment FilterButton(string value, string label, int count) =>
+        @<button type="button" aria-pressed="@(_filter == value ? "true" : "false")" @onclick="() => ChooseFilter(value)">@label <span>@count.ToString("N0")</span></button>;
+}

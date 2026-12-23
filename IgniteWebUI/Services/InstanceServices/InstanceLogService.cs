@@ -39,12 +39,7 @@ namespace IgniteWebUI.Services.InstanceServices
 
         public void Append(string instanceId, LogLine entry, string? instanceName = null)
         {
-            // Set the logger name from the incoming InstanceName field and set the actual instance name
-            if (string.IsNullOrEmpty(entry.LoggerName))
-                entry.LoggerName = entry.InstanceName;
-
-            if (instanceName is not null)
-                entry.InstanceName = instanceName;
+            SetNames(entry, instanceName);
 
             lock (_lock)
             {
@@ -62,6 +57,16 @@ namespace IgniteWebUI.Services.InstanceServices
             }
 
             OnLog?.Invoke(instanceId, entry);
+        }
+
+        /// <summary>Game servers send the logger's name as the server's name, because they don't know their own.</summary>
+        private static void SetNames(LogLine entry, string? instanceName)
+        {
+            if (string.IsNullOrEmpty(entry.LoggerName))
+                entry.LoggerName = entry.InstanceName;
+
+            if (instanceName is not null)
+                entry.InstanceName = instanceName;
         }
 
         public void AppendHistory(string instanceId, IEnumerable<LogLine> entries)
@@ -124,7 +129,12 @@ namespace IgniteWebUI.Services.InstanceServices
                 case ServerEvents.LogHistory:
                     var history = serverEvent.Payload.Deserialize<LogLine[]>(MachineProtocol.JsonOptions);
                     if (history is not null)
+                    {
+                        var name = _instanceManager.GetInstanceName(instanceId);
+                        foreach (var line in history)
+                            SetNames(line, name);
                         ReplaceHistory(instanceId, history);
+                    }
                     break;
             }
         }
