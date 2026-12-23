@@ -108,7 +108,7 @@ public sealed class PluginTests : IAsyncDisposable
         }
         finally
         {
-            Directory.Delete(folder, recursive: true);
+            TestFolder.Delete(folder);
         }
 
         void Build(string version)
@@ -270,7 +270,7 @@ public sealed class PluginTests : IAsyncDisposable
         }
         finally
         {
-            root.Delete(true);
+            TestFolder.Delete(root.FullName);
         }
 
         static void Check(PluginManifest manifest, string folder)

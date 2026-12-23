@@ -20,7 +20,7 @@ namespace IgniteSE1.Tests
         public void Dispose()
         {
             if (Directory.Exists(_tempDir))
-                Directory.Delete(_tempDir, true);
+                TestFolder.Delete(_tempDir);
         }
 
         /// <summary>

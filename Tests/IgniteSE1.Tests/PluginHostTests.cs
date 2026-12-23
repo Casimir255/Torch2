@@ -37,7 +37,7 @@ namespace IgniteSE1.Tests
         {
             try
             {
-                _folder.Delete(true);
+                TestFolder.Delete(_folder.FullName);
             }
             catch (UnauthorizedAccessException)
             {

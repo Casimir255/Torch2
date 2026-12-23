@@ -23,6 +23,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\TestFolder.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\IgniteWebUI\IgniteWebUI.csproj" />
     <ProjectReference Include="..\..\IgniteManager\IgniteManager.csproj" />
     <ProjectReference Include="..\FakeGameHost\FakeGameHost.csproj" />

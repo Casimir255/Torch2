@@ -26,7 +26,7 @@ public class ConfigBaseTests : IDisposable
     public void Dispose()
     {
         if (Directory.Exists(_tempDir))
-            Directory.Delete(_tempDir, true);
+            TestFolder.Delete(_tempDir);
     }
 
     #region Test config class

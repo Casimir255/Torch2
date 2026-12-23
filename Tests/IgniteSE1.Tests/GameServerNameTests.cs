@@ -18,7 +18,7 @@ namespace IgniteSE1.Tests
             File.Delete(Settings);
             File.Delete(Path.Combine(_folder.Root, "Instance.id"));
             if (Directory.Exists(_folder.Config))
-                Directory.Delete(_folder.Config, true);
+                TestFolder.Delete(_folder.Config);
         }
 
         private ConfigService Load(string name)

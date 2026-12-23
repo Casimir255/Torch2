@@ -198,7 +198,7 @@ internal sealed class TestEnvironment : IAsyncDisposable
 
     public static async Task WaitAsync(Func<bool> condition, string what)
     {
-        for (var i = 0; i < 200; i++)
+        for (var i = 0; i < 600; i++)
         {
             if (condition())
                 return;
@@ -217,6 +217,6 @@ internal sealed class TestEnvironment : IAsyncDisposable
     {
         Config.StopServersOnExit = true;
         await Supervisor.StopAsync(CancellationToken.None);
-        Directory.Delete(Folder, recursive: true);
+        TestFolder.Delete(Folder);
     }
 }

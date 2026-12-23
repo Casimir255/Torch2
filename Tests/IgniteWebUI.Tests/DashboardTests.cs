@@ -112,7 +112,7 @@ public sealed class DashboardTests : IAsyncLifetime
         await _browser.DisposeAsync();
         await _app.DisposeAsync();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        Directory.Delete(_folder, recursive: true);
+        TestFolder.Delete(_folder);
     }
 
     private IRenderedComponent<DashboardGrid> Show(string id, params WidgetPlacement[] widgets) => _browser.Render<DashboardGrid>(p => p

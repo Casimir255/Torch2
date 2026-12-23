@@ -22,7 +22,7 @@ namespace IgniteSE1.Tests
             File.Delete(Settings);
             File.Delete(Path.Combine(_folder.Root, "Instance.id"));
             foreach (var folder in new[] { Profiles, _folder.Config, _folder.Backups, _folder.Worlds, Folder("Game"), Folder("Mods"), Folder("SteamCMD") }.Where(Directory.Exists))
-                Directory.Delete(folder, true);
+                TestFolder.Delete(folder);
         }
 
         [Fact]

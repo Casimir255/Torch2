@@ -29,7 +29,7 @@ public sealed class WorldModsTests : IDisposable
             """);
     }
 
-    public void Dispose() => Directory.Delete(_folder.Root, recursive: true);
+    public void Dispose() => TestFolder.Delete(_folder.Root);
 
     private static ModSelection Select(params string[] ids) =>
         new() { World = "Earth", ModListId = 3, ModListName = "Shared", Mods = [.. ids.Select(i => new ModReference { Id = i, Name = "Mod " + i })] };

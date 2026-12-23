@@ -68,7 +68,7 @@ namespace IgniteSE1.Tests
             }
             finally
             {
-                folder.Delete(true);
+                TestFolder.Delete(folder.FullName);
             }
         }
 

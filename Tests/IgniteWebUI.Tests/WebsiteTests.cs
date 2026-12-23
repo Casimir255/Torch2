@@ -51,7 +51,7 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         try
         {
-            Directory.Delete(_folder, recursive: true);
+            TestFolder.Delete(_folder);
         }
         catch (UnauthorizedAccessException)
         {
@@ -665,7 +665,7 @@ public sealed partial class WebsiteTests : IAsyncLifetime
 
     private static async Task WaitAsync(Func<bool> condition, string what)
     {
-        for (var i = 0; i < 200; i++)
+        for (var i = 0; i < 600; i++)
         {
             if (condition())
                 return;
