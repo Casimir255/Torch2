@@ -1,0 +1,116 @@
+using IgniteAPI.Games;
+using IgniteManager.Configs;
+using IgniteManager.Games.Apps;
+using IgniteManager.Games.SE1;
+using IgniteManager.Panel;
+using IgniteManager.Servers;
+using IgniteManager.Steam;
+using NLog.Extensions.Logging;
+
+namespace IgniteManager;
+
+public static class Program
+{
+    private const string Usage = """
+        IgniteManager                         Runs the manager
+        IgniteManager enroll <website> <code> Links this machine to a website, using a code from its Machines page
+            --fingerprint <sha256>            Accept this self-signed certificate
+            --allow-http                      Allow a website without encryption
+        """;
+
+    public static async Task<int> Main(string[] args)
+    {
+        var config = ManagerConfig.LoadYaml(Path.Combine(AppContext.BaseDirectory, "manager.yml"));
+        if (args.Length > 0)
+            return args[0] == "enroll" ? await EnrollAsync(args[1..], config) : ShowUsage();
+
+        // The lock is held for as long as the manager runs. Two managers would fight over the same servers.
+        Directory.CreateDirectory(config.FullDataDirectory);
+        FileStream dataLock;
+        try
+        {
+            dataLock = new FileStream(Path.Combine(config.FullDataDirectory, "manager.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException)
+        {
+            Console.Error.WriteLine($"Another manager is already using {config.FullDataDirectory}.");
+            return 1;
+        }
+
+        using (dataLock)
+            await BuildHost(config, PanelIdentity.Load()).RunAsync();
+        return 0;
+    }
+
+    internal static IHost BuildHost(ManagerConfig config, PanelIdentity? identity, ServerOptions? options = null)
+    {
+        options ??= new ServerOptions { StopTimeout = TimeSpan.FromSeconds(config.StopTimeoutSeconds) };
+
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { ContentRootPath = AppContext.BaseDirectory });
+        builder.Logging.ClearProviders();
+        builder.Logging.AddNLog();
+        builder.Services.AddWindowsService(service => service.ServiceName = "Ignite Manager");
+        builder.Services.AddSystemd();
+        builder.Services.AddHttpClient();
+
+        // Servers get their full time to save and exit when the manager shuts down.
+        builder.Services.Configure<HostOptions>(host => host.ShutdownTimeout = options.StopTimeout + TimeSpan.FromSeconds(30));
+
+        builder.Services.AddSingleton(config);
+        builder.Services.AddSingleton(options);
+        builder.Services.AddSingleton<ServerStore>();
+        builder.Services.AddSingleton<InstallUsage>();
+        builder.Services.AddSingleton<SteamCmd>();
+
+        // A new game is one more line here.
+        builder.Services.AddSingleton<IGameModule, SE1GameModule>();
+        foreach (var app in config.Apps)
+            builder.Services.AddSingleton<IGameModule>(new AppGameModule(app));
+
+        builder.Services.AddSingleton<ServerSupervisor>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<ServerSupervisor>());
+        builder.Services.AddSingleton(new PanelIdentitySource(identity));
+        builder.Services.AddSingleton<OperationHandler>();
+        builder.Services.AddHostedService<PanelConnection>();
+        return builder.Build();
+    }
+
+    private static async Task<int> EnrollAsync(string[] args, ManagerConfig config)
+    {
+        string? fingerprint = null;
+        var allowHttp = false;
+        var values = new List<string>();
+        for (var i = 0; i < args.Length; i++)
+        {
+            if (args[i] == "--allow-http")
+                allowHttp = true;
+            else if (args[i] == "--fingerprint" && i + 1 < args.Length)
+                fingerprint = args[++i];
+            else
+                values.Add(args[i]);
+        }
+
+        if (values.Count != 2 || values.Any(v => v.StartsWith("--")))
+            return ShowUsage();
+
+        try
+        {
+            var name = config.MachineName.Length > 0 ? config.MachineName : Environment.MachineName;
+            var identity = await PanelIdentity.EnrollAsync(values[0], values[1], name, fingerprint, allowHttp);
+            identity.Save();
+            Console.WriteLine($"This machine is now linked to {identity.PanelUrl}. Start or restart the manager to connect.");
+            return 0;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or TaskCanceledException or IOException)
+        {
+            Console.Error.WriteLine(ex.InnerException is { } inner ? $"{ex.Message} {inner.Message}" : ex.Message);
+            return 1;
+        }
+    }
+
+    private static int ShowUsage()
+    {
+        Console.WriteLine(Usage);
+        return 2;
+    }
+}

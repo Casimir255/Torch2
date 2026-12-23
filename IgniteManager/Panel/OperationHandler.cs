@@ -1,0 +1,110 @@
+using System.Text.Json;
+using IgniteAPI.Games;
+using IgniteAPI.Machines;
+using IgniteManager.Servers;
+
+namespace IgniteManager.Panel;
+
+/// <summary>
+/// Carries out what the website asks for. Starting and stopping can take minutes, so those only begin here and
+/// their outcome shows in the server's state.
+/// </summary>
+public class OperationHandler(ServerSupervisor supervisor, ILogger<OperationHandler> logger)
+{
+    public async Task<OperationResult> HandleAsync(OperationRequest request, CancellationToken ct)
+    {
+        OperationResult result;
+        try
+        {
+            result = await ExecuteAsync(request, ct);
+        }
+        catch (GameOperationException ex)
+        {
+            result = OperationResult.Fail(ex.Message);
+        }
+        catch (OperationCanceledException)
+        {
+            result = OperationResult.Fail("The server took too long to answer.");
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "{Operation} failed", request.Operation);
+            result = OperationResult.Fail("Something went wrong on the machine. Its log has the details.");
+        }
+
+        result.Id = request.Id;
+        return result;
+    }
+
+    private async Task<OperationResult> ExecuteAsync(OperationRequest request, CancellationToken ct)
+    {
+        switch (request.Operation)
+        {
+            case MachineOperations.CreateServer:
+                var created = await supervisor.CreateAsync(Payload<CreateServerRequest>(request));
+                return OperationResult.Ok(created.Snapshot());
+
+            case MachineOperations.DeleteServer:
+                await supervisor.DeleteAsync(request.ServerId);
+                return OperationResult.Ok();
+
+            case MachineOperations.GetSettings:
+                return OperationResult.Ok(supervisor.GetConfiguration(request.ServerId));
+
+            case MachineOperations.SaveSettings:
+                await supervisor.SaveConfigurationAsync(request.ServerId, Payload<ServerConfiguration>(request));
+                return OperationResult.Ok(supervisor.Get(request.ServerId).IsActive
+                    ? "Saved. Restart the server to use the new settings."
+                    : "Saved.");
+
+            case MachineOperations.InvokeFeature:
+                return OperationResult.Ok(await supervisor.InvokeFeatureAsync(request.ServerId, Payload<FeatureRequest>(request), ct));
+
+            case MachineOperations.StartServer:
+                return Begin(request, server => server.StartAsync(LaunchMode.Normal),
+                    server => server.IsActive && server.State != ServerState.Ready ? "The server is already on." : null);
+
+            case MachineOperations.OpenServer:
+                return Begin(request, server => server.StartAsync(LaunchMode.Setup), server =>
+                    !server.Game.Descriptor.SupportsSetupMode ? "This game can't be opened without starting it."
+                    : server.IsActive ? "The server is already on."
+                    : null);
+
+            case MachineOperations.StopServer:
+                return Begin(request, server => server.StopAsync());
+
+            case MachineOperations.RestartServer:
+                return Begin(request, server => server.RestartAsync());
+
+            case MachineOperations.KillServer:
+                supervisor.Get(request.ServerId).Kill();
+                return OperationResult.Ok();
+
+            default:
+                return OperationResult.Fail("This machine's manager is too old for that. Update it and try again.");
+        }
+    }
+
+    private OperationResult Begin(OperationRequest request, Func<ManagedServer, Task> work, Func<ManagedServer, string?>? refuse = null)
+    {
+        var server = supervisor.Get(request.ServerId);
+        if (refuse?.Invoke(server) is { } reason)
+            return OperationResult.Fail(reason);
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await work(server);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "{Operation} failed for {Server}", request.Operation, server.Definition.Name);
+            }
+        });
+        return OperationResult.Ok();
+    }
+
+    private static T Payload<T>(OperationRequest request) where T : class =>
+        request.Payload.Deserialize<T>(MachineProtocol.JsonOptions) ?? throw new GameOperationException("The request was empty.");
+}

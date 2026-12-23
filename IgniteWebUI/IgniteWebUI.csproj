@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\IgniteAPI\IgniteAPI.csproj" />
+    <InternalsVisibleTo Include="IgniteWebUI.Tests" />
   </ItemGroup>
 
 

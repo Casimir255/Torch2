@@ -1,0 +1,72 @@
+@page "/setup"
+@using Microsoft.AspNetCore.RateLimiting
+@layout LoginLayout
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@attribute [EnableRateLimiting(LoginSetup.RateLimit)]
+@inject AccountService Accounts
+@inject SetupCode SetupCode
+@inject NavigationManager Navigation
+
+<PageTitle>Create the first user</PageTitle>
+
+<p class="hint">Create the first user. The setup code is in the website's console window and log file.</p>
+
+<form method="post" @formname="setup" @onsubmit="CreateAsync">
+    <AntiforgeryToken />
+    @if (_problem != null)
+    {
+        <p class="problem" role="alert">@_problem</p>
+    }
+    <label>Setup code <input name="Form.Code" value="@Form?.Code" autocomplete="off" required autofocus /></label>
+    <label>Name <input name="Form.Name" value="@Form?.Name" autocomplete="username" maxlength="50" required /></label>
+    <label>Password <input name="Form.Password" type="password" autocomplete="new-password" minlength="@AccountService.MinimumPasswordLength" required /></label>
+    <label>Repeat password <input name="Form.Repeat" type="password" autocomplete="new-password" required /></label>
+    <button type="submit">Create user</button>
+</form>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromForm] private SetupForm? Form { get; set; }
+
+    private string? _problem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (await Accounts.AnyAsync())
+            Navigation.NavigateTo("/login");
+    }
+
+    private async Task CreateAsync()
+    {
+        if (!SetupCode.Matches(Form?.Code))
+        {
+            _problem = "That isn't the setup code.";
+            return;
+        }
+
+        if (Form!.Password != Form.Repeat)
+        {
+            _problem = "The passwords are different.";
+            return;
+        }
+
+        var (user, problem) = await Accounts.CreateAsync(Form.Name ?? "", Form.Password ?? "", onlyIfFirst: true);
+        if (user == null)
+        {
+            _problem = problem;
+            return;
+        }
+
+        await HttpContext.SignInAsync(user);
+        Navigation.NavigateTo("/");
+    }
+
+    private sealed class SetupForm
+    {
+        public string? Code { get; set; }
+        public string? Name { get; set; }
+        public string? Password { get; set; }
+        public string? Repeat { get; set; }
+    }
+}

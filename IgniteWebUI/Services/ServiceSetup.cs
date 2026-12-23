@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Threading.Tasks; // Add this using directive
 using IgniteWebUI.Configs;
 using IgniteWebUI.Services.InstanceServices;
+using IgniteWebUI.Services.Machines;
 using IgniteWebUI.Services.ModServices;
 using IgniteWebUI.Services.SQL;
 
@@ -16,11 +17,8 @@ namespace IgniteWebUI.Services
     {
         static readonly string DatabaseFileName = "Torch2";
 
-        public static void SetupSQL(this IServiceCollection Services)
+        public static void SetupSQL(this IServiceCollection Services, string directoryPath)
         {
-            string basePath = AppContext.BaseDirectory; // or Directory.GetCurrentDirectory()
-            string directoryPath = Path.Combine(basePath, "Data");
-
             //Create Base Directory
             Directory.CreateDirectory(directoryPath);
 
@@ -38,15 +36,15 @@ namespace IgniteWebUI.Services
         }
 
         /// <summary>
-        /// Scans <paramref name="assembly"/> for every concrete <see cref="ISocketMessageHandler"/> implementation,
+        /// Scans <paramref name="assembly"/> for every concrete <see cref="IServerEventHandler"/> implementation,
         /// registers each as a singleton of its own type (if not already registered), then adds a second
-        /// <see cref="ISocketMessageHandler"/> registration that resolves the same singleton instance.
+        /// <see cref="IServerEventHandler"/> registration that resolves the same singleton instance.
         /// New handlers are picked up automatically with no changes to Program.cs.
         /// </summary>
-        public static IServiceCollection AddSocketMessageHandlers(this IServiceCollection services, Assembly assembly)
+        public static IServiceCollection AddServerEventHandlers(this IServiceCollection services, Assembly assembly)
         {
             var handlerTypes = assembly.GetTypes()
-                .Where(t => t.IsClass && !t.IsAbstract && typeof(ISocketMessageHandler).IsAssignableFrom(t));
+                .Where(t => t.IsClass && !t.IsAbstract && typeof(IServerEventHandler).IsAssignableFrom(t));
 
             foreach (var handlerType in handlerTypes)
             {
@@ -54,7 +52,7 @@ namespace IgniteWebUI.Services
                     services.AddSingleton(handlerType);
 
                 var captured = handlerType;
-                services.AddSingleton<ISocketMessageHandler>(sp => (ISocketMessageHandler)sp.GetRequiredService(captured));
+                services.AddSingleton<IServerEventHandler>(sp => (IServerEventHandler)sp.GetRequiredService(captured));
             }
 
             return services;

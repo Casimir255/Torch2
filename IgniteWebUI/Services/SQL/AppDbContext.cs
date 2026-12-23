@@ -16,6 +16,9 @@ namespace IgniteWebUI.Services.SQL
         public DbSet<ModList> ModLists { get; set; }
         public DbSet<Mod> Mods { get; set; }
 
+        public DbSet<Machine> Machines { get; set; }
+        public DbSet<User> Users { get; set; }
+
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
         {
             this.SaveChangesFailed += AppDbContext_SaveChangesFailed;
@@ -26,6 +29,12 @@ namespace IgniteWebUI.Services.SQL
             Console.WriteLine("SaveChangesFailed: " + e.Exception.Message);
         }
 
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            // Configured here because IgniteAPI, where the class lives, has no reference to EF Core.
+            modelBuilder.Entity<ConfiguredInstance>().HasKey(i => i.InstanceID);
+            modelBuilder.Entity<User>().Property(u => u.Name).UseCollation("NOCASE");
+        }
 
     }
 }

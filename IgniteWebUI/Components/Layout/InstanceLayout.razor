@@ -9,6 +9,7 @@
 @inject NavigationManager Nav
 @inject InstanceManager InstanceManager
 @inject InstanceCommandService CommandService
+@inject MachineRegistry Machines
 @implements IDisposable
 
 <MudThemeProvider Theme="@Theme.CurrentTheme" IsDarkMode="@Theme.IsDarkMode" />
@@ -51,7 +52,12 @@
                     </MudStack>
                 }
 
-                @if (_instance.ServerStatus is ServerStatusEnum.Idle or ServerStatusEnum.Stopped)
+                @if (!string.IsNullOrWhiteSpace(_instance.StateMessage))
+                {
+                    <MudText Typo="Typo.body2" Class="ml-3">@_instance.StateMessage</MudText>
+                }
+
+                @if (_instance.ServerStatus is ServerStatusEnum.Idle or ServerStatusEnum.Stopped or ServerStatusEnum.Error)
                 {
                     <MudButton StartIcon="@Icons.Material.Filled.PlayArrow"
                                Color="Color.Success"
@@ -63,7 +69,22 @@
                     </MudButton>
                 }
 
-                @if (_instance.ServerStatus is ServerStatusEnum.Running)
+                @if (_instance.ServerStatus is ServerStatusEnum.Stopped or ServerStatusEnum.Error &&
+                     Machines.FindGame(_instance.MachineId, _instance.GameId)?.SupportsSetupMode == true)
+                {
+                    <MudTooltip Text="Change worlds and profiles without starting the game">
+                        <MudButton StartIcon="@Icons.Material.Filled.Build"
+                                   Color="Color.Inherit"
+                                   Variant="Variant.Outlined"
+                                   Size="Size.Small"
+                                   Class="ml-2"
+                                   OnClick="@(() => CommandService.SendCommand(_instance, "Server/Open"))">
+                            Open for setup
+                        </MudButton>
+                    </MudTooltip>
+                }
+
+                @if (_instance.ServerStatus is ServerStatusEnum.Running or ServerStatusEnum.Starting or ServerStatusEnum.Initializing or ServerStatusEnum.Idle)
                 {
                     <MudButton StartIcon="@Icons.Material.Filled.Stop"
                                Color="Color.Warning"
@@ -78,7 +99,7 @@
 
             <MudSpacer />
 
-            @if (!string.IsNullOrWhiteSpace(_instance.MachineName))
+            @if (!string.IsNullOrWhiteSpace(_instance?.MachineName))
             {
                 <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="ml-3">
                     <MudIcon Icon="@Icons.Material.Filled.Computer"
@@ -93,6 +114,7 @@
             <MudIconButton Icon="@(DarkLightModeButtonIcon)"
                            Color="Color.Inherit"
                            OnClick="@DarkModeToggle" />
+            <UserMenu />
         </MudAppBar>
 
         <!-- INSTANCE NAV DRAWER -->
@@ -196,6 +218,7 @@
         ServerStatusEnum.Idle       => Color.Secondary,
         ServerStatusEnum.Stopped    => Color.Default,
         ServerStatusEnum.Error      => Color.Error,
+        ServerStatusEnum.Offline    => Color.Default,
         _                           => Color.Secondary
     };
 

@@ -10,8 +10,11 @@ using IgniteWebUI.Components.Dashboard.InstanceInfoWidgets;
 using IgniteWebUI.Configs;
 using IgniteWebUI.Logging;
 using IgniteWebUI.Models.Dashboard;
+using IgniteAPI.Machines;
 using IgniteWebUI.Services;
+using IgniteWebUI.Services.Accounts;
 using IgniteWebUI.Services.InstanceServices;
+using IgniteWebUI.Services.Machines;
 
 namespace IgniteWebUI
 {
@@ -28,6 +31,25 @@ namespace IgniteWebUI
             LogManager.LoadConfiguration(Path.Combine(AppContext.BaseDirectory, "nlog.config"));
             LogManager.GlobalThreshold = NLog.LogLevel.FromString(config.Logging.LogLevel);
 
+            Console.WriteLine("Starting Torch2 Web UI...");
+            var app = await CreateAppAsync(args, config, Path.Combine(AppContext.BaseDirectory, "Data"));
+
+            Console.WriteLine("Torch2 Web UI started successfully!");
+            LogViewerTarget.Register(app.Services.GetRequiredService<InstanceLogService>());
+            Console.WriteLine($"ConfigPath: {config.filePath}");
+            Console.WriteLine($"Panel: {config.PanelName}");
+            Console.WriteLine($"Port: {config.Port}");
+            foreach (var url in app.Urls)
+            {
+                Console.WriteLine($"URL: {url}/scalar");
+            }
+
+            await app.RunAsync();
+        }
+
+        /// <summary>Builds the website, ready to run. Its database goes in <paramref name="dataDirectory"/>.</summary>
+        internal static async Task<WebApplication> CreateAppAsync(string[] args, IgniteWebUICfg config, string dataDirectory)
+        {
             var builder = WebApplication.CreateBuilder(args);
 
             builder.Services.AddControllers();
@@ -41,34 +63,26 @@ namespace IgniteWebUI
 
             builder.Services.AddSingleton<InstanceManager>();
             builder.Services.AddSingleton<InstanceChatService>();
-            builder.Services.AddSingleton<InstanceSocketManager>();
-            builder.Services.AddSingleton<InstanceCommandService>();
+            builder.Services.AddScoped<InstanceCommandService>();
             builder.Services.AddSingleton<InstanceMetricsService>();
             builder.Services.AddSingleton<ThemeService>();
             builder.Services.AddSingleton<WidgetRegistry>();
             builder.Services.AddSingleton<DashboardLayoutService>();
             builder.Services.AddSingleton(config);
-            builder.Services.AddSocketMessageHandlers(typeof(Program).Assembly);
-            builder.Services.SetupSQL();
+            builder.Services.AddServerEventHandlers(typeof(Program).Assembly);
+            builder.Services.SetupSQL(dataDirectory);
+            builder.Services.AddLogin();
+            builder.Services.AddSingleton(TimeProvider.System);
+            builder.Services.AddSingleton<MachineKeys>();
+            builder.Services.AddSingleton<MachineRegistry>();
+            builder.Services.AddSingleton<ServerEventDispatcher>();
+            builder.Services.AddSignalR()
+                .AddHubOptions<MachineHub>(options => options.MaximumReceiveMessageSize = 4 * 1024 * 1024)
+                .AddJsonProtocol(options => MachineProtocol.Configure(options.PayloadSerializerOptions));
             builder.Logging.ClearProviders();
             builder.Logging.AddNLog();
 
-            Console.WriteLine("Starting Torch2 Web UI...");
             var app = builder.Build();
-            app.UseWebSockets();
-            app.Map("/ws/instance", async context =>
-            {
-                if (!context.WebSockets.IsWebSocketRequest)
-                {
-                    context.Response.StatusCode = 400;
-                    return;
-                }
-
-                var socket = await context.WebSockets.AcceptWebSocketAsync();
-                var manager = context.RequestServices.GetRequiredService<InstanceSocketManager>();
-
-                await manager.HandleConnectionAsync(context, socket);
-            });
 
             // Configure the HTTP request pipeline.
             if (!app.Environment.IsDevelopment())
@@ -83,38 +97,35 @@ namespace IgniteWebUI
 
             await app.Services.MigrateDatabase();
 
+            app.UseAuthentication();
+            app.UseAuthorization();
+            app.UseRateLimiter();
             app.UseAntiforgery();
             app.MapControllers();
+            app.MapLogin();
+            app.MapHub<MachineHub>(MachineProtocol.HubPath);
 
-            app.MapStaticAssets();
+            app.MapStaticAssets().AllowAnonymous();
             app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
-
-             Console.WriteLine("Torch2 Web UI started successfully!");
-            LogViewerTarget.Register(app.Services.GetRequiredService<InstanceLogService>());
 
             // Wire up metrics service to instance manager
             var instanceManager = app.Services.GetRequiredService<InstanceManager>();
             var metricsService = app.Services.GetRequiredService<InstanceMetricsService>();
             instanceManager.SetMetricsService(metricsService);
+            await instanceManager.LoadAsync();
+
+            if (!await app.Services.GetRequiredService<AccountService>().AnyAsync())
+            {
+                app.Logger.LogWarning(
+                    "Nobody can sign in yet. Open the website and create the first user with this code: {Code}",
+                    app.Services.GetRequiredService<SetupCode>().Value);
+            }
 
             // Auto-register widgets from attributes
             var widgetRegistry = app.Services.GetRequiredService<WidgetRegistry>();
             widgetRegistry.AutoRegisterWidgets(typeof(Program).Assembly);
-            Console.WriteLine($"ConfigPath: {config.filePath}");
-            Console.WriteLine($"Panel: {config.PanelName}");
-            Console.WriteLine($"Port: {config.Port}");
-            foreach (var url in app.Urls)
-            {
-                Console.WriteLine($"URL: {url}/scalar");
-            }
-
-
-            app.Run();
-
-
+            return app;
         }
-
-
-            }
-        }
+    }
+}

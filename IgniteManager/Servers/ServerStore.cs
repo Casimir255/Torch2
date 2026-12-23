@@ -1,0 +1,74 @@
+using System.Text.Json;
+using IgniteAPI.Machines;
+using IgniteManager.Configs;
+
+namespace IgniteManager.Servers;
+
+/// <summary>Keeps each server's definition in its own folder: Servers/{id}/server.json, with its files in data.</summary>
+public class ServerStore(ManagerConfig config, ILogger<ServerStore> logger)
+{
+    private const string DefinitionFile = "server.json";
+    private const string ProcessFile = "process.json";
+
+    private static readonly JsonSerializerOptions Options = new(MachineProtocol.JsonOptions) { WriteIndented = true };
+
+    private string Root => Path.Combine(config.FullDataDirectory, "Servers");
+
+    public string DataDirectory(string serverId) => Path.Combine(Folder(serverId), "data");
+
+    public List<ServerDefinition> LoadAll()
+    {
+        Directory.CreateDirectory(Root);
+        var servers = new List<ServerDefinition>();
+        foreach (var folder in Directory.GetDirectories(Root))
+        {
+            if (Read<ServerDefinition>(Path.Combine(folder, DefinitionFile)) is not { } server)
+                continue;
+
+            // The folder decides where files are read and deleted, so the two must agree.
+            if (server.Id == Path.GetFileName(folder))
+                servers.Add(server);
+            else
+                logger.LogWarning("Skipped {Folder} because its server.json has a different id", folder);
+        }
+
+        return servers;
+    }
+
+    public void Save(ServerDefinition server)
+    {
+        Directory.CreateDirectory(DataDirectory(server.Id));
+        PrivateFile.Write(Path.Combine(Folder(server.Id), DefinitionFile), JsonSerializer.Serialize(server, Options));
+    }
+
+    public void Delete(string serverId) => Directory.Delete(Folder(serverId), recursive: true);
+
+    public RunningProcess? LoadProcess(string serverId) => Read<RunningProcess>(Path.Combine(Folder(serverId), ProcessFile));
+
+    public void SaveProcess(string serverId, RunningProcess? process)
+    {
+        var path = Path.Combine(Folder(serverId), ProcessFile);
+        if (process != null)
+            PrivateFile.Write(path, JsonSerializer.Serialize(process, Options));
+        else if (File.Exists(path))
+            File.Delete(path);
+    }
+
+    private string Folder(string serverId) =>
+        Guid.TryParseExact(serverId, "D", out _)
+            ? Path.Combine(Root, serverId)
+            : throw new ArgumentException("That isn't a valid server id.", nameof(serverId));
+
+    private T? Read<T>(string path) where T : class
+    {
+        try
+        {
+            return File.Exists(path) ? JsonSerializer.Deserialize<T>(File.ReadAllText(path), Options) : null;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            logger.LogError(ex, "Couldn't read {Path}", path);
+            return null;
+        }
+    }
+}

@@ -1,0 +1,575 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text.Json;
+using IgniteAPI.DTOs.Logs;
+using IgniteAPI.Games;
+using IgniteAPI.Links;
+using IgniteAPI.Machines;
+
+namespace IgniteManager.Servers;
+
+/// <summary>Runs one server: installs it, starts it, watches its process and restarts it after a crash.</summary>
+public sealed class ManagedServer(
+    ServerDefinition definition,
+    IGameModule game,
+    ServerStore store,
+    InstallUsage installs,
+    ServerOptions options,
+    ILogger logger)
+{
+    private const int LogHistorySize = 500;
+
+    // Only one of start, stop and restart works on the server at a time.
+    private readonly SemaphoreSlim _lifecycle = new(1, 1);
+    private readonly object _sync = new();
+    private readonly Queue<LogLine> _log = new();
+    private readonly Queue<DateTime> _crashes = new();
+
+    private ServerState _state = ServerState.Stopped;
+    private DateTime _stateSince = DateTime.UtcNow;
+    private string? _message;
+
+    private Process? _process;
+    private TextWriter? _input;
+    private ServerLinkHost? _link;
+    private LaunchMode _mode;
+    private bool _stopRequested;
+    private TaskCompletionSource _exited = Completed();
+    private CancellationTokenSource _startCancellation = new();
+
+    public event Action<ManagedServer>? Changed;
+    public event Action<ServerEvent>? EventRaised;
+
+    public ServerDefinition Definition => definition;
+    public IGameModule Game => game;
+
+    public ServerState State
+    {
+        get { lock (_sync) return _state; }
+    }
+
+    /// <summary>True from the moment a start is accepted until the process is gone.</summary>
+    public bool IsActive => State is not (ServerState.Stopped or ServerState.Crashed or ServerState.Failed) || HasProcess;
+
+    private bool HasProcess
+    {
+        get { lock (_sync) return _process != null; }
+    }
+
+    public ServerSnapshot Snapshot()
+    {
+        lock (_sync)
+        {
+            return new ServerSnapshot
+            {
+                Id = definition.Id,
+                GameId = definition.GameId,
+                Name = definition.Name,
+                State = _state,
+                StateSince = _stateSince,
+                Message = _message,
+                Port = Ports().Select(p => (int?)p).FirstOrDefault(),
+                AutoStart = definition.AutoStart,
+                RestartOnCrash = definition.RestartOnCrash
+            };
+        }
+    }
+
+    public IEnumerable<int> Ports() =>
+        game.Descriptor.Settings
+            .Where(field => field.Type == SettingType.Port)
+            .Select(field => definition.Settings.GetInt(field.Key))
+            .OfType<int>();
+
+    public LogLine[] LogHistory()
+    {
+        lock (_sync)
+            return _log.ToArray();
+    }
+
+    public ServerContext CreateContext()
+    {
+        lock (_sync)
+        {
+            return new ServerContext
+            {
+                Id = definition.Id,
+                Name = definition.Name,
+                DataDirectory = store.DataDirectory(definition.Id),
+                Settings = definition.Settings,
+                Link = _link,
+                WriteInput = _input is { } input ? input.WriteLineAsync : null
+            };
+        }
+    }
+
+    public void NotifyChanged() => Changed?.Invoke(this);
+
+    /// <summary>Installs and starts the server. Failures end up in the server's state.</summary>
+    public async Task StartAsync(LaunchMode mode, bool update = true, CancellationToken cancelled = default)
+    {
+        await _lifecycle.WaitAsync();
+        try
+        {
+            if (cancelled.IsCancellationRequested)
+                return;
+
+            if (HasProcess)
+            {
+                if (mode == LaunchMode.Normal && State == ServerState.Ready)
+                    await StartGameAsync();
+                return;
+            }
+
+            CancellationToken ct;
+            lock (_sync)
+            {
+                _startCancellation.Cancel(); // A restart that is still waiting isn't needed any more.
+                _startCancellation = new CancellationTokenSource();
+                ct = _startCancellation.Token;
+                _stopRequested = false;
+            }
+
+            try
+            {
+                SetState(ServerState.Installing, "Checking game files");
+                var progress = new DirectProgress(text => SetState(ServerState.Installing, text));
+                await game.InstallAsync(CreateContext(), update, progress, ct);
+                ct.ThrowIfCancellationRequested();
+
+                SetState(ServerState.Starting);
+                Launch(mode);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                installs.Release(definition.Id);
+                SetState(ServerState.Stopped);
+            }
+            catch (Exception ex)
+            {
+                installs.Release(definition.Id);
+                logger.LogError(ex, "Couldn't start {Server}", definition.Name);
+                SetState(ServerState.Failed, ex.Message);
+            }
+        }
+        finally
+        {
+            _lifecycle.Release();
+        }
+    }
+
+    public async Task StopAsync()
+    {
+        CancelStart();
+        await _lifecycle.WaitAsync();
+        try
+        {
+            if (!HasProcess)
+            {
+                if (State != ServerState.Stopped)
+                    SetState(ServerState.Stopped);
+                return;
+            }
+
+            SetState(ServerState.Stopping);
+            var asked = false;
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                asked = await game.RequestStopAsync(CreateContext(), timeout.Token);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning("{Server} couldn't be asked to stop: {Reason}", definition.Name, ex.Message);
+            }
+
+            if (asked && await ExitedWithinAsync(options.StopTimeout))
+                return;
+
+            if (asked)
+                logger.LogWarning("{Server} took too long to stop, so it was ended", definition.Name);
+            EndProcess();
+            await ExitedWithinAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            _lifecycle.Release();
+        }
+    }
+
+    public async Task RestartAsync()
+    {
+        await StopAsync();
+        await StartAsync(LaunchMode.Normal);
+    }
+
+    /// <summary>Ends the process at once, even while another operation is waiting for it.</summary>
+    public void Kill()
+    {
+        CancelStart();
+        EndProcess();
+    }
+
+    /// <summary>Finds the server's process again after the manager restarted.</summary>
+    public bool TryReattach()
+    {
+        if (store.LoadProcess(definition.Id) is not { } saved)
+            return false;
+
+        try
+        {
+            var process = Process.GetProcessById(saved.ProcessId);
+
+            // Process ids are reused, so the start time has to match as well.
+            if (!process.HasExited && Math.Abs((process.StartTime.ToUniversalTime() - saved.StartedUtc).TotalSeconds) < 2)
+            {
+                var spec = game.CreateLaunch(CreateContext(), saved.Mode);
+                if (spec.InstallDirectory != null)
+                    installs.Reserve(spec.InstallDirectory, definition.Id);
+
+                Watch(process, saved, spec);
+                SetState(spec.UsesLink ? ServerState.Starting : ServerState.Running, spec.UsesLink ? "Reconnecting" : null);
+                logger.LogInformation("Found {Server} still running", definition.Name);
+                return true;
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // The process is gone, or its id now belongs to something else.
+        }
+
+        store.SaveProcess(definition.Id, null);
+        return false;
+    }
+
+    /// <summary>Leaves the process running and lets go of it.</summary>
+    public void Detach()
+    {
+        lock (_sync)
+        {
+            _stopRequested = true;
+            _link?.Dispose();
+        }
+    }
+
+    private async Task StartGameAsync()
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await CreateContext().Link!.RequestAsync(LinkNames.Start, null, timeout.Token);
+            _mode = LaunchMode.Normal;
+        }
+        catch (Exception ex)
+        {
+            SetState(ServerState.Ready, $"The game couldn't be started: {ex.Message}");
+        }
+    }
+
+    private void Launch(LaunchMode mode)
+    {
+        var context = CreateContext();
+        Directory.CreateDirectory(context.DataDirectory);
+        var spec = game.CreateLaunch(context, mode);
+
+        var info = new ProcessStartInfo(spec.FileName)
+        {
+            WorkingDirectory = spec.WorkingDirectory.Length > 0 ? spec.WorkingDirectory : context.DataDirectory,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = !spec.UsesLink,
+            RedirectStandardOutput = !spec.UsesLink,
+            RedirectStandardError = !spec.UsesLink
+        };
+        foreach (var argument in spec.Arguments)
+            info.ArgumentList.Add(argument);
+        foreach (var (key, value) in spec.Environment)
+            info.Environment[key] = value;
+
+        var saved = new RunningProcess
+        {
+            Pipe = $"ignite-{Guid.NewGuid():N}",
+            Token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)),
+            Mode = mode
+        };
+        if (spec.UsesLink)
+        {
+            info.Environment[LinkEnvironment.Pipe] = saved.Pipe;
+            info.Environment[LinkEnvironment.Token] = saved.Token;
+        }
+
+        var process = Process.Start(info) ?? throw new GameOperationException("The server's process didn't start.");
+        saved.ProcessId = process.Id;
+        try
+        {
+            saved.StartedUtc = process.StartTime.ToUniversalTime();
+            store.SaveProcess(definition.Id, saved);
+        }
+        catch (InvalidOperationException)
+        {
+            // It has already exited. Watch reports that.
+        }
+
+        // Set before watching, because a process that exits at once must not be overwritten with "running".
+        if (!spec.UsesLink)
+        {
+            SetState(ServerState.Running);
+            lock (_sync)
+                _input = TextWriter.Synchronized(process.StandardInput);
+        }
+
+        Watch(process, saved, spec);
+        logger.LogInformation("Started {Server} (process {ProcessId})", definition.Name, saved.ProcessId);
+
+        if (!spec.UsesLink)
+        {
+            _ = PumpOutputAsync(process.StandardOutput, "Info");
+            _ = PumpOutputAsync(process.StandardError, "Error");
+        }
+    }
+
+    private void Watch(Process process, RunningProcess saved, LaunchSpec spec)
+    {
+        lock (_sync)
+        {
+            _process = process;
+            _mode = saved.Mode;
+            _exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (spec.UsesLink)
+            {
+                _link = new ServerLinkHost(saved.Pipe, saved.Token, OnLinkEvent, logger);
+                _link.Start();
+            }
+        }
+
+        _ = Task.Run(async () =>
+        {
+            await process.WaitForExitAsync();
+            OnExited(process);
+        });
+    }
+
+    private void OnExited(Process process)
+    {
+        bool expected;
+        TaskCompletionSource exited;
+        lock (_sync)
+        {
+            // The host reports that it is stopping when it was told to from its own console.
+            expected = _stopRequested || _state == ServerState.Stopping || _mode == LaunchMode.Setup;
+            _link?.Dispose();
+            _link = null;
+            _input = null;
+            _process = null;
+            exited = _exited;
+        }
+
+        store.SaveProcess(definition.Id, null);
+        installs.Release(definition.Id);
+
+        if (expected)
+        {
+            SetState(ServerState.Stopped);
+            logger.LogInformation("{Server} stopped", definition.Name);
+        }
+        else
+        {
+            var code = ExitCode(process);
+            logger.LogWarning("{Server} ended unexpectedly{Code}", definition.Name, code);
+            RecoverFromCrash($"The server ended unexpectedly{code}.");
+        }
+
+        process.Dispose();
+        exited.TrySetResult();
+    }
+
+    private void RecoverFromCrash(string reason)
+    {
+        if (!definition.RestartOnCrash)
+        {
+            SetState(ServerState.Crashed, reason);
+            return;
+        }
+
+        int recent;
+        CancellationToken ct;
+        lock (_sync)
+        {
+            if (_stopRequested)
+                return; // Someone stopped it just now, and StopAsync sets the state.
+
+            var now = DateTime.UtcNow;
+            _crashes.Enqueue(now);
+            while (now - _crashes.Peek() > options.CrashWindow)
+                _crashes.Dequeue();
+            recent = _crashes.Count;
+            _startCancellation = new CancellationTokenSource();
+            ct = _startCancellation.Token;
+        }
+
+        if (recent > options.RestartDelays.Length)
+        {
+            lock (_sync)
+                _crashes.Clear();
+            SetState(ServerState.Crashed, $"{reason} It kept crashing, so it wasn't restarted again.");
+            return;
+        }
+
+        var delay = options.RestartDelays[recent - 1];
+        SetState(ServerState.Crashed, $"{reason} Restarting in {delay.TotalSeconds:0} seconds.");
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(delay, ct);
+                await StartAsync(LaunchMode.Normal, cancelled: ct);
+            }
+            catch (OperationCanceledException)
+            {
+                // Someone stopped or started the server first.
+            }
+        });
+    }
+
+    private void OnLinkEvent(string name, JsonElement payload)
+    {
+        switch (name)
+        {
+            case LinkNames.State:
+                if (payload.Deserialize<LinkState>(MachineProtocol.JsonOptions) is { } reported && HasProcess)
+                    SetState(reported.State, reported.Message);
+                return;
+
+            case ServerEvents.Log:
+                if (payload.Deserialize<LogLine>(MachineProtocol.JsonOptions) is { } line)
+                    AddLog(line);
+                return;
+        }
+
+        EventRaised?.Invoke(new ServerEvent { ServerId = definition.Id, Name = name, Payload = payload });
+    }
+
+    private async Task PumpOutputAsync(StreamReader reader, string level)
+    {
+        try
+        {
+            while (await reader.ReadLineAsync() is { } text)
+            {
+                AddLog(new LogLine
+                {
+                    InstanceName = definition.Name,
+                    LoggerName = "Console",
+                    Level = level,
+                    Message = text,
+                    Timestamp = DateTime.UtcNow
+                });
+            }
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            // The process ended while its output was being read.
+        }
+    }
+
+    private void AddLog(LogLine line)
+    {
+        lock (_sync)
+        {
+            _log.Enqueue(line);
+            if (_log.Count > LogHistorySize)
+                _log.Dequeue();
+        }
+
+        EventRaised?.Invoke(new ServerEvent
+        {
+            ServerId = definition.Id,
+            Name = ServerEvents.Log,
+            Payload = JsonSerializer.SerializeToElement(line, MachineProtocol.JsonOptions)
+        });
+    }
+
+    private void CancelStart()
+    {
+        lock (_sync)
+        {
+            _stopRequested = true;
+            _startCancellation.Cancel();
+        }
+    }
+
+    private void EndProcess()
+    {
+        Process? process;
+        lock (_sync)
+            process = _process;
+
+        try
+        {
+            process?.Kill(entireProcessTree: true);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException)
+        {
+            logger.LogWarning("Couldn't end {Server}: {Reason}", definition.Name, ex.Message);
+        }
+    }
+
+    private async Task<bool> ExitedWithinAsync(TimeSpan timeout)
+    {
+        Task exited;
+        lock (_sync)
+            exited = _exited.Task;
+        return await Task.WhenAny(exited, Task.Delay(timeout)) == exited;
+    }
+
+    private void SetState(ServerState state, string? message = null)
+    {
+        lock (_sync)
+        {
+            if (_state == state && _message == message)
+                return;
+            if (_state != state)
+                _stateSince = DateTime.UtcNow;
+            _state = state;
+            _message = message;
+        }
+
+        NotifyChanged();
+    }
+
+    private static string ExitCode(Process process)
+    {
+        try
+        {
+            return $" (exit code {process.ExitCode})";
+        }
+        catch (InvalidOperationException)
+        {
+            return ""; // Unknown for a process this manager didn't start itself.
+        }
+    }
+
+    private static TaskCompletionSource Completed()
+    {
+        var source = new TaskCompletionSource();
+        source.SetResult();
+        return source;
+    }
+
+    // Progress<T> reports later and out of order, which could overwrite a newer state.
+    private sealed class DirectProgress(Action<string> report) : IProgress<string>
+    {
+        public void Report(string value) => report(value);
+    }
+}
+
+public class ServerOptions
+{
+    public TimeSpan StopTimeout { get; init; } = TimeSpan.FromSeconds(120);
+
+    /// <summary>How long to wait before each restart. After this many crashes the server stays down.</summary>
+    public TimeSpan[] RestartDelays { get; init; } =
+        [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(60)];
+
+    /// <summary>Crashes further apart than this don't count together.</summary>
+    public TimeSpan CrashWindow { get; init; } = TimeSpan.FromMinutes(15);
+}

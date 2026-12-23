@@ -1,50 +1,37 @@
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using System.Collections.Concurrent;
-using System.Diagnostics.Eventing.Reader;
 using IgniteAPI.DTOs.Instances;
+using IgniteAPI.Machines;
 using IgniteAPI.Models;
 using IgniteAPI.Models.Configs;
 using IgniteAPI.Models.Schema;
-using IgniteWebUI.Components.Pages;
-using IgniteWebUI.Configs;
+using IgniteAPI.Models.SE1;
 using IgniteWebUI.Models;
 using IgniteWebUI.Services.SQL;
-using Timer = System.Timers.Timer;
-using IgniteAPI.Models.SE1;
 
 namespace IgniteWebUI.Services.InstanceServices
 {
+    /// <summary>
+    /// Every server the website knows. Machines decide which servers exist, and this keeps the last known list so
+    /// servers still show, as offline, while their machine isn't connected.
+    /// </summary>
     public class InstanceManager
     {
-        public ConcurrentDictionary<string, TorchInstance> ActiveInstances { get; private set; } = new();
-
-        private readonly TimeSpan _timeout;
-        private readonly Timer CleanupTimer;
         private readonly IServiceScopeFactory _scopeFactory;
-        private readonly IMemoryCache _cache;
+        private readonly ILogger<InstanceManager> _logger;
+        private readonly SemaphoreSlim _syncGate = new(1, 1);
+        private readonly HashSet<string> _removedMachines = [];
         private InstanceMetricsService? _metricsService;
+
+        public ConcurrentDictionary<string, TorchInstance> ActiveInstances { get; private set; } = new();
 
         public event Action<string>? OnChange;
         private void NotifyStateChanged(string instanceid) => OnChange?.Invoke(instanceid);
 
-        //Do not need to notify the page when its a bind
-        public bool EnableServerDiscovery { get; set; } = false;
-
-        public InstanceManager(IServiceScopeFactory scopeFactory, IMemoryCache cache, IgniteWebUICfg config)
+        public InstanceManager(IServiceScopeFactory scopeFactory, ILogger<InstanceManager> logger)
         {
-            _cache = cache;
             _scopeFactory = scopeFactory;
-            _timeout = TimeSpan.FromSeconds(config.Network.InstanceTimeoutSeconds);
-            CleanupTimer = new Timer(_timeout.Add(TimeSpan.FromSeconds(2)));
-            CleanupTimer.AutoReset = false;
-
-            CleanupTimer.Elapsed += CleanupTimer_Elapsed;
-            CleanupTimer.Start();
-
-            // Load configured instances from database (fire and forget)
-            Task.Run(() => LoadConfiguredInstancesAsync());
+            _logger = logger;
         }
 
         public void SetMetricsService(InstanceMetricsService metricsService)
@@ -52,167 +39,173 @@ namespace IgniteWebUI.Services.InstanceServices
             _metricsService = metricsService;
         }
 
-        private async Task LoadConfiguredInstancesAsync()
+        /// <summary>Loads the servers from last time. Runs once, before any machine can connect.</summary>
+        public async Task LoadAsync()
         {
+            using var scope = _scopeFactory.CreateScope();
+            var database = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var saved = await database.ConfiguredInstances.AsNoTracking().Where(i => i.MachineId != null).ToListAsync();
+            foreach (var configured in saved)
+            {
+                ActiveInstances[configured.InstanceID] = new TorchInstance
+                {
+                    InstanceID = configured.InstanceID,
+                    MachineId = configured.MachineId,
+                    GameId = configured.GameId,
+                    Name = configured.Name,
+                    MachineName = configured.MachineName,
+                    IPAddress = configured.IPAddress,
+                    GamePort = configured.GamePort,
+                    ProfileName = configured.ProfileName,
+                    TargetWorld = configured.TargetWorld,
+                    TorchVersion = configured.TorchVersion,
+                    IsOnline = false,
+                    ServerStatus = ServerStatusEnum.Offline
+                };
+            }
+        }
+
+        /// <summary>Applies a machine's complete list of servers: adds new ones, updates the rest, drops deleted ones.</summary>
+        public async Task SyncServersAsync(string machineId, string machineName, string address, IReadOnlyCollection<ServerSnapshot> servers)
+        {
+            await _syncGate.WaitAsync();
             try
             {
-                using (var scope = _scopeFactory.CreateScope())
+                // A last report can still be on its way when a machine is removed.
+                if (servers.Count > 0 && _removedMachines.Contains(machineId))
+                    return;
+
+                var saveNeeded = false;
+                var changed = new List<string>();
+
+                foreach (var server in servers)
                 {
-                    var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                    var configuredInstances = await dbContext.ConfiguredInstances.ToListAsync<ConfiguredInstance>();
+                    if (!Guid.TryParse(server.Id, out _))
+                        continue;
 
-                    // Load configured instances into ActiveInstances so they display even when offline
-                    foreach (var configuredInstance in configuredInstances)
+                    var instance = ActiveInstances.GetOrAdd(server.Id, id => new TorchInstance { InstanceID = id, MachineId = machineId });
+                    if (instance.MachineId != machineId)
                     {
-                        TorchInstance inst = new TorchInstance();
-                        inst.InstanceID = configuredInstance.InstanceID;
-                        inst.Name = configuredInstance.Name;
-                        inst.MachineName = configuredInstance.MachineName;
-                        inst.IPAddress = configuredInstance.IPAddress;
-                        inst.GamePort = configuredInstance.GamePort;
-                        inst.ProfileName = configuredInstance.ProfileName;
-                        inst.TargetWorld = configuredInstance.TargetWorld;
-                        inst.TorchVersion = configuredInstance.TorchVersion;
-                        inst.Configured = true;
-                        inst.IsOnline = false;
-                        inst.ServerStatus = ServerStatusEnum.Offline;
-
-                        ActiveInstances.TryAdd(configuredInstance.InstanceID, inst);
+                        _logger.LogWarning("{Machine} reported a server that belongs to another machine", machineName);
+                        continue;
                     }
 
-                    // Store in cache for quick access
-                    _cache.Set("ConfiguredInstanceIDs", configuredInstances.Select(x => x.InstanceID).ToList());
+                    saveNeeded |= instance.GameId != server.GameId || instance.Name != server.Name
+                        || instance.MachineName != machineName || instance.IPAddress != address
+                        || instance.GamePort != (server.Port ?? 0);
+
+                    instance.GameId = server.GameId;
+                    instance.Name = server.Name;
+                    instance.MachineName = machineName;
+                    instance.IPAddress = address;
+                    instance.GamePort = server.Port ?? 0;
+                    instance.ServerStatus = ToStatus(server.State);
+                    instance.StateMessage = server.Message;
+                    instance.IsOnline = true;
+                    instance.LastUpdate = DateTime.UtcNow;
+                    instance.StateTime = Since(server.StateSince);
+                    instance.GameUpTime = server.State == ServerState.Running ? instance.StateTime : TimeSpan.Zero;
+                    if (server.State is not (ServerState.Running or ServerState.Stopping))
+                        ClearLiveValues(instance);
+                    changed.Add(server.Id);
                 }
+
+                var current = servers.Select(s => s.Id).ToHashSet();
+                foreach (var gone in ActiveInstances.Values.Where(i => i.MachineId == machineId && !current.Contains(i.InstanceID)).ToList())
+                {
+                    Forget(gone.InstanceID);
+                    changed.Add(gone.InstanceID);
+                    saveNeeded = true;
+                }
+
+                if (saveNeeded)
+                    await SaveAsync(machineId);
+                changed.ForEach(NotifyStateChanged);
             }
-            catch (Exception ex)
+            finally
             {
-                Console.WriteLine($"Error loading configured instances: {ex.Message}");
+                _syncGate.Release();
             }
         }
 
-        private void CleanupTimer_Elapsed(object? sender, System.Timers.ElapsedEventArgs e)
+        public void SetMachineOffline(string machineId)
         {
-            CleanupInstances();
-            CleanupTimer.Start();
+            foreach (var instance in ActiveInstances.Values.Where(i => i.MachineId == machineId))
+            {
+                instance.IsOnline = false;
+                instance.ServerStatus = ServerStatusEnum.Offline;
+                instance.StateMessage = null;
+                instance.GameUpTime = TimeSpan.Zero;
+                ClearLiveValues(instance);
+                NotifyStateChanged(instance.InstanceID);
+            }
         }
 
-        private void CleanupInstances()
+        /// <summary>Forgets a machine's servers. They stay on the machine itself.</summary>
+        public async Task RemoveMachineAsync(string machineId)
         {
+            await _syncGate.WaitAsync();
+            _removedMachines.Add(machineId);
+            _syncGate.Release();
+            await SyncServersAsync(machineId, "", "", []);
         }
 
-        public void UpdateStatus(TorchInstanceBase instance)
+        /// <summary>
+        /// Applies what a running game reports about itself. The name, machine, port and state come from the manager
+        /// instead, because it also knows them while the game isn't running.
+        /// </summary>
+        public void UpdateStatus(string instanceId, TorchInstanceBase status)
         {
-            if (!RegisterInstance(instance))
+            if (!ActiveInstances.TryGetValue(instanceId, out var instance))
                 return;
 
-            // Update last seen or other status info here
-            if (ActiveInstances.ContainsKey(instance.InstanceID))
-            {
-                ActiveInstances[instance.InstanceID].UpdateFromConfiguredInstance(instance);
-                // Record metrics for analytics
-                _metricsService?.RecordMetrics(instance.InstanceID, instance);
-            }
-
-            NotifyStateChanged(instance.InstanceID);
-            return;
-        }
-
-        public bool RegisterInstance(TorchInstanceBase instance)
-        {
-            if (instance == null || string.IsNullOrWhiteSpace(instance.InstanceID))
-                return false;
-
+            instance.ProfileName = status.ProfileName;
+            instance.TargetWorld = status.TargetWorld;
+            instance.TorchVersion = status.TorchVersion;
+            instance.CurrentStateCmd = status.CurrentStateCmd;
+            instance.SimSpeed = status.SimSpeed;
+            instance.PlayersOnline = status.PlayersOnline;
+            instance.TotalGrids = status.TotalGrids;
             instance.LastUpdate = DateTime.UtcNow;
-            if (ActiveInstances.ContainsKey(instance.InstanceID))
-                return true;
+            if (status.GameUpTime > TimeSpan.Zero)
+                instance.GameUpTime = status.GameUpTime;
 
-            using (var scope = _scopeFactory.CreateScope())
-            {
-                var _database = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                if (_database.ConfiguredInstances.Any(i => i.InstanceID == instance.InstanceID))
-                {
-
-                    TorchInstance inst = new TorchInstance();
-                    inst.UpdateFromConfiguredInstance(instance);
-                    inst.Configured = true;
-
-                    ActiveInstances.TryAdd(instance.InstanceID, inst);
-                    NotifyStateChanged(instance.InstanceID);
-                    return true;
-                }
-            }
-
-            if (EnableServerDiscovery)
-            {
-                TorchInstance inst = new TorchInstance();
-                inst.UpdateFromConfiguredInstance(instance);
-
-                ActiveInstances.TryAdd(instance.InstanceID, inst);
-                NotifyStateChanged(instance.InstanceID);
-                return true;
-            }
-
-            return false;
+            _metricsService?.RecordMetrics(instanceId, instance);
+            NotifyStateChanged(instanceId);
         }
 
         public bool UpdateProfiles(string? instanceid, List<ProfileCfg> profileCfgs)
         {
-            if (string.IsNullOrWhiteSpace(instanceid))
+            if (string.IsNullOrWhiteSpace(instanceid) || !ActiveInstances.TryGetValue(instanceid, out var instance))
                 return false;
 
-            if (ActiveInstances.TryGetValue(instanceid, out var instance))
-            {
-                instance.Profiles = profileCfgs;
-                NotifyStateChanged(instance.InstanceID);
-            }
-            else
-            {
-                return false;
-            }
-
+            instance.Profiles = profileCfgs;
+            NotifyStateChanged(instance.InstanceID);
             return true;
         }
 
         public bool UpdateWorlds(string? instanceid, List<WorldInfo> worlds, bool isCustomWorlds = false)
         {
-            if (string.IsNullOrWhiteSpace(instanceid))
+            if (string.IsNullOrWhiteSpace(instanceid) || !ActiveInstances.TryGetValue(instanceid, out var instance))
                 return false;
 
-            if (ActiveInstances.TryGetValue(instanceid, out var instance))
-            {
-                if (isCustomWorlds)
-                {
-                    instance.CustomWorlds = worlds;
-                }
-                else
-                {
-                    instance.WorldInfos = worlds;
-                }
-
-                NotifyStateChanged(instance.InstanceID);
-            }
+            if (isCustomWorlds)
+                instance.CustomWorlds = worlds;
             else
-            {
-                return false;
-            }
+                instance.WorldInfos = worlds;
 
+            NotifyStateChanged(instance.InstanceID);
             return true;
         }
 
-        // New: accept the full config DTO and store it on the instance model
         public bool UpdateDedicatedConfig(string? instanceid, ConfigDedicatedSE1 config)
         {
-            if (string.IsNullOrWhiteSpace(instanceid) || config == null)
+            if (string.IsNullOrWhiteSpace(instanceid) || config == null || !ActiveInstances.TryGetValue(instanceid, out var instance))
                 return false;
 
-            if (ActiveInstances.TryGetValue(instanceid, out var instance))
-            {
-                instance.DedicatedConfig = config;
-                NotifyStateChanged(instance.InstanceID);
-                return true;
-            }
-
-            return false;
+            instance.DedicatedConfig = config;
+            NotifyStateChanged(instance.InstanceID);
+            return true;
         }
 
         public TorchInstance? GetInstanceByID(string instanceID)
@@ -220,88 +213,18 @@ namespace IgniteWebUI.Services.InstanceServices
             if (string.IsNullOrWhiteSpace(instanceID))
                 return null;
 
-            // 2?? Short ID match (last 6 chars)
-            if (instanceID.Length == 6)
-            {
-                var match = ActiveInstances.Values
-                    .Where(i => !string.IsNullOrEmpty(i.InstanceID))
-                    .Where(i => i.InstanceID.Length >= 6)
-                    .Where(i => i.InstanceID
-                        .Substring(i.InstanceID.Length - 6, 6)
-                        .Equals(instanceID, StringComparison.OrdinalIgnoreCase))
-                    .ToList();
+            if (ActiveInstances.TryGetValue(instanceID, out var exact))
+                return exact;
 
-                // Safety: only return if exactly one match
-                if (match.Count == 1)
-                    return match[0];
-            }
-            else
-            {
-                // 1?? Exact match (fast path)
-                if (ActiveInstances.TryGetValue(instanceID, out var active))
-                    return active;
-            }
+            // Links use the last 6 characters. Only return an instance when exactly one matches.
+            if (instanceID.Length != 6)
+                return null;
 
-            return null;
-        }
-
-        public Task AdoptInstance(string instanceID)
-        {
-            if (ActiveInstances.TryGetValue(instanceID, out var instance))
-            {
-                instance.Configured = true;
-
-                // Save to database asynchronously
-                return Task.Run(async () =>
-                {
-                    using (var scope = _scopeFactory.CreateScope())
-                    {
-                        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-                        var configuredInstance = new ConfiguredInstance
-                        {
-                            InstanceID = instance.InstanceID,
-                            Name = instance.Name,
-                            MachineName = instance.MachineName,
-                            IPAddress = instance.IPAddress,
-                            GamePort = instance.GamePort,
-                            ProfileName = instance.ProfileName ?? string.Empty,
-                            TargetWorld = instance.TargetWorld ?? string.Empty,
-                            TorchVersion = instance.TorchVersion,
-                            LastUpdate = DateTime.UtcNow
-                        };
-
-                        // Check if already exists
-                        var existing = await dbContext.ConfiguredInstances.FindAsync(instanceID);
-                        if (existing != null)
-                        {
-                            existing.Name = configuredInstance.Name;
-                            existing.MachineName = configuredInstance.MachineName;
-                            existing.IPAddress = configuredInstance.IPAddress;
-                            existing.GamePort = configuredInstance.GamePort;
-                            existing.ProfileName = configuredInstance.ProfileName;
-                            existing.TargetWorld = configuredInstance.TargetWorld;
-                            existing.TorchVersion = configuredInstance.TorchVersion;
-                            existing.LastUpdate = DateTime.UtcNow;
-                        }
-                        else
-                        {
-                            dbContext.ConfiguredInstances.Add(configuredInstance);
-                        }
-
-                        await dbContext.SaveChangesAsync();
-                    }
-
-                    NotifyStateChanged(instanceID);
-                });
-            }
-
-            return Task.CompletedTask;
-        }
-
-        public List<TorchInstance> GetPendingInstances()
-        {
-            return ActiveInstances.Values.Where(x => !x.Configured).ToList();
+            var matches = ActiveInstances.Values
+                .Where(i => i.InstanceID.EndsWith(instanceID, StringComparison.OrdinalIgnoreCase))
+                .Take(2)
+                .ToList();
+            return matches.Count == 1 ? matches[0] : null;
         }
 
         public string GetInstanceName(string instanceId)
@@ -311,5 +234,65 @@ namespace IgniteWebUI.Services.InstanceServices
                 return instance.Name ?? instanceId;
             return instanceId;
         }
+
+        private async Task SaveAsync(string machineId)
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var database = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var saved = await database.ConfiguredInstances.Where(i => i.MachineId == machineId).ToDictionaryAsync(i => i.InstanceID);
+
+            foreach (var instance in ActiveInstances.Values.Where(i => i.MachineId == machineId))
+            {
+                if (!saved.Remove(instance.InstanceID, out var row))
+                {
+                    row = new ConfiguredInstance { InstanceID = instance.InstanceID, MachineId = machineId };
+                    database.ConfiguredInstances.Add(row);
+                }
+
+                row.GameId = instance.GameId;
+                row.Name = instance.Name;
+                row.MachineName = instance.MachineName;
+                row.IPAddress = instance.IPAddress;
+                row.GamePort = instance.GamePort;
+                row.ProfileName = instance.ProfileName ?? string.Empty;
+                row.TargetWorld = instance.TargetWorld ?? string.Empty;
+                row.TorchVersion = instance.TorchVersion ?? string.Empty;
+                row.LastUpdate = DateTime.UtcNow;
+            }
+
+            database.ConfiguredInstances.RemoveRange(saved.Values);
+            await database.SaveChangesAsync();
+        }
+
+        private void Forget(string instanceId)
+        {
+            ActiveInstances.TryRemove(instanceId, out _);
+            _metricsService?.ClearMetricsHistory(instanceId);
+        }
+
+        private static void ClearLiveValues(TorchInstance instance)
+        {
+            instance.SimSpeed = 0;
+            instance.PlayersOnline = 0;
+            instance.TotalGrids = 0;
+        }
+
+        // The machine's clock can be a little ahead of this one.
+        private static TimeSpan Since(DateTime utc)
+        {
+            var elapsed = DateTime.UtcNow - utc;
+            return elapsed > TimeSpan.Zero ? elapsed : TimeSpan.Zero;
+        }
+
+        private static ServerStatusEnum ToStatus(ServerState state) => state switch
+        {
+            ServerState.Stopped => ServerStatusEnum.Stopped,
+            ServerState.Installing => ServerStatusEnum.Initializing,
+            ServerState.Starting => ServerStatusEnum.Starting,
+            ServerState.Ready => ServerStatusEnum.Idle,
+            ServerState.Running => ServerStatusEnum.Running,
+            ServerState.Stopping => ServerStatusEnum.Stopping,
+            _ => ServerStatusEnum.Error
+        };
     }
 }

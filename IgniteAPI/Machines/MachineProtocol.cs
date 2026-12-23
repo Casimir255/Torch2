@@ -1,0 +1,178 @@
+using System;
+using System.Collections.Generic;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using IgniteAPI.Games;
+
+namespace IgniteAPI.Machines
+{
+    /// <summary>Names shared by the website's machine hub and the manager.</summary>
+    public static class MachineProtocol
+    {
+        /// <summary>Raise this when a change means old managers can't work with a new website.</summary>
+        public const int Version = 1;
+
+        public const string HubPath = "/hubs/machine";
+        public const string EnrollPath = "/api/machines/enroll";
+
+        // Manager to website
+        public const string Hello = "Hello";
+        public const string ReportServers = "ReportServers";
+        public const string ReportEvents = "ReportEvents";
+        public const string CompleteOperation = "CompleteOperation";
+
+        // Website to manager
+        public const string Execute = "Execute";
+
+        /// <summary>Applies the serializer settings that both ends must share.</summary>
+        public static JsonSerializerOptions Configure(JsonSerializerOptions options)
+        {
+            options.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+            options.PropertyNameCaseInsensitive = true;
+            options.Converters.Add(new JsonStringEnumConverter());
+            return options;
+        }
+
+        public static readonly JsonSerializerOptions JsonOptions = Configure(new JsonSerializerOptions());
+    }
+
+    public static class MachineOperations
+    {
+        public const string CreateServer = "server.create";
+        public const string DeleteServer = "server.delete";
+        public const string StartServer = "server.start";
+        public const string OpenServer = "server.open";
+        public const string StopServer = "server.stop";
+        public const string RestartServer = "server.restart";
+        public const string KillServer = "server.kill";
+        public const string GetSettings = "server.settings.get";
+        public const string SaveSettings = "server.settings.save";
+        public const string InvokeFeature = "server.feature";
+    }
+
+    /// <summary>Events a server can send. The website ignores names it doesn't know.</summary>
+    public static class ServerEvents
+    {
+        public const string Log = "log";
+        public const string LogHistory = "log.history";
+        public const string Chat = "chat";
+        public const string Status = "status";
+        public const string Profiles = "profiles";
+        public const string Worlds = "worlds";
+        public const string WorldTemplates = "worlds.templates";
+        public const string DedicatedConfig = "dedicated.config";
+    }
+
+    public class EnrollRequest
+    {
+        public string Code { get; set; } = "";
+        public string MachineName { get; set; } = "";
+    }
+
+    public class EnrollResponse
+    {
+        public string MachineId { get; set; } = "";
+        public string Key { get; set; } = "";
+    }
+
+    public class MachineInfo
+    {
+        public int ProtocolVersion { get; set; } = MachineProtocol.Version;
+        public string MachineName { get; set; } = "";
+        public string OperatingSystem { get; set; } = "";
+        public string ManagerVersion { get; set; } = "";
+        public List<GameDescriptor> Games { get; set; } = new();
+        public List<ServerSnapshot> Servers { get; set; } = new();
+    }
+
+    public enum ServerState
+    {
+        Stopped,
+        Installing,
+        Starting,
+
+        /// <summary>The server is open for setup, but the game isn't started.</summary>
+        Ready,
+        Running,
+        Stopping,
+
+        /// <summary>The process ended when it shouldn't have.</summary>
+        Crashed,
+
+        /// <summary>The last attempt to install or start didn't work.</summary>
+        Failed
+    }
+
+    public class ServerSnapshot
+    {
+        public string Id { get; set; } = "";
+        public string GameId { get; set; } = "";
+        public string Name { get; set; } = "";
+        public ServerState State { get; set; }
+        public DateTime StateSince { get; set; }
+
+        /// <summary>What the server is busy with, or why it failed.</summary>
+        public string? Message { get; set; }
+
+        public int? Port { get; set; }
+        public bool AutoStart { get; set; }
+        public bool RestartOnCrash { get; set; }
+    }
+
+    public class ServerEvent
+    {
+        public string ServerId { get; set; } = "";
+        public string Name { get; set; } = "";
+        public JsonElement Payload { get; set; }
+    }
+
+    public class OperationRequest
+    {
+        public string Id { get; set; } = "";
+        public string Operation { get; set; } = "";
+        public string ServerId { get; set; } = "";
+        public JsonElement Payload { get; set; }
+    }
+
+    public class OperationResult
+    {
+        public string Id { get; set; } = "";
+        public bool Success { get; set; }
+
+        /// <summary>Text for the user: the answer when it worked, or the reason when it didn't.</summary>
+        public string? Message { get; set; }
+
+        public JsonElement? Data { get; set; }
+
+        public static OperationResult Ok(string? message = null) => new() { Success = true, Message = message };
+
+        public static OperationResult Ok<T>(T data) =>
+            new() { Success = true, Data = JsonSerializer.SerializeToElement(data, MachineProtocol.JsonOptions) };
+
+        public static OperationResult Fail(string message) => new() { Success = false, Message = message };
+    }
+
+    public class CreateServerRequest
+    {
+        public string GameId { get; set; } = "";
+        public ServerConfiguration Configuration { get; set; } = new();
+    }
+
+    public class ServerConfiguration
+    {
+        public string Name { get; set; } = "";
+        public bool AutoStart { get; set; }
+        public bool RestartOnCrash { get; set; } = true;
+        public Dictionary<string, JsonElement> Settings { get; set; } = new();
+
+        /// <summary>Secrets that have a value. Their values are never sent to the website.</summary>
+        public List<string> SavedSecrets { get; set; } = new();
+    }
+
+    public class FeatureRequest
+    {
+        public string Feature { get; set; } = "";
+        public string Action { get; set; } = "";
+        public JsonElement Args { get; set; }
+    }
+}

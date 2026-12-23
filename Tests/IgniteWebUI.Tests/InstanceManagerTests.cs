@@ -1,19 +1,19 @@
 using IgniteAPI.DTOs.Instances;
+using IgniteAPI.Machines;
 using IgniteAPI.Models;
 using IgniteAPI.Models.Configs;
-using IgniteWebUI.Models;
 using IgniteWebUI.Services.InstanceServices;
 using IgniteWebUI.Services.SQL;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace IgniteWebUI.Tests;
 
 /// <summary>
 /// Tests for <see cref="InstanceManager"/> — the panel-side in-memory registry
-/// of connected Torch instances, including registration, status updates, and lookups.
+/// of the servers on each machine, including syncing, status updates, and lookups.
 /// </summary>
 public class InstanceManagerTests : IDisposable
 {
@@ -33,7 +33,6 @@ public class InstanceManagerTests : IDisposable
         var services = new ServiceCollection();
         services.AddDbContext<AppDbContext>(opt =>
             opt.UseSqlite(_connection));
-        services.AddMemoryCache();
         _sp = services.BuildServiceProvider();
 
         // Create the schema
@@ -44,10 +43,8 @@ public class InstanceManagerTests : IDisposable
         }
 
         var scopeFactory = _sp.GetRequiredService<IServiceScopeFactory>();
-        var cache = _sp.GetRequiredService<IMemoryCache>();
 
-        _sut = new InstanceManager(scopeFactory, cache, new IgniteWebUI.Configs.IgniteWebUICfg());
-        _sut.EnableServerDiscovery = true;
+        _sut = new InstanceManager(scopeFactory, NullLogger<InstanceManager>.Instance);
     }
 
     public void Dispose()
@@ -56,145 +53,119 @@ public class InstanceManagerTests : IDisposable
         _connection.Dispose();
     }
 
-    private static TorchInstanceBase MakeInstance(string id, string name = "TestServer") => new()
+    private const string IdA = "00000000-0000-0000-0000-0000000aaaaa";
+    private const string IdB = "00000000-0000-0000-0000-0000000bbbbb";
+
+    private static ServerSnapshot Server(string id, string name = "TestServer", ServerState state = ServerState.Running) => new()
     {
-        InstanceID = id,
+        Id = id,
+        GameId = "se1",
         Name = name,
-        MachineName = "HOST",
-        IPAddress = "10.0.0.1",
-        GamePort = 27016,
-        ServerStatus = ServerStatusEnum.Running
+        Port = 27016,
+        State = state,
+        StateSince = DateTime.UtcNow.AddMinutes(-5)
     };
 
-    /// <summary>
-    /// Verifies that RegisterInstance adds a new instance to ActiveInstances
-    /// when server discovery is enabled.
-    /// </summary>
+    private void Sync(params ServerSnapshot[] servers) => SyncAs("machine-1", servers).GetAwaiter().GetResult();
+
+    private Task SyncAs(string machineId, params ServerSnapshot[] servers) => _sut.SyncServersAsync(machineId, "HOST", "10.0.0.1", servers);
+
     [Fact]
-    public void RegisterInstance_AddsToActiveInstances()
+    public void Sync_AddsUpdatesAndRemovesServers()
     {
-        var instance = MakeInstance("id-1");
-        var result = _sut.RegisterInstance(instance);
+        Sync(Server(IdA), Server(IdB));
+        Assert.Equal(2, _sut.ActiveInstances.Count);
 
-        _output.WriteLine($"RegisterInstance returned: {result}, ActiveInstances count: {_sut.ActiveInstances.Count}");
+        Sync(Server(IdA, "Renamed", ServerState.Stopped));
 
-        Assert.True(result);
-        Assert.True(_sut.ActiveInstances.ContainsKey("id-1"));
+        var instance = Assert.Single(_sut.ActiveInstances).Value;
+        Assert.Equal("Renamed", instance.Name);
+        Assert.Equal(ServerStatusEnum.Stopped, instance.ServerStatus);
     }
 
-    /// <summary>
-    /// Verifies that RegisterInstance returns false for null or empty instance IDs.
-    /// </summary>
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
-    public void RegisterInstance_RejectsInvalidIds(string? id)
-    {
-        var instance = new TorchInstanceBase { InstanceID = id! };
-        var result = _sut.RegisterInstance(instance);
-
-        _output.WriteLine($"RegisterInstance(\"{id ?? "(null)"}\") returned: {result}");
-
-        Assert.False(result);
-    }
-
-    /// <summary>
-    /// Verifies that RegisterInstance returns false when server discovery is disabled
-    /// and the instance is not in the database.
-    /// </summary>
     [Fact]
-    public void RegisterInstance_ReturnsFalse_WhenDiscoveryDisabled()
+    public async Task Sync_CannotTouchAnotherMachinesServers()
     {
-        _sut.EnableServerDiscovery = false;
+        Sync(Server(IdA, "Mine"));
+        await SyncAs("machine-2", Server(IdA, "Stolen"));
+        await SyncAs("machine-2");
 
-        var result = _sut.RegisterInstance(MakeInstance("unknown-id"));
+        Assert.Equal("Mine", _sut.ActiveInstances[IdA].Name);
+        Assert.Equal("machine-1", _sut.ActiveInstances[IdA].MachineId);
+    }
 
-        _output.WriteLine($"RegisterInstance with discovery off: {result}");
+    [Fact]
+    public async Task SavedServers_ShowAsOfflineAfterARestart()
+    {
+        Sync(Server(IdA, "Saved"));
+        var restarted = new InstanceManager(_sp.GetRequiredService<IServiceScopeFactory>(), NullLogger<InstanceManager>.Instance);
+        await restarted.LoadAsync();
 
-        Assert.False(result);
+        var instance = Assert.Single(restarted.ActiveInstances).Value;
+        Assert.Equal("Saved", instance.Name);
+        Assert.Equal("se1", instance.GameId);
+        Assert.False(instance.IsOnline);
+        Assert.Equal(ServerStatusEnum.Offline, instance.ServerStatus);
+    }
+
+    [Fact]
+    public async Task RemovedMachine_StaysGoneWhenALateReportArrives()
+    {
+        Sync(Server(IdA));
+        await _sut.RemoveMachineAsync("machine-1");
+        Sync(Server(IdA));
+        Assert.Empty(_sut.ActiveInstances);
+    }
+
+    [Fact]
+    public void SetMachineOffline_OnlyAffectsThatMachine()
+    {
+        Sync(Server(IdA));
+        SyncAs("machine-2", Server(IdB)).GetAwaiter().GetResult();
+        _sut.SetMachineOffline("machine-1");
+        Assert.False(_sut.ActiveInstances[IdA].IsOnline);
+        Assert.True(_sut.ActiveInstances[IdB].IsOnline);
     }
 
     /// <summary>
-    /// Verifies that UpdateStatus registers and updates an instance's properties.
+    /// Verifies that UpdateStatus stores what the game reports, but not the name, which the manager decides.
     /// </summary>
     [Fact]
     public void UpdateStatus_UpdatesExistingInstance()
     {
-        _sut.RegisterInstance(MakeInstance("id-2", "Original"));
-
-        var updated = MakeInstance("id-2", "Updated");
-        updated.SimSpeed = 0.95f;
-        updated.PlayersOnline = 3;
-        _sut.UpdateStatus(updated);
-
-        var inst = _sut.ActiveInstances["id-2"];
-
-        _output.WriteLine($"Name: {inst.Name}, SimSpeed: {inst.SimSpeed}, Players: {inst.PlayersOnline}");
-
-        Assert.Equal("Updated", inst.Name);
-        Assert.Equal(0.95f, inst.SimSpeed);
-        Assert.Equal((ushort)3, inst.PlayersOnline);
-    }
-
-    /// <summary>
-    /// Verifies that UpdateStatus fires the OnChange event with the instance ID.
-    /// </summary>
-    [Fact]
-    public void UpdateStatus_FiresOnChange()
-    {
+        Sync(Server(IdA, "Original"));
         string? changedId = null;
         _sut.OnChange += id => changedId = id;
 
-        _sut.UpdateStatus(MakeInstance("id-3"));
+        _sut.UpdateStatus(IdA, new TorchInstanceBase { InstanceID = IdA, Name = "Other", SimSpeed = 0.95f, PlayersOnline = 3 });
 
-        _output.WriteLine($"OnChange fired with: {changedId}");
+        var inst = _sut.ActiveInstances[IdA];
 
-        Assert.Equal("id-3", changedId);
+        _output.WriteLine($"Name: {inst.Name}, SimSpeed: {inst.SimSpeed}, Players: {inst.PlayersOnline}");
+
+        Assert.Equal("Original", inst.Name);
+        Assert.Equal(0.95f, inst.SimSpeed);
+        Assert.Equal((ushort)3, inst.PlayersOnline);
+        Assert.Equal(IdA, changedId);
     }
 
     /// <summary>
-    /// Verifies that GetInstanceByID retrieves an instance by its full ID.
+    /// Verifies that GetInstanceByID finds an instance by its full ID and by its 6-character short ID.
     /// </summary>
-    [Fact]
-    public void GetInstanceByID_FindsByFullId()
+    [Theory]
+    [InlineData(IdA, IdA)]
+    [InlineData("0AAAAA", IdA)]
+    [InlineData("nonexistent", null)]
+    [InlineData("", null)]
+    public void GetInstanceByID_FindsByFullAndShortId(string id, string? expected)
     {
-        _sut.RegisterInstance(MakeInstance("abcdef-123456"));
+        Sync(Server(IdA), Server(IdB));
 
-        var result = _sut.GetInstanceByID("abcdef-123456");
+        var result = _sut.GetInstanceByID(id);
 
-        _output.WriteLine($"Found instance: {result?.Name}");
+        _output.WriteLine($"GetInstanceByID(\"{id}\"): {result?.InstanceID ?? "null"}");
 
-        Assert.NotNull(result);
-        Assert.Equal("abcdef-123456", result.InstanceID);
-    }
-
-    /// <summary>
-    /// Verifies that GetInstanceByID resolves a 6-character short ID.
-    /// </summary>
-    [Fact]
-    public void GetInstanceByID_FindsByShortId()
-    {
-        _sut.RegisterInstance(MakeInstance("a1b2c3-d4e5f6-789012"));
-
-        var result = _sut.GetInstanceByID("789012");
-
-        _output.WriteLine($"Short ID lookup result: {result?.InstanceID}");
-
-        Assert.NotNull(result);
-    }
-
-    /// <summary>
-    /// Verifies that GetInstanceByID returns null for a non-existent ID.
-    /// </summary>
-    [Fact]
-    public void GetInstanceByID_ReturnsNull_WhenNotFound()
-    {
-        var result = _sut.GetInstanceByID("nonexistent");
-
-        _output.WriteLine($"GetInstanceByID(\"nonexistent\"): {(result == null ? "null" : result.Name)}");
-
-        Assert.Null(result);
+        Assert.Equal(expected, result?.InstanceID);
     }
 
     /// <summary>
@@ -203,7 +174,7 @@ public class InstanceManagerTests : IDisposable
     [Fact]
     public void UpdateProfiles_StoresProfilesOnInstance()
     {
-        _sut.RegisterInstance(MakeInstance("id-5"));
+        Sync(Server(IdA));
 
         var profiles = new List<ProfileCfg>
         {
@@ -211,12 +182,12 @@ public class InstanceManagerTests : IDisposable
             new() { InstanceName = "Custom" }
         };
 
-        var result = _sut.UpdateProfiles("id-5", profiles);
+        var result = _sut.UpdateProfiles(IdA, profiles);
 
-        _output.WriteLine($"UpdateProfiles returned: {result}, profile count: {_sut.ActiveInstances["id-5"].Profiles.Count}");
+        _output.WriteLine($"UpdateProfiles returned: {result}, profile count: {_sut.ActiveInstances[IdA].Profiles.Count}");
 
         Assert.True(result);
-        Assert.Equal(2, _sut.ActiveInstances["id-5"].Profiles.Count);
+        Assert.Equal(2, _sut.ActiveInstances[IdA].Profiles.Count);
     }
 
     /// <summary>
@@ -238,34 +209,14 @@ public class InstanceManagerTests : IDisposable
     [Fact]
     public void GetInstanceName_ReturnsName_OrFallbackToId()
     {
-        _sut.RegisterInstance(MakeInstance("id-6", "MyServer"));
+        Sync(Server(IdA, "MyServer"));
 
-        var name = _sut.GetInstanceName("id-6");
+        var name = _sut.GetInstanceName(IdA);
         var fallback = _sut.GetInstanceName("unknown-id");
 
         _output.WriteLine($"Known: {name}, Unknown fallback: {fallback}");
 
         Assert.Equal("MyServer", name);
         Assert.Equal("unknown-id", fallback);
-    }
-
-    /// <summary>
-    /// Verifies that GetPendingInstances only returns non-configured instances.
-    /// </summary>
-    [Fact]
-    public void GetPendingInstances_ReturnsOnlyUnconfigured()
-    {
-        _sut.RegisterInstance(MakeInstance("id-7"));
-        _sut.RegisterInstance(MakeInstance("id-8"));
-
-        // Manually mark one as configured
-        _sut.ActiveInstances["id-7"].Configured = true;
-
-        var pending = _sut.GetPendingInstances();
-
-        _output.WriteLine($"Pending count: {pending.Count}");
-
-        Assert.Single(pending);
-        Assert.Equal("id-8", pending[0].InstanceID);
     }
 }

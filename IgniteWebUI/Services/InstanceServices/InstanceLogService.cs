@@ -3,10 +3,10 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Text.Json;
 using NLog;
-using IgniteAPI.Constants;
 using IgniteAPI.DTOs.Logs;
-using IgniteAPI.DTOs.WebSockets;
+using IgniteAPI.Machines;
 using IgniteWebUI.Configs;
+using IgniteWebUI.Services.Machines;
 
 namespace IgniteWebUI.Services.InstanceServices
 {
@@ -14,7 +14,7 @@ namespace IgniteWebUI.Services.InstanceServices
     /// Panel-side log store. Keeps a rolling history per instance and notifies
     /// Blazor components via <see cref="OnLog"/> when new entries arrive.
     /// </summary>
-    public class InstanceLogService : ISocketMessageHandler
+    public class InstanceLogService : IServerEventHandler
     {
 
         private readonly ConcurrentDictionary<string, Queue<LogLine>> _histories = new();
@@ -25,7 +25,7 @@ namespace IgniteWebUI.Services.InstanceServices
 
         public int MaxPerInstance => _webConfig.Logging.InstanceLogViewerMaxEntries;
 
-        public IReadOnlyList<string> HandledCommands { get; } = [TorchConstants.WsLog, TorchConstants.WsLogHistory];
+        public IReadOnlyList<string> HandledEvents { get; } = [ServerEvents.Log, ServerEvents.LogHistory];
 
         /// <summary>Raised on the thread that appended the entry: (instanceId, entry).</summary>
         public event Action<string, LogLine>? OnLog;
@@ -78,6 +78,15 @@ namespace IgniteWebUI.Services.InstanceServices
             }
         }
 
+        /// <summary>Machines send their whole history each time they connect, so it takes the place of the old one.</summary>
+        public void ReplaceHistory(string instanceId, IEnumerable<LogLine> entries)
+        {
+            lock (_lock)
+            {
+                _histories[instanceId] = new Queue<LogLine>(entries.TakeLast(MaxPerInstance));
+            }
+        }
+
         public LogLine[] GetHistory(string instanceId)
         {
             lock (_lock)
@@ -102,20 +111,20 @@ namespace IgniteWebUI.Services.InstanceServices
             }
         }
 
-        public void Handle(string instanceId, SocketMsgEnvelope envelope)
+        public void Handle(string instanceId, ServerEvent serverEvent)
         {
-            switch (envelope.Command)
+            switch (serverEvent.Name)
             {
-                case TorchConstants.WsLog:
-                    var entry = envelope.Args.Deserialize<LogLine>(TorchConstants.JsonOptions);
+                case ServerEvents.Log:
+                    var entry = serverEvent.Payload.Deserialize<LogLine>(MachineProtocol.JsonOptions);
                     if (entry is not null)
                         Append(instanceId, entry, _instanceManager.GetInstanceName(instanceId));
                     break;
 
-                case TorchConstants.WsLogHistory:
-                    var history = envelope.Args.Deserialize<LogLine[]>(TorchConstants.JsonOptions);
+                case ServerEvents.LogHistory:
+                    var history = serverEvent.Payload.Deserialize<LogLine[]>(MachineProtocol.JsonOptions);
                     if (history is not null)
-                        AppendHistory(instanceId, history);
+                        ReplaceHistory(instanceId, history);
                     break;
             }
         }

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel.DataAnnotations;
 using System.Text;
 using System.Text.Json.Serialization;
 
@@ -8,7 +7,6 @@ namespace IgniteAPI.DTOs.Instances
 {
     public class ConfiguredInstance
     {
-        [Key]
         public string InstanceID { get; set; }
 
         public string Name { get; set; }
@@ -24,6 +22,12 @@ namespace IgniteAPI.DTOs.Instances
         public string TargetWorld { get; set; }
 
         public string TorchVersion { get; set; }
+
+        /// <summary>The machine whose manager runs this server.</summary>
+        public string? MachineId { get; set; }
+
+        /// <summary>The game's id, as in <see cref="Games.GameDescriptor.Id"/>.</summary>
+        public string? GameId { get; set; }
 
 
         [JsonIgnore]

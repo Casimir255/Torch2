@@ -1,0 +1,9 @@
+<AuthorizeView>
+    <MudText Typo="Typo.body2" Class="mx-2">@context.User.Identity?.Name</MudText>
+    <form action="/logout" method="post">
+        <AntiforgeryToken />
+        <MudTooltip Text="Sign out">
+            <MudIconButton ButtonType="ButtonType.Submit" Icon="@Icons.Material.Filled.Logout" Color="Color.Inherit" aria-label="Sign out" />
+        </MudTooltip>
+    </form>
+</AuthorizeView>

@@ -39,7 +39,7 @@ namespace IgniteAPI.Utils
                 }
 
                 // 2?? If property is a class (not primitive/string), recurse
-                if (prop.PropertyType.IsClass && prop.PropertyType != typeof(string))
+                if (prop.PropertyType.IsClass && !typeof(System.Collections.IEnumerable).IsAssignableFrom(prop.PropertyType))
                 {
                     object? subObj = prop.GetValue(target);
 

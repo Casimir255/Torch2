@@ -4,8 +4,8 @@ using IgniteWebUI.Models;
 using IgniteWebUI.Services.InstanceServices;
 using IgniteWebUI.Services.SQL;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace IgniteWebUI.Tests;
@@ -34,7 +34,6 @@ public class InstanceLogServiceTests
         var services = new ServiceCollection();
         services.AddDbContext<AppDbContext>(opt =>
             opt.UseSqlite(connection));
-        services.AddMemoryCache();
         var sp = services.BuildServiceProvider();
 
         // Create the schema
@@ -45,8 +44,7 @@ public class InstanceLogServiceTests
         }
 
         var scopeFactory = sp.GetRequiredService<IServiceScopeFactory>();
-        var cache = sp.GetRequiredService<IMemoryCache>();
-        var instanceManager = new InstanceManager(scopeFactory, cache, new IgniteWebUICfg());
+        var instanceManager = new InstanceManager(scopeFactory, NullLogger<InstanceManager>.Instance);
 
         _sut = new InstanceLogService(config, instanceManager);
     }

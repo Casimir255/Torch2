@@ -8,7 +8,8 @@ namespace IgniteWebUI.Models
 {
     public class TorchInstance : TorchInstanceBase
     {
-        public bool Configured { get; set; } = false;
+        /// <summary>What the server is busy with, or why it failed.</summary>
+        public string? StateMessage { get; set; }
 
         //Profiles that are saved and recognized by the instance. This is used to display the available profiles in the UI
         public List<ProfileCfg> Profiles { get; set; } = new();

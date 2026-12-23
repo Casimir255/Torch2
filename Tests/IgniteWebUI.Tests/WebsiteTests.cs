@@ -1,0 +1,354 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using IgniteAPI.Games;
+using IgniteAPI.Machines;
+using IgniteAPI.Models;
+using IgniteManager.Configs;
+using IgniteManager.Panel;
+using IgniteManager.Servers;
+using IgniteWebUI.Configs;
+using IgniteWebUI.Services.Accounts;
+using IgniteWebUI.Services.InstanceServices;
+using IgniteWebUI.Services.Machines;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Xunit;
+
+namespace IgniteWebUI.Tests;
+
+/// <summary>Runs the real website, and for some tests a real manager that connects to it.</summary>
+public sealed partial class WebsiteTests : IAsyncLifetime
+{
+    private const string Password = "correct horse battery";
+
+    private readonly string _folder = Directory.CreateTempSubdirectory("ignite-website-").FullName;
+    private WebApplication _app = default!;
+    private string _url = "";
+
+    private T Get<T>() where T : notnull => _app.Services.GetRequiredService<T>();
+
+    public async ValueTask InitializeAsync()
+    {
+        var config = new IgniteWebUICfg();
+        config.Network.UseHttpsRedirection = false;
+        _app = await Program.CreateAppAsync(["--urls=http://127.0.0.1:0", "--applicationName=IgniteWebUI"], config, Path.Combine(_folder, "site"));
+        await _app.StartAsync();
+        _url = _app.Urls.Single();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _app.DisposeAsync();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        Directory.Delete(_folder, recursive: true);
+    }
+
+    private HttpClient Browser() => new(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = new Uri(_url) };
+
+    /// <summary>Loads a page and sends its form back with the given values.</summary>
+    private static async Task<HttpResponseMessage> SubmitAsync(HttpClient browser, string page, params (string Name, string Value)[] values)
+    {
+        var html = await browser.GetStringAsync(page);
+        var fields = HiddenInput().Matches(html).ToDictionary(m => m.Groups[1].Value, m => WebUtility.HtmlDecode(m.Groups[2].Value));
+        foreach (var (name, value) in values)
+            fields[name] = value;
+        return await browser.PostAsync(page, new FormUrlEncodedContent(fields));
+    }
+
+    [GeneratedRegex("""<input type="hidden" name="([^"]+)" value="([^"]*)"\s*/?>""")]
+    private static partial Regex HiddenInput();
+
+    private static Task<HttpResponseMessage> SignInAsync(HttpClient browser, string password, string page = "/login") =>
+        SubmitAsync(browser, page, ("Form.Name", "garrison"), ("Form.Password", password));
+
+    private async Task<int> CreateUserAsync()
+    {
+        var (user, error) = await Get<AccountService>().CreateAsync("Garrison", Password);
+        Assert.Null(error);
+        return user!.Id;
+    }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/instances")]
+    [InlineData("/machines")]
+    [InlineData("/does-not-exist")]
+    public async Task Pages_NeedALogin(string page)
+    {
+        using var browser = Browser();
+        var response = await browser.GetAsync(page);
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.StartsWith($"{_url}/login", response.Headers.Location!.ToString());
+    }
+
+    [Theory]
+    [InlineData("/api/modlist/all")]
+    [InlineData("/hubs/machine/negotiate")]
+    [InlineData("/api/instance/update")]
+    public async Task Apis_AnswerUnauthorized(string path)
+    {
+        using var browser = Browser();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await browser.PostAsync(path, null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task BlazorConnection_NeedsALogin()
+    {
+        using var browser = Browser();
+        var response = await browser.PostAsync("/_blazor/negotiate?negotiateVersion=1", null);
+        Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Setup_NeedsTheCodeAndWorksOnce()
+    {
+        using var browser = Browser();
+        (string, string)[] Values(string code) =>
+            [("Form.Code", code), ("Form.Name", "Garrison"), ("Form.Password", Password), ("Form.Repeat", Password)];
+
+        var wrong = await SubmitAsync(browser, "/setup", Values("WRONG"));
+        Assert.Contains("setup code", await wrong.Content.ReadAsStringAsync());
+        Assert.False(await Get<AccountService>().AnyAsync());
+
+        var created = await SubmitAsync(browser, "/setup", Values(Get<SetupCode>().Value));
+        Assert.Equal(HttpStatusCode.Redirect, created.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/instances")).StatusCode);
+
+        using var other = Browser();
+        Assert.Equal(HttpStatusCode.Redirect, (await other.GetAsync("/setup")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_ChecksThePasswordAndEndsWhenItChanges()
+    {
+        var id = await CreateUserAsync();
+        using var browser = Browser();
+
+        var wrong = await SignInAsync(browser, "wrong password");
+        Assert.Equal(HttpStatusCode.OK, wrong.StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await browser.GetAsync("/instances")).StatusCode);
+
+        await SignInAsync(browser, Password);
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/instances")).StatusCode);
+
+        await Get<AccountService>().ChangePasswordAsync(id, "another long password");
+        Assert.Equal(HttpStatusCode.Redirect, (await browser.GetAsync("/instances")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Logout_SignsOut()
+    {
+        await CreateUserAsync();
+        using var browser = Browser();
+        await SignInAsync(browser, Password);
+
+        // Without the page's token this could come from any other website.
+        Assert.Equal(HttpStatusCode.BadRequest, (await browser.PostAsync("/logout", new FormUrlEncodedContent([]))).StatusCode);
+
+        var html = await browser.GetStringAsync("/machines");
+        var token = HiddenInput().Matches(html).First(m => m.Groups[1].Value == "__RequestVerificationToken").Groups[2].Value;
+        await browser.PostAsync("/logout", new FormUrlEncodedContent([new("__RequestVerificationToken", token)]));
+        Assert.Equal(HttpStatusCode.Redirect, (await browser.GetAsync("/machines")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/machines", "/machines")]
+    [InlineData("https://evil.example", "/")]
+    [InlineData("//evil.example", "/")]
+    [InlineData("/\\evil.example", "/")]
+    [InlineData("/\t/evil.example", "/")]
+    public async Task Login_OnlyReturnsToThisWebsite(string returnUrl, string expected)
+    {
+        await CreateUserAsync();
+        using var browser = Browser();
+        var response = await SignInAsync(browser, Password, "/login?ReturnUrl=" + Uri.EscapeDataString(returnUrl));
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal(expected, new Uri(new Uri(_url), response.Headers.Location!).PathAndQuery);
+        Assert.Equal(new Uri(_url).Authority, new Uri(new Uri(_url), response.Headers.Location!).Authority);
+    }
+
+    [Fact]
+    public async Task Login_LimitsGuessing()
+    {
+        await CreateUserAsync();
+        using var browser = Browser();
+        for (var i = 0; i < 10; i++)
+            await SignInAsync(browser, "wrong password");
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await SignInAsync(browser, Password)).StatusCode);
+    }
+
+    [Fact]
+    public async Task LastUser_CannotBeRemoved()
+    {
+        var id = await CreateUserAsync();
+        Assert.NotNull(await Get<AccountService>().DeleteAsync(id));
+        await Get<AccountService>().CreateAsync("Second", Password);
+        Assert.Null(await Get<AccountService>().DeleteAsync(id));
+    }
+
+    [Fact]
+    public async Task EnrollmentCode_WorksOnce()
+    {
+        var code = Get<MachineKeys>().CreateCode();
+        var identity = await PanelIdentity.EnrollAsync(_url, code.ToLowerInvariant(), "Box", null, allowHttp: false);
+        Assert.NotNull(await Get<MachineKeys>().VerifyAsync($"{identity.MachineId}.{identity.Key}"));
+        Assert.Null(await Get<MachineKeys>().VerifyAsync($"{identity.MachineId}.wrong"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => PanelIdentity.EnrollAsync(_url, code, "Box", null, allowHttp: false));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => PanelIdentity.EnrollAsync(_url, "ABCD-EFGH-JKMN", "Box", null, allowHttp: false));
+    }
+
+    [Fact]
+    public async Task Enrollment_RefusesUnencryptedAddresses()
+    {
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => PanelIdentity.EnrollAsync("http://panel.example", "code", "Box", null, allowHttp: false));
+        Assert.Contains("--allow-http", error.Message);
+    }
+
+    [Fact]
+    public async Task MachineKey_DoesNotOpenTheWebsite()
+    {
+        var identity = await PanelIdentity.EnrollAsync(_url, Get<MachineKeys>().CreateCode(), "Box", null, allowHttp: false);
+        using var browser = Browser();
+        browser.DefaultRequestHeaders.Authorization = new("Bearer", $"{identity.MachineId}.{identity.Key}");
+        Assert.Equal(HttpStatusCode.Redirect, (await browser.GetAsync("/machines")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Machine_CannotSpeakForAnotherMachinesServers()
+    {
+        var id = Guid.NewGuid().ToString("D");
+        var victim = await ConnectAsync("Victim", new ServerSnapshot { Id = id, Name = "Mine", GameId = "x" });
+        var attacker = await ConnectAsync("Attacker");
+
+        await attacker.InvokeAsync(MachineProtocol.ReportServers, new List<ServerSnapshot> { new() { Id = id, Name = "Stolen" } });
+        await attacker.InvokeAsync(MachineProtocol.ReportEvents, new List<ServerEvent>
+        {
+            new() { ServerId = id, Name = ServerEvents.Log, Payload = JsonSerializer.SerializeToElement(new { message = "fake" }) }
+        });
+
+        Assert.Equal("Mine", Get<InstanceManager>().GetInstanceName(id));
+        Assert.Empty(Get<InstanceLogService>().GetHistory(id));
+        await victim.DisposeAsync();
+        await attacker.DisposeAsync();
+    }
+
+    private async Task<HubConnection> ConnectAsync(string name, params ServerSnapshot[] servers)
+    {
+        var identity = await PanelIdentity.EnrollAsync(_url, Get<MachineKeys>().CreateCode(), name, null, allowHttp: false);
+        var connection = PanelConnection.Build(identity);
+        await connection.StartAsync();
+        await connection.InvokeAsync(MachineProtocol.Hello, new MachineInfo { MachineName = name, Servers = [.. servers] });
+        return connection;
+    }
+
+    [Fact]
+    public async Task Manager_RunsServersForTheWebsite()
+    {
+        using var manager = await StartManagerAsync();
+        var registry = Get<MachineRegistry>();
+        var instances = Get<InstanceManager>();
+        await WaitAsync(() => registry.Machines.Count == 1, "the manager to connect");
+        var machine = registry.Machines.Single();
+        Assert.Contains(machine.Info.Games, g => g is { Id: "se1", IsAvailable: false } || OperatingSystem.IsWindows());
+
+        async Task<OperationResult> Run(string operation, string server = "", object? payload = null)
+        {
+            var result = await registry.ExecuteAsync(machine.Id, operation, server, payload);
+            Assert.True(result.Success, result.Message);
+            return result;
+        }
+
+        var ids = new List<string>();
+        foreach (var port in new[] { 1001, 1002 })
+        {
+            var created = await Run(MachineOperations.CreateServer, payload: new CreateServerRequest
+            {
+                GameId = "app:echo",
+                Configuration = new() { Name = $"Server {port}", Settings = { ["port"] = SettingValues.ToElement(port) } }
+            });
+            ids.Add(created.Data!.Value.Deserialize<ServerSnapshot>(MachineProtocol.JsonOptions)!.Id);
+        }
+
+        foreach (var id in ids)
+            await Run(MachineOperations.StartServer, id);
+        await WaitAsync(() => ids.All(id => instances.GetInstanceByID(id)?.ServerStatus == ServerStatusEnum.Running), "both servers to run");
+
+        await Run(MachineOperations.InvokeFeature, ids[0], new FeatureRequest
+        {
+            Feature = "console", Action = "send", Args = JsonSerializer.SerializeToElement(new { text = "hi" })
+        });
+        var logs = Get<InstanceLogService>();
+        await WaitAsync(() => logs.GetHistory(ids[0]).Any(l => l.Message == "echo hi"), "the log line");
+        Assert.DoesNotContain(logs.GetHistory(ids[1]), l => l.Message == "echo hi");
+
+        await Run(MachineOperations.StopServer, ids[0]);
+        await WaitAsync(() => instances.GetInstanceByID(ids[0])?.ServerStatus == ServerStatusEnum.Stopped, "the first server to stop");
+        Assert.Equal(ServerStatusEnum.Running, instances.GetInstanceByID(ids[1])!.ServerStatus);
+        await Run(MachineOperations.DeleteServer, ids[0]);
+        await WaitAsync(() => instances.GetInstanceByID(ids[0]) == null, "the first server to go");
+
+        // Failures come back as text for the user.
+        var refused = await registry.ExecuteAsync(machine.Id, MachineOperations.DeleteServer, ids[1]);
+        Assert.False(refused.Success);
+        Assert.Contains("Stop the server", refused.Message);
+
+        // Removing the machine closes its connection, and its key stops working.
+        await Get<MachineKeys>().RemoveAsync(machine.Id);
+        registry.Drop(machine.Id);
+        await instances.RemoveMachineAsync(machine.Id);
+        await Task.Delay(2500);
+        Assert.Empty(registry.Machines);
+        Assert.Empty(instances.ActiveInstances);
+        Assert.Equal(ServerState.Running, manager.Services.GetRequiredService<ServerSupervisor>().Get(ids[1]).State);
+
+        await manager.StopAsync();
+    }
+
+    [Fact]
+    public async Task Manager_ReconnectsAfterItsConnectionDrops()
+    {
+        using var manager = await StartManagerAsync();
+        var registry = Get<MachineRegistry>();
+        await WaitAsync(() => registry.Machines.Count == 1, "the manager to connect");
+        var first = registry.Machines.Single();
+
+        first.Abort();
+        await WaitAsync(() => registry.Machines.SingleOrDefault() is { } now && now.ConnectionId != first.ConnectionId, "the manager to come back");
+        Assert.Equal(first.Id, registry.Machines.Single().Id);
+        await manager.StopAsync();
+    }
+
+    private async Task<IHost> StartManagerAsync()
+    {
+        var host = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "FakeGameHost.exe" : "FakeGameHost");
+        var config = new ManagerConfig
+        {
+            DataDirectory = Path.Combine(_folder, "manager"),
+            MachineName = "Box",
+            StopServersOnExit = true,
+            Apps = [new() { Id = "echo", Name = "Echo", Executable = host, Arguments = ["{port}"], StopCommand = "quit" }]
+        };
+        var identity = await PanelIdentity.EnrollAsync(_url, Get<MachineKeys>().CreateCode(), "Box", null, allowHttp: false);
+        var manager = IgniteManager.Program.BuildHost(config, identity);
+        await manager.StartAsync();
+        return manager;
+    }
+
+    private static async Task WaitAsync(Func<bool> condition, string what)
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            if (condition())
+                return;
+            await Task.Delay(50);
+        }
+
+        Assert.Fail($"Timed out waiting for {what}");
+    }
+}

@@ -46,7 +46,7 @@
                 @foreach (var inst in instances)
                 {
                     bool running = inst.ServerStatus == ServerStatusEnum.Running;
-                    bool stopped = inst.ServerStatus == ServerStatusEnum.Stopped;
+                    bool stopped = inst.ServerStatus is ServerStatusEnum.Stopped or ServerStatusEnum.Idle or ServerStatusEnum.Error;
                     bool busy    = inst.ServerStatus is ServerStatusEnum.Starting or ServerStatusEnum.Stopping;
                     var capturedInst = inst;
 

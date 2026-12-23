@@ -1,0 +1,45 @@
+@using IgniteWebUI.Models.Database
+@inject AccountService Accounts
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            @if (User == null)
+            {
+                <MudTextField @bind-Value="_name" Label="Name" Variant="Variant.Outlined" MaxLength="50" />
+            }
+            <MudTextField @bind-Value="_password" Label="Password" InputType="InputType.Password" Variant="Variant.Outlined"
+                          HelperText="@($"At least {AccountService.MinimumPasswordLength} characters")"
+                          UserAttributes="@(new() { ["autocomplete"] = "new-password" })" />
+            <MudTextField @bind-Value="_repeat" Label="Repeat password" InputType="InputType.Password" Variant="Variant.Outlined"
+                          UserAttributes="@(new() { ["autocomplete"] = "new-password" })" />
+            @if (_problem != null)
+            {
+                <MudAlert Severity="Severity.Error">@_problem</MudAlert>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter] public User? User { get; set; }
+
+    private string _name = "";
+    private string _password = "";
+    private string _repeat = "";
+    private string? _problem;
+
+    private async Task SaveAsync()
+    {
+        _problem = _password != _repeat ? "The passwords are different."
+            : User == null ? (await Accounts.CreateAsync(_name, _password)).Error
+            : await Accounts.ChangePasswordAsync(User.Id, _password);
+        if (_problem == null)
+            Dialog.Close();
+    }
+}

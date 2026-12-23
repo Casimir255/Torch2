@@ -21,6 +21,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\IgniteWebUI\IgniteWebUI.csproj" />
+    <ProjectReference Include="..\..\IgniteManager\IgniteManager.csproj" />
+    <ProjectReference Include="..\FakeGameHost\FakeGameHost.csproj" />
   </ItemGroup>
 
 </Project>

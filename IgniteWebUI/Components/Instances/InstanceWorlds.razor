@@ -201,11 +201,13 @@
 
     private async Task LinkWorldToModList(WorldInfo world, string modListName)
     {
-        await CommandService.SendCommand(_instance, "Config/Worlds/SetModList", new
+        var linked = await CommandService.SendCommand(_instance, "Config/Worlds/SetModList", new
         {
             worldname = world.Name,
             modlistname = modListName
         });
+        if (!linked)
+            return;
 
         world.LinkedModList = string.IsNullOrEmpty(modListName) ? null : modListName;
         StateHasChanged();
@@ -254,8 +256,6 @@
         {
 
             ["Message"] = $"Deleting world '{worldName}' cannot be undone.",
-            //["SubTitle"] = "MuSubTitle",
-            //["Args"] = worldName,
             ["ConfirmText"] = "Delete",
             ["CancelText"] = "Cancel",
             ["ShowCancel"] = true,
@@ -267,12 +267,12 @@
         var dialogRef = await DialogService.ShowAsync<ConfirmDialog>($"Delete World '{worldName}'?", dialogParams, options);
         var result = await dialogRef.Result;
 
-        if (!result.Canceled && result.Data is string confirmedWorldName)
+        if (result is { Canceled: false })
         {
             await CommandService.SendCommand(
                 _instance,
                 "Config/Worlds/Delete",
-                new { worldname = confirmedWorldName });
+                new { worldname = worldName });
         }
     }
 }

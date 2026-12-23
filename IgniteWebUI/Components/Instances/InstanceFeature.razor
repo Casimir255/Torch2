@@ -1,0 +1,93 @@
+@page "/instances/{InstanceId}/features/{FeatureId}"
+@using System.Text.Json
+@using IgniteAPI.Games
+@using IgniteAPI.Machines
+@using IgniteWebUI.Models
+@layout InstanceLayout
+@inject InstanceManager Instances
+@inject InstanceCommandService Commands
+@inject MachineRegistry Machines
+@inject IDialogService Dialogs
+
+@* The page for any feature that has no page of its own. It shows the actions the game describes. *@
+<PageTitle>@(_feature?.Name ?? "Feature")</PageTitle>
+
+@if (_feature == null)
+{
+    <MudAlert Severity="Severity.Info">This server doesn't have that feature, or its machine isn't connected.</MudAlert>
+}
+else
+{
+    <MudText Typo="Typo.h5">@_feature.Name</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">@_feature.Description</MudText>
+
+    <MudStack Spacing="3" Style="max-width: 640px">
+        @foreach (var action in _feature.Actions)
+        {
+            <MudPaper Class="pa-4" Elevation="1" @key="action.Id">
+                <MudStack Spacing="3">
+                    @if (action.Description.Length > 0)
+                    {
+                        <MudText Typo="Typo.body2">@action.Description</MudText>
+                    }
+                    <SettingsForm Fields="action.Inputs" Values="_inputs[action.Id]" />
+                    <MudButton Variant="Variant.Filled" Color="@(action.IsDestructive ? Color.Error : Color.Primary)" Disabled="_busy"
+                               Style="align-self: flex-start" OnClick="() => RunAsync(action)">
+                        @action.Name
+                    </MudButton>
+                    @if (_answers.TryGetValue(action.Id, out var answer))
+                    {
+                        <MudText Typo="Typo.body2" Style="white-space: pre-wrap">@answer</MudText>
+                    }
+                </MudStack>
+            </MudPaper>
+        }
+    </MudStack>
+}
+
+@code {
+    [Parameter] public string InstanceId { get; set; } = default!;
+    [Parameter] public string FeatureId { get; set; } = default!;
+
+    private readonly Dictionary<string, string> _answers = [];
+    private Dictionary<string, Dictionary<string, JsonElement>> _inputs = [];
+    private TorchInstance? _instance;
+    private FeatureDescriptor? _feature;
+    private bool _busy;
+
+    protected override void OnParametersSet()
+    {
+        _instance = Instances.GetInstanceByID(InstanceId);
+        _feature = Machines.FindGame(_instance?.MachineId, _instance?.GameId)?.Features.FirstOrDefault(f => f.Id == FeatureId);
+        _inputs = _feature?.Actions.ToDictionary(a => a.Id, _ => new Dictionary<string, JsonElement>()) ?? [];
+        _answers.Clear();
+    }
+
+    private async Task RunAsync(ActionDescriptor action)
+    {
+        if (action.IsDestructive)
+        {
+            var parameters = new DialogParameters { ["Message"] = $"{action.Name}? This cannot be undone.", ["ConfirmText"] = action.Name };
+            var dialog = await Dialogs.ShowAsync<ConfirmDialog>(action.Name, parameters);
+            if (await dialog.Result is not { Canceled: false })
+                return;
+        }
+
+        // Fields the user didn't touch still show their default, so it has to be sent.
+        var values = action.Inputs.Where(i => i.Default != null).ToDictionary(i => i.Key, i => i.Default!.Value);
+        foreach (var (key, value) in _inputs[action.Id])
+            values[key] = value;
+
+        _busy = true;
+        _answers.Remove(action.Id);
+        var result = await Commands.RunAsync(_instance, MachineOperations.InvokeFeature, new FeatureRequest
+        {
+            Feature = _feature!.Id,
+            Action = action.Id,
+            Args = JsonSerializer.SerializeToElement(values)
+        });
+        _busy = false;
+        if (result.Success)
+            _answers[action.Id] = string.IsNullOrWhiteSpace(result.Message) ? "Done." : result.Message;
+    }
+}

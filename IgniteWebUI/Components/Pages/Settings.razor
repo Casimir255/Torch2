@@ -52,24 +52,6 @@
                                       Variant="Variant.Outlined"
                                       HelperText="HTTP client timeout in seconds for panel requests"
                                       FullWidth="true" />
-
-                    <MudNumericField Label="WebSocket Reconnect Delay (Seconds)"
-                                      @bind-Value="Config.Network.WsReconnectDelaySeconds"
-                                      Variant="Variant.Outlined"
-                                      HelperText="Delay before attempting a WebSocket reconnection"
-                                      FullWidth="true" />
-
-                    <MudNumericField Label="WebSocket Connection Timeout (Seconds)"
-                                      @bind-Value="Config.Network.WsConnectionTimeoutSeconds"
-                                      Variant="Variant.Outlined"
-                                      HelperText="Timeout when establishing a WebSocket connection"
-                                      FullWidth="true" />
-
-                    <MudNumericField Label="Instance Offline Timeout (Seconds)"
-                                      @bind-Value="Config.Network.InstanceTimeoutSeconds"
-                                      Variant="Variant.Outlined"
-                                      HelperText="Seconds without a heartbeat before an instance is marked offline"
-                                      FullWidth="true" />
                 </MudStack>
             </MudPaper>
 

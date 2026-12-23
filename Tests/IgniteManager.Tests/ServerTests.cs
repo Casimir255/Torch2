@@ -1,0 +1,246 @@
+using IgniteAPI.Games;
+using IgniteAPI.Machines;
+using IgniteManager.Servers;
+using static IgniteManager.Tests.TestEnvironment;
+
+namespace IgniteManager.Tests;
+
+/// <summary>Runs real processes through the supervisor.</summary>
+public sealed class ServerTests : IAsyncDisposable
+{
+    private static readonly CancellationToken Ct = CancellationToken.None;
+    private readonly TestEnvironment _env = new();
+
+    public ValueTask DisposeAsync() => _env.DisposeAsync();
+
+    [Fact]
+    public async Task RunsSeveralServersOfDifferentGamesAtOnce()
+    {
+        var first = await _env.CreateAsync(port: 1001, name: "One");
+        var second = await _env.CreateAsync(port: 1002, name: "Two");
+        var app = await _env.CreateAsync("app:echo", port: 1003, name: "Three");
+
+        await Task.WhenAll(new[] { first, second, app }.Select(s => s.StartAsync(LaunchMode.Normal)));
+
+        await WaitForAsync(first, ServerState.Running);
+        await WaitForAsync(second, ServerState.Running);
+        await WaitForAsync(app, ServerState.Running);
+
+        await first.StopAsync();
+        Assert.Equal(ServerState.Stopped, first.State);
+        Assert.Equal(ServerState.Running, second.State);
+        Assert.Equal(ServerState.Running, app.State);
+    }
+
+    [Fact]
+    public async Task App_GetsItsArgumentsAndConsole()
+    {
+        var app = await _env.CreateAsync("app:echo", port: 1003, name: "Three");
+        await app.StartAsync(LaunchMode.Normal);
+        await WaitAsync(() => app.LogHistory().Any(l => l.Message == "ready --port 1003 Three"), "the first line");
+
+        await _env.Supervisor.InvokeFeatureAsync(
+            app.Definition.Id, new FeatureRequest { Feature = "console", Action = "send", Args = Args(new { text = "hi" }) }, Ct);
+        await WaitAsync(() => app.LogHistory().Any(l => l.Message == "echo hi"), "the echo");
+
+        await app.StopAsync();
+        Assert.Equal(ServerState.Stopped, app.State);
+    }
+
+    [Fact]
+    public async Task SetupMode_OpensThenStartsTheGameInTheSameProcess()
+    {
+        var server = await _env.CreateAsync();
+        await server.StartAsync(LaunchMode.Setup);
+        await WaitForAsync(server, ServerState.Ready);
+
+        await server.StartAsync(LaunchMode.Normal);
+        await WaitForAsync(server, ServerState.Running);
+    }
+
+    [Fact]
+    public async Task Feature_ReturnsTheAnswerAndTheError()
+    {
+        var server = await _env.CreateAsync();
+        await server.StartAsync(LaunchMode.Normal);
+        await WaitForAsync(server, ServerState.Running);
+
+        Task<string?> Run(string action, object args) => _env.Supervisor.InvokeFeatureAsync(
+            server.Definition.Id, new FeatureRequest { Feature = "test", Action = action, Args = Args(args) }, Ct);
+
+        // The slow one is asked first and must not hold up the other.
+        var slow = Run("slow", new { });
+        Assert.Equal("test.echo {\"text\":\"hi\"}", await Run("echo", new { text = "hi" }));
+        Assert.False(slow.IsCompleted);
+        await slow;
+
+        Assert.Equal("It broke.", (await Assert.ThrowsAsync<GameOperationException>(() => Run("fail", new { }))).Message);
+        Assert.Equal("Text is required.", (await Assert.ThrowsAsync<GameOperationException>(() => Run("echo", new { }))).Message);
+        await Assert.ThrowsAsync<GameOperationException>(() => Run("undeclared", new { }));
+    }
+
+    [Fact]
+    public async Task UnknownEvents_ArePassedOn()
+    {
+        var server = await _env.CreateAsync();
+        await server.StartAsync(LaunchMode.Normal);
+        await WaitAsync(() => { lock (_env.Events) return _env.Events.Any(e => e.Name == "custom"); }, "the custom event");
+    }
+
+    [Fact]
+    public async Task Crash_RestartsTheServer()
+    {
+        var server = await _env.CreateAsync(restartOnCrash: true);
+        var crashed = false;
+        server.Changed += s => crashed |= s.State == ServerState.Crashed;
+        await server.StartAsync(LaunchMode.Normal);
+        await WaitForAsync(server, ServerState.Running);
+
+        await _env.Supervisor.InvokeFeatureAsync(server.Definition.Id, new FeatureRequest { Feature = "test", Action = "crash" }, Ct);
+        await WaitAsync(() => crashed, "the crash");
+        await WaitForAsync(server, ServerState.Running);
+    }
+
+    [Fact]
+    public async Task RepeatedCrashes_GiveUp()
+    {
+        var app = await _env.CreateAsync("app:crash", restartOnCrash: true);
+        await app.StartAsync(LaunchMode.Normal);
+        await WaitAsync(() => app.Snapshot().Message?.Contains("kept crashing") == true, "the manager to give up");
+        Assert.Equal(ServerState.Crashed, app.State);
+        Assert.False(app.IsActive);
+    }
+
+    [Fact]
+    public async Task Crash_StaysDownWhenRestartIsOff()
+    {
+        var app = await _env.CreateAsync("app:crash");
+        await app.StartAsync(LaunchMode.Normal);
+        await WaitForAsync(app, ServerState.Crashed);
+        Assert.Contains("exit code 3", app.Snapshot().Message);
+    }
+
+    [Fact]
+    public async Task Stop_EndsAServerThatIgnoresIt()
+    {
+        _env.Game.IgnoreStop = true;
+        var server = await _env.CreateAsync(restartOnCrash: true);
+        await server.StartAsync(LaunchMode.Normal);
+        await WaitForAsync(server, ServerState.Running);
+
+        await server.StopAsync();
+        Assert.Equal(ServerState.Stopped, server.State);
+    }
+
+    [Fact]
+    public async Task Kill_DoesNotCountAsACrash()
+    {
+        var server = await _env.CreateAsync(restartOnCrash: true);
+        await server.StartAsync(LaunchMode.Normal);
+        await WaitForAsync(server, ServerState.Running);
+        server.Kill();
+        await WaitForAsync(server, ServerState.Stopped);
+    }
+
+    [Fact]
+    public async Task Stop_CancelsAnInstall()
+    {
+        _env.Game.Install = ct => Task.Delay(Timeout.Infinite, ct);
+        var server = await _env.CreateAsync();
+        var starting = server.StartAsync(LaunchMode.Normal);
+        await WaitForAsync(server, ServerState.Installing);
+        await server.StopAsync();
+        await starting;
+        Assert.Equal(ServerState.Stopped, server.State);
+    }
+
+    [Fact]
+    public async Task FailedInstall_ShowsWhy()
+    {
+        _env.Game.Install = _ => throw new GameOperationException("Steam is down.");
+        var server = await _env.CreateAsync();
+        await server.StartAsync(LaunchMode.Normal);
+        Assert.Equal(ServerState.Failed, server.State);
+        Assert.Equal("Steam is down.", server.Snapshot().Message);
+    }
+
+    [Fact]
+    public async Task RestartedManager_FindsItsServerAgain()
+    {
+        var server = await _env.CreateAsync();
+        await server.StartAsync(LaunchMode.Normal);
+        await WaitForAsync(server, ServerState.Running);
+
+        _env.Config.StopServersOnExit = false;
+        await _env.Supervisor.StopAsync(Ct);
+
+        var next = _env.CreateSupervisor();
+        await next.StartAsync(Ct);
+        var found = next.Get(server.Definition.Id);
+        await WaitForAsync(found, ServerState.Running);
+        Assert.StartsWith("test.echo", await next.InvokeFeatureAsync(
+            found.Definition.Id, new FeatureRequest { Feature = "test", Action = "echo", Args = Args(new { text = "x" }) }, Ct));
+
+        await found.StopAsync();
+        Assert.Equal(ServerState.Stopped, found.State);
+    }
+
+    [Fact]
+    public async Task Create_RefusesAPortThatIsTaken()
+    {
+        await _env.CreateAsync(port: 1001, name: "One");
+        var error = await Assert.ThrowsAsync<GameOperationException>(() => _env.CreateAsync("app:echo", port: 1001));
+        Assert.Contains("One already uses port 1001", error.Message);
+    }
+
+    [Fact]
+    public async Task Settings_NeverReturnSecretsAndKeepThemWhenLeftOut()
+    {
+        var server = await _env.CreateAsync();
+        var id = server.Definition.Id;
+        var configuration = _env.Supervisor.GetConfiguration(id);
+        configuration.Settings["password"] = SettingValues.ToElement("hunter2");
+        await _env.Supervisor.SaveConfigurationAsync(id, configuration);
+
+        configuration = _env.Supervisor.GetConfiguration(id);
+        Assert.DoesNotContain("password", configuration.Settings.Keys);
+        Assert.Equal(["password"], configuration.SavedSecrets);
+
+        await _env.Supervisor.SaveConfigurationAsync(id, configuration);
+        Assert.Equal("hunter2", server.Definition.Settings.GetString("password"));
+
+        configuration.Settings["password"] = SettingValues.ToElement("");
+        await _env.Supervisor.SaveConfigurationAsync(id, configuration);
+        Assert.Null(server.Definition.Settings.GetString("password"));
+    }
+
+    [Fact]
+    public async Task Delete_NeedsAStoppedServerAndRemovesOnlyItsFiles()
+    {
+        var server = await _env.CreateAsync(port: 1001);
+        var other = await _env.CreateAsync(port: 1002);
+        await server.StartAsync(LaunchMode.Normal);
+        await Assert.ThrowsAsync<GameOperationException>(() => _env.Supervisor.DeleteAsync(server.Definition.Id));
+
+        await server.StopAsync();
+        await _env.Supervisor.DeleteAsync(server.Definition.Id);
+        Assert.False(Directory.Exists(Path.Combine(_env.Folder, "Servers", server.Definition.Id)));
+        Assert.True(Directory.Exists(Path.Combine(_env.Folder, "Servers", other.Definition.Id)));
+    }
+
+    [Fact]
+    public async Task InstallUsage_KnowsWhenOthersRunFromTheSameFiles()
+    {
+        var installs = new InstallUsage();
+        var seen = new List<bool>();
+        Task Prepare(string server) => installs.PrepareAsync(_env.Folder, server, used => { seen.Add(used); return Task.CompletedTask; }, Ct);
+
+        await Prepare("a");
+        await Prepare("a");
+        await Prepare("b");
+        installs.Release("a");
+        installs.Release("b");
+        await Prepare("c");
+        Assert.Equal([false, false, true, false], seen);
+    }
+}

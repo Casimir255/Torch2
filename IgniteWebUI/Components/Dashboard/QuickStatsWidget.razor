@@ -25,8 +25,8 @@
             </MudItem>
             <MudItem xs="6">
                 <MudPaper Outlined="true" Class="pa-3 d-flex flex-column align-center">
-                    <MudText Typo="Typo.h4" Color="Color.Secondary">@_pendingCount</MudText>
-                    <MudText Typo="Typo.caption">Pending Adoption</MudText>
+                    <MudText Typo="Typo.h4" Color="Color.Secondary">@_offlineCount</MudText>
+                    <MudText Typo="Typo.caption">Offline</MudText>
                 </MudPaper>
             </MudItem>
             <MudItem xs="6">
@@ -47,7 +47,7 @@
 
 @code {
     private int _activeCount;
-    private int _pendingCount;
+    private int _offlineCount;
     private int _runningCount;
     private int _logsToday;
 
@@ -74,7 +74,7 @@
     {
         var active = InstanceManager.ActiveInstances.Values.ToList();
         _activeCount = active.Count;
-        _pendingCount = InstanceManager.GetPendingInstances().Count;
+        _offlineCount = active.Count(i => !i.IsOnline);
         _runningCount = active.Count(i => i.ServerStatus.ToString() == "Running");
     }
 

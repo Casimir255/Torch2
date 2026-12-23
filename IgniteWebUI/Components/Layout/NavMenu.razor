@@ -1,6 +1,7 @@
 @using IgniteWebUI.Services
 @using IgniteWebUI.Services.InstanceServices
 @inject InstanceManager InstanceManager
+@implements IDisposable
 
 <MudNavMenu>
     <MudNavLink Href="" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Home">Home</MudNavLink>
@@ -41,6 +42,8 @@
         }
 
     </MudNavGroup>
+
+    <MudNavLink Href="machines" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Computer">Machines</MudNavLink>
 
     <MudNavLink Href="Configs" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.SettingsApplications">Config Groups</MudNavLink>
 

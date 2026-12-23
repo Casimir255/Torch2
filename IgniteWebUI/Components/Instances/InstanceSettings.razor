@@ -1,0 +1,102 @@
+@page "/instances/{InstanceId}/settings"
+@using System.Text.Json
+@using IgniteAPI.Games
+@using IgniteAPI.Machines
+@using IgniteWebUI.Models
+@layout InstanceLayout
+@inject InstanceManager Instances
+@inject InstanceCommandService Commands
+@inject MachineRegistry Machines
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<PageTitle>Server Settings</PageTitle>
+
+<MudText Typo="Typo.h5" GutterBottom="true">Server Settings</MudText>
+
+@if (_problem != null)
+{
+    <MudAlert Severity="Severity.Error">@_problem</MudAlert>
+}
+else if (_configuration == null)
+{
+    <MudProgressCircular Indeterminate="true" />
+}
+else
+{
+    <MudStack Spacing="3" Style="max-width: 640px">
+        <MudPaper Class="pa-4" Elevation="1">
+            <MudStack Spacing="3">
+                <MudTextField @bind-Value="_configuration.Name" Label="Server name" Variant="Variant.Outlined" MaxLength="100" />
+                <ServerOptionsForm Configuration="_configuration" />
+                <SettingsForm Fields="@(_game?.Settings ?? [])" Values="_configuration.Settings" SavedSecrets="_configuration.SavedSecrets" />
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_busy" Style="align-self: flex-start">Save</MudButton>
+            </MudStack>
+        </MudPaper>
+
+        <MudPaper Class="pa-4" Elevation="1">
+            <MudText Typo="Typo.h6">Delete server</MudText>
+            <MudText Typo="Typo.body2" Class="mb-3">Removes the server and its files, including its worlds, from @_instance?.MachineName. The server has to be stopped first.</MudText>
+            <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync" Disabled="_busy">Delete server</MudButton>
+        </MudPaper>
+    </MudStack>
+}
+
+@code {
+    [Parameter] public string InstanceId { get; set; } = default!;
+
+    private TorchInstance? _instance;
+    private GameDescriptor? _game;
+    private ServerConfiguration? _configuration;
+    private string? _problem;
+    private bool _busy;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _instance = Instances.GetInstanceByID(InstanceId);
+        if (_instance == null)
+        {
+            _problem = "That server doesn't exist.";
+            return;
+        }
+
+        _game = Machines.FindGame(_instance.MachineId, _instance.GameId);
+        var result = await Machines.ExecuteAsync(_instance.MachineId, MachineOperations.GetSettings, _instance.InstanceID);
+        if (result.Success)
+            _configuration = result.Data!.Value.Deserialize<ServerConfiguration>(MachineProtocol.JsonOptions);
+        else
+            _problem = result.Message;
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        var result = await Commands.RunAsync(_instance, MachineOperations.SaveSettings, _configuration);
+        _busy = false;
+        if (!result.Success)
+            return;
+
+        Snackbar.Add(result.Message ?? "Saved.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync()
+    {
+        var parameters = new DialogParameters
+        {
+            ["Message"] = $"Delete '{_instance!.Name}' and all its files, including its worlds? This cannot be undone."
+        };
+        var dialog = await Dialogs.ShowAsync<ConfirmDialog>("Delete server", parameters);
+        if (await dialog.Result is not { Canceled: false })
+            return;
+
+        _busy = true;
+        var result = await Commands.RunAsync(_instance, MachineOperations.DeleteServer);
+        _busy = false;
+        if (result.Success)
+            Navigation.NavigateTo("/instances");
+    }
+}

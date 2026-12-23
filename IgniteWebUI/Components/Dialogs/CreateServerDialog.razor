@@ -1,0 +1,97 @@
+@using System.Text.Json
+@using IgniteAPI.Games
+@using IgniteAPI.Machines
+@inject MachineRegistry Machines
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            <MudSelect T="ConnectedMachine" Label="Machine" Variant="Variant.Outlined" Value="_machine" ValueChanged="SelectMachine"
+                       ToStringFunc="@(m => m?.Info.MachineName ?? "")">
+                @foreach (var machine in _machines)
+                {
+                    <MudSelectItem T="ConnectedMachine" Value="machine">@machine.Info.MachineName</MudSelectItem>
+                }
+            </MudSelect>
+
+            @if (_machine != null)
+            {
+                <MudSelect T="GameDescriptor" Label="Game" Variant="Variant.Outlined" Value="_game" ValueChanged="SelectGame"
+                           ToStringFunc="@(g => g?.Name ?? "")">
+                    @foreach (var game in _machine.Info.Games)
+                    {
+                        <MudSelectItem T="GameDescriptor" Value="game" Disabled="@(!game.IsAvailable)">@game.Name</MudSelectItem>
+                    }
+                </MudSelect>
+
+                @foreach (var game in _machine.Info.Games.Where(g => !g.IsAvailable))
+                {
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">@game.Name isn't available here. @game.UnavailableReason</MudText>
+                }
+            }
+
+            @if (_game != null)
+            {
+                <MudTextField @bind-Value="_configuration.Name" Label="Server name" Variant="Variant.Outlined" MaxLength="100" Immediate="true" />
+                <ServerOptionsForm Configuration="_configuration" />
+                <SettingsForm Fields="_game.Settings" Values="_configuration.Settings" />
+            }
+
+            @if (_problem != null)
+            {
+                <MudAlert Severity="Severity.Error">@_problem</MudAlert>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="CreateAsync"
+                   Disabled="@(_game == null || _busy || string.IsNullOrWhiteSpace(_configuration.Name))">
+            Create
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+
+    private List<ConnectedMachine> _machines = [];
+    private ConnectedMachine? _machine;
+    private GameDescriptor? _game;
+    private ServerConfiguration _configuration = new();
+    private string? _problem;
+    private bool _busy;
+
+    protected override void OnInitialized()
+    {
+        _machines = Machines.Machines.OrderBy(m => m.Info.MachineName).ToList();
+        SelectMachine(_machines.FirstOrDefault());
+    }
+
+    private void SelectMachine(ConnectedMachine? machine)
+    {
+        _machine = machine;
+        SelectGame(machine?.Info.Games.FirstOrDefault(g => g.IsAvailable));
+    }
+
+    private void SelectGame(GameDescriptor? game)
+    {
+        _game = game;
+        _problem = null;
+        _configuration = new ServerConfiguration { Name = _configuration.Name };
+    }
+
+    private async Task CreateAsync()
+    {
+        _busy = true;
+        _problem = null;
+        var result = await Machines.ExecuteAsync(_machine!.Id, MachineOperations.CreateServer,
+            payload: new CreateServerRequest { GameId = _game!.Id, Configuration = _configuration });
+        _busy = false;
+
+        if (result.Success)
+            Dialog.Close(DialogResult.Ok(result.Data!.Value.Deserialize<ServerSnapshot>(MachineProtocol.JsonOptions)!.Id));
+        else
+            _problem = result.Message;
+    }
+}

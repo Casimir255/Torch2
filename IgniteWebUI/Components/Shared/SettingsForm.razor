@@ -1,0 +1,104 @@
+@using System.Text.Json
+@using IgniteAPI.Games
+
+@* Draws the fields that a game describes, so new games need no form of their own. *@
+<MudStack Spacing="3">
+    @foreach (var group in Fields.GroupBy(f => f.Group))
+    {
+        @if (group.Key.Length > 0)
+        {
+            <MudText Typo="Typo.subtitle1" Class="mt-2">@group.Key</MudText>
+        }
+
+        @foreach (var field in group)
+        {
+            @switch (field.Type)
+            {
+                case SettingType.Boolean:
+                    <MudStack Spacing="0" @key="field.Key">
+                        <MudSwitch T="bool" Label="@field.Label" Color="Color.Primary"
+                                   Value="@(Get(field).ValueKind == JsonValueKind.True)" ValueChanged="v => Set(field, v)" />
+                        @if (field.Description.Length > 0)
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">@field.Description</MudText>
+                        }
+                    </MudStack>
+                    break;
+
+                case SettingType.Integer or SettingType.Port or SettingType.Decimal:
+                    <MudNumericField @key="field.Key" T="decimal?" Label="@field.Label" HelperText="@field.Description" Required="@field.Required"
+                                     Variant="Variant.Outlined" Min="@Limit(field.Min, field.Type == SettingType.Port ? 1 : null)"
+                                     Max="@Limit(field.Max, field.Type == SettingType.Port ? 65535 : null)"
+                                     Format="@(field.Type == SettingType.Decimal ? null : "0")"
+                                     Value="@Number(Get(field))" ValueChanged="v => Set(field, v)" />
+                    break;
+
+                case SettingType.Choice:
+                    <MudSelect @key="field.Key" T="string" Label="@field.Label" HelperText="@field.Description" Required="@field.Required"
+                               Variant="Variant.Outlined" Value="@Text(Get(field))" ValueChanged="v => Set(field, v)">
+                        @foreach (var option in field.Options)
+                        {
+                            <MudSelectItem T="string" Value="@option">@option</MudSelectItem>
+                        }
+                    </MudSelect>
+                    break;
+
+                case SettingType.Secret:
+                    <MudTextField @key="field.Key" T="string" Label="@field.Label" InputType="InputType.Password" Variant="Variant.Outlined" Clearable="true"
+                                  HelperText="@(SavedSecrets.Contains(field.Key) && !Values.ContainsKey(field.Key) ? "Saved. Leave empty to keep it." : field.Description)"
+                                  UserAttributes="@(new() { ["autocomplete"] = "new-password" })"
+                                  Value="@Text(Get(field))" ValueChanged="v => SetSecret(field, v)" />
+                    @if (SavedSecrets.Contains(field.Key))
+                    {
+                        <MudCheckBox T="bool" Label="Remove the saved value" Dense="true"
+                                     Value="@(Values.TryGetValue(field.Key, out var secret) && Text(secret) == "")" ValueChanged="v => RemoveSecret(field, v)" />
+                    }
+                    break;
+
+                default:
+                    <MudTextField @key="field.Key" T="string" Label="@field.Label" HelperText="@field.Description" Required="@field.Required"
+                                  Variant="Variant.Outlined" Lines="@(field.Type == SettingType.MultilineText ? 5 : 1)"
+                                  Value="@Text(Get(field))" ValueChanged="v => Set(field, v)" />
+                    break;
+            }
+        }
+    }
+</MudStack>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<SettingField> Fields { get; set; } = [];
+
+    /// <summary>Filled in and changed by the form.</summary>
+    [Parameter, EditorRequired] public Dictionary<string, JsonElement> Values { get; set; } = [];
+
+    [Parameter] public IReadOnlyCollection<string> SavedSecrets { get; set; } = [];
+
+    private JsonElement Get(SettingField field) =>
+        Values.TryGetValue(field.Key, out var value) ? value
+        : field.Type != SettingType.Secret && field.Default is { } standard ? standard
+        : default;
+
+    private void Set<T>(SettingField field, T value) => Values[field.Key] = JsonSerializer.SerializeToElement(value);
+
+    private void SetSecret(SettingField field, string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+            Values.Remove(field.Key);
+        else
+            Set(field, value);
+    }
+
+    private void RemoveSecret(SettingField field, bool remove)
+    {
+        if (remove)
+            Set(field, "");
+        else
+            Values.Remove(field.Key);
+    }
+
+    private static string Text(JsonElement value) => value.ValueKind == JsonValueKind.String ? value.GetString()! : "";
+
+    private static decimal? Number(JsonElement value) => value.ValueKind == JsonValueKind.Number ? value.GetDecimal() : null;
+
+    private static decimal? Limit(double? limit, decimal? otherwise) => limit is { } value ? (decimal)value : otherwise;
+}
