@@ -1,0 +1,8 @@
+<Project>
+  <!-- Only for building the skills' examples in this repository, against its own library. People who copy an example
+       don't get this file, and use the project as it is. -->
+  <ItemGroup>
+    <Reference Remove="Torch2.PluginsAPI" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\Torch2.PluginsAPI\Torch2.PluginsAPI.csproj" Private="false" />
+  </ItemGroup>
+</Project>

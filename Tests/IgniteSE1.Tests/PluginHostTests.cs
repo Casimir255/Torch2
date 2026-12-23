@@ -70,6 +70,44 @@ namespace IgniteSE1.Tests
             Assert.Equal(2, _game.Chat.Count);
         }
 
+        /// <summary>
+        /// Verifies the example that agents copy from skills/torch2-plugin: it loads, takes settings from the website,
+        /// answers commands and shows its page. When this has to change, the text of the skill probably has to as well.
+        /// </summary>
+        [Fact]
+        public async Task SkillExample_LoadsWithoutWarnings_AndDoesWhatTheSkillSays()
+        {
+            const string id = "reminders";
+            var assembly = typeof(RemindersPlugin.RemindersPlugin).Assembly.Location;
+            var host = await StartAsync(new PluginToLoad { Id = id, Name = "Reminders", Version = "1.0.0", Assembly = assembly });
+            var report = Assert.Single(host.Reports);
+            Assert.Null(report.Problem);
+            host.WorldLoaded();
+
+            host.SaveSettings(Settings(id, ("message", "Hello"), ("minutes", 5)));
+            Assert.Throws<PluginException>(() => host.SaveSettings(Settings(id, ("minutes", 0))));
+            Assert.True(host.ChatReceived(Bob, "!reminder next", "Global"));
+            Assert.Contains("The next reminder comes at", _game.Chat.Single());
+            Assert.True(host.ChatReceived(Bob, "!reminder send", "Global"));
+            Assert.Contains("aren't allowed", _game.Chat.Last());
+            Assert.Equal("Sent.", await host.RunConsoleCommandAsync("reminder send"));
+            Assert.Equal("everyone: Hello", _game.Chat.Last());
+
+            var page = await host.OpenPageAsync(new PageRequest { PluginId = id, PageId = "RemindersPage" });
+            Assert.Equal("Reminders", page.Title);
+            host.SaveSettings(Settings(id, ("message", "")));
+            Assert.Contains("There is no message", await host.RunConsoleCommandAsync("reminder send"));
+            host.WorldClosing();
+            host.Close();
+
+            // The build of the example also makes the package that people upload.
+            var root = new DirectoryInfo(AppContext.BaseDirectory);
+            while (!Directory.Exists(Path.Combine(root.FullName, "skills")))
+                root = root.Parent!;
+            using var package = File.OpenRead(Path.Combine(root.FullName, "skills", "torch2-plugin", "assets", "RemindersPlugin", "bin", "RemindersPlugin.zip"));
+            Assert.Equal(id, PluginPackage.Read(package).Id);
+        }
+
         /// <summary>Verifies ranks, arguments and answers of commands in the game's chat, and that others don't see them.</summary>
         [Fact]
         public async Task ChatCommands_CheckRank_AndAnswerTheirCaller()

@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Examples\WelcomePlugin\Server\WelcomePlugin.csproj" />
+    <ProjectReference Include="..\..\skills\torch2-plugin\assets\RemindersPlugin\RemindersPlugin.csproj" />
     <ProjectReference Include="..\..\IgniteSE1\IgniteSE1.csproj" />
   </ItemGroup>
 
