@@ -17,8 +17,7 @@ internal static class SE1Features
                 new() { Id = "list", Name = "Refresh worlds" },
                 new() { Id = "custom", Name = "Refresh world templates" },
                 new() { Id = "create", Name = "Create world", Inputs = [Text("worldname", "World name", true), Text("template", "Template")] },
-                new() { Id = "delete", Name = "Delete world", IsDestructive = true, Inputs = [Text("worldname", "World name", true)] },
-                new() { Id = "setmodlist", Name = "Link a mod list", Inputs = [Text("worldname", "World name", true), Text("modlistname", "Mod list")] }
+                new() { Id = "delete", Name = "Delete world", IsDestructive = true, Inputs = [Text("worldname", "World name", true)] }
             ]
         }, "config.worlds"),
 

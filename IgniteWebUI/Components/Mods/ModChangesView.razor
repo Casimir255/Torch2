@@ -1,0 +1,30 @@
+@using IgniteAPI.Games
+@using IgniteWebUI.Services.ModServices
+
+@* Shows what a world gains and loses, before the user agrees to it. *@
+@if (!Changes.Any)
+{
+    <MudText Class="mud-text-secondary" Typo="Typo.body2">The world already has these mods.</MudText>
+}
+else
+{
+    <MudStack Spacing="1">
+        @if (Changes.Added.Count > 0)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Success">Adds @Changes.Added.Count: @Names(Changes.Added)</MudText>
+        }
+        @if (Changes.Removed.Count > 0)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Error">Removes @Changes.Removed.Count: @Names(Changes.Removed)</MudText>
+        }
+    </MudStack>
+}
+
+@code {
+    private const int Shown = 5;
+
+    [Parameter, EditorRequired] public ModChanges Changes { get; set; } = default!;
+
+    private static string Names(List<ModReference> mods) =>
+        string.Join(", ", mods.Take(Shown).Select(m => m.Name.Length > 0 ? m.Name : m.Id)) + (mods.Count > Shown ? $" and {mods.Count - Shown} more" : "");
+}

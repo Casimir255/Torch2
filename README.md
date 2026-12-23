@@ -54,6 +54,14 @@ A server has one set of settings and one active world, which you choose on its *
 
 Settings of the game itself, such as the administrators or the message of the day, are used from the next start. The game keeps them in `Config/SpaceEngineers-Dedicated.cfg` in the server's data folder.
 
+### Mod lists
+
+Make a list once on the **Mod lists** page and use it for any world on any server. Paste workshop links, IDs or a whole collection to fill it, or start from the mods a world already has. Lists can be duplicated, merged and copied from.
+
+- A world gets a copy of the list's mods. They go into the world the next time its server starts, in the order of the list.
+- Editing a list doesn't change any world. The worlds that use it are marked, and you choose when to update them.
+- Removing a mod also removes everything in the world that was built with it.
+
 #### Updating from a version with profiles
 
 Stop your servers, then update the website, the manager and the `IgniteSE1` copy in `Hosts/SE1` together. When the manager starts, it converts each server once:

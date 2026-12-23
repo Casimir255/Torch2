@@ -112,7 +112,7 @@ namespace IgniteSE1.Tests
 
         /// <summary>Verifies that every command behind the website's Worlds page passes the check.</summary>
         [Theory]
-        [InlineData("config.worlds", "list", "custom", "create", "delete", "setmodlist")]
+        [InlineData("config.worlds", "list", "custom", "create", "delete")]
         public void Website_MayRunItsOwnCommands(string group, params string[] names)
         {
             var (commands, _) = Build(typeof(WorldCommands));

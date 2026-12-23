@@ -1,6 +1,5 @@
 using IgniteAPI.Games;
 using IgniteAPI.Models.Configs;
-using IgniteAPI.Models.Schema;
 using IgniteAPI.Models.SE1;
 using InstanceUtils.Services;
 using InstanceUtils.Services.WebPanel;
@@ -88,6 +87,9 @@ namespace IgniteSE1.Services
             if (!SE1ServerFolder.IsWorld(WorldPath(world)) && !TryCreateFirstWorld(world))
                 return false;
 
+            if (!TryApplyMods(world))
+                return false;
+
             settings.WorldName = world;
             settings.LoadWorld = WorldPath(world);
             settings.IgnoreLastSession = true; // The game would prefer the world it had last time.
@@ -160,6 +162,25 @@ namespace IgniteSE1.Services
             }
         }
 
+        /// <summary>
+        /// Puts the mods chosen on the website into the world. When that fails the server doesn't start, because
+        /// loading a world without its mods removes everything that was built with them.
+        /// </summary>
+        private bool TryApplyMods(string world)
+        {
+            try
+            {
+                if (new SE1WorldMods(_configs.Folder).Apply(world) is int count)
+                    _logger.Info($"The world '{world}' now uses the {count} mod(s) that were chosen for it.");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.Error(ex, $"The mods chosen for '{world}' couldn't be put into the world, so the server doesn't start: {ex.Message}");
+                return false;
+            }
+        }
+
         #endregion
 
         #region Worlds
@@ -196,25 +217,12 @@ namespace IgniteSE1.Services
             {
                 var di = new DirectoryInfo(worldPath);
 
-                string linkedModList = string.Empty;
-                string metadataFile = Path.Combine(worldPath, ".modlist");
-                if (File.Exists(metadataFile))
-                {
-                    try
-                    {
-                        var meta = JsonSerializer.Deserialize<WorldModListMetadata>(File.ReadAllText(metadataFile));
-                        linkedModList = meta?.ModListName ?? string.Empty;
-                    }
-                    catch { }
-                }
-
                 worlds.Add(new WorldInfo
                 {
                     Name = di.Name,
                     CreatedUtc = di.CreationTimeUtc,
                     LastUpdatedUtc = di.LastWriteTimeUtc,
-                    SessionDirectoryPath = worldPath,
-                    LinkedModList = linkedModList
+                    SessionDirectoryPath = worldPath
                 });
             }
 
@@ -371,6 +379,7 @@ namespace IgniteSE1.Services
 
                 // Delete the directory and all contents
                 Directory.Delete(dir, true);
+                new SE1WorldMods(_configs.Folder).Forget(world.Name);
 
                 // Remove from in-memory list
                 _worlds.Remove(world);

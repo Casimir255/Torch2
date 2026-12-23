@@ -1,0 +1,57 @@
+@using IgniteWebUI.Models.DTOs
+
+@* Asks for the name and description of a mod list, to create, rename or copy one. *@
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            @if (Hint.Length > 0)
+            {
+                <MudText Class="mud-text-secondary" Typo="Typo.body2">@Hint</MudText>
+            }
+            <MudTextField @bind-Value="_name" Label="Name" Variant="Variant.Outlined" AutoFocus="true" MaxLength="255" Immediate="true"
+                          Error="@(_error != null)" ErrorText="@_error" />
+            <MudTextField @bind-Value="_description" Label="Description (optional)" Variant="Variant.Outlined" Lines="2" MaxLength="1000" />
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="MudDialog.Cancel">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SubmitAsync" Disabled="@(_busy || string.IsNullOrWhiteSpace(_name))">@ConfirmText</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] public IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public string Name { get; set; } = "";
+    [Parameter] public string Description { get; set; } = "";
+    [Parameter] public string Hint { get; set; } = "";
+    [Parameter] public string ConfirmText { get; set; } = "Save";
+
+    /// <summary>Does the work. A failure shows in the dialog, so nothing has to be typed again.</summary>
+    [Parameter, EditorRequired] public Func<CreateModListRequest, Task> Submit { get; set; } = default!;
+
+    private string _name = "";
+    private string _description = "";
+    private string? _error;
+    private bool _busy;
+
+    protected override void OnInitialized() => (_name, _description) = (Name, Description);
+
+    private async Task SubmitAsync()
+    {
+        _busy = true;
+        try
+        {
+            await Submit(new CreateModListRequest { Name = _name, Description = _description ?? "" });
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

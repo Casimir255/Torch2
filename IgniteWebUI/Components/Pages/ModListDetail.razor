@@ -1,228 +1,295 @@
+@page "/mods/{Id:int}"
 @page "/mods/{ModListName}"
-@using IgniteWebUI.Models.DTOs
-@using IgniteWebUI.Components.Dialogs
+@using IgniteAPI.Games
 @using IgniteWebUI.Components.Mods
+@using IgniteWebUI.Models.DTOs
 @using IgniteWebUI.Services.ModServices
+@implements IDisposable
 @inject IModsService ModsService
+@inject WorldModsService Worlds
+@inject MachineRegistry Machines
 @inject ISnackbar Snackbar
 @inject IDialogService Dialogs
 @inject NavigationManager Navigation
 
-<PageTitle>@(CurrentModList?.Name ?? "Mod List") - Mods Management</PageTitle>
+<PageTitle>@(_list?.Name ?? "Mod list")</PageTitle>
 
-<MudContainer MaxWidth="MaxWidth.Large">
-    <MudStack Spacing="4" Class="mt-4">
-        <!-- Header Section -->
-        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mb-2">
-            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack" OnClick="@(() => Navigation.NavigateTo("/mods"))">
-                Back to Lists
-            </MudButton>
-            @if (CurrentModList != null)
+<MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.ArrowBack" Href="/mods" Class="mb-2">Mod lists</MudButton>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" />
+}
+else if (_list == null)
+{
+    <MudAlert Severity="Severity.Error">This mod list doesn't exist.</MudAlert>
+}
+else
+{
+    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+        <MudText Typo="Typo.h3">@_list.Name</MudText>
+        <MudSpacer />
+        <MudTooltip Text="Get the latest titles, pictures and sizes from Steam">
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh" OnClick="RefreshAsync"
+                       Disabled="@(_refreshing || _list.Mods.All(m => m.Source != ModSources.SteamWorkshop))">@(_refreshing ? "Refreshing" : "Refresh details")</MudButton>
+        </MudTooltip>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddAsync">Add mods</MudButton>
+    </MudStack>
+    @if (!string.IsNullOrEmpty(_list.Description))
+    {
+        <MudText Class="mud-text-secondary" Typo="Typo.body2">@_list.Description</MudText>
+    }
+
+    <MudPaper Elevation="1" Class="pa-4 my-4">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+            <MudText Typo="Typo.h6">Used by</MudText>
+            <MudSpacer />
+            @if (Behind.Count > 0)
             {
-                <MudText Typo="Typo.h3" GutterBottom="false" Class="flex-grow-1">@CurrentModList.Name</MudText>
-                @if (CurrentModList.Mods.Any(m => m.Source == "SteamWorkshop"))
-                {
-                    <MudButton Variant="Variant.Outlined"
-                               Color="Color.Secondary"
-                               StartIcon="@Icons.Material.Filled.Refresh"
-                               OnClick="@(() => ShowRefreshMetadataDialog())">
-                        Refresh Metadata
-                    </MudButton>
-                }
-                <MudButton Variant="Variant.Filled"
-                           Color="Color.Primary"
-                           StartIcon="@Icons.Material.Filled.Add"
-                           OnClick="@(() => ShowAddModDialog())">
-                    Add Mod
+                <MudButton Variant="Variant.Filled" Color="Color.Warning" Size="Size.Small" StartIcon="@Icons.Material.Filled.Sync" OnClick="() => UseAsync(Behind, true)">
+                    Update @(Behind.Count == 1 ? "1 world" : $"{Behind.Count} worlds")
                 </MudButton>
             }
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Dns" Disabled="@(_usage == null)"
+                       OnClick="() => UseAsync(_usage!.Worlds.Where(w => !w.Uses(_list)).ToList(), false)">Use on more servers</MudButton>
         </MudStack>
-
-        <!-- Loading or No Data -->
-        @if (IsLoading)
+        @if (_usage == null)
         {
             <MudProgressLinear Indeterminate="true" />
-            <MudStack AlignItems="AlignItems.Center" Justify="Justify.Center" Style="min-height: 200px;">
-                <MudCircularProgress IsIndeterminate="true" />
-            </MudStack>
         }
-        else if (CurrentModList == null)
+        else if (Users.Count == 0)
         {
-            <MudAlert Severity="Severity.Error">
-                Mod list not found.
-            </MudAlert>
+            <MudText Class="mud-text-secondary" Typo="Typo.body2">No server uses this list yet.</MudText>
         }
         else
         {
-            <!-- Info Section -->
-            <MudCard Elevation="1">
-                <MudCardContent>
-                    @if (!string.IsNullOrEmpty(CurrentModList.Description))
-                    {
-                        <MudText Typo="Typo.body2" Class="mb-3">@CurrentModList.Description</MudText>
-                    }
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">
-                        Created: @CurrentModList.CreatedAt.ToString("g") | Total Mods: @CurrentModList.Mods.Count
-                    </MudText>
-                </MudCardContent>
-            </MudCard>
-
-            <!-- Search Bar -->
-            <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
-                <MudTextField T="string"
-                              Value="SearchQuery"
-                              ValueChanged="@((string value) => { SearchQuery = value; StateHasChanged(); })"
-                              Placeholder="Search mods by name, description, or tags..."
-                              Variant="Variant.Outlined"
-                              Adornment="Adornment.Start"
-                                  AdornmentIcon="@Icons.Material.Filled.Search"
-                                  AdornmentColor="Color.Default"
-                              Style="flex: 1;" />
-            </MudStack>
-
-            <!-- Mods List -->
-            @if (FilteredMods.Count == 0)
+            @foreach (var world in Users)
             {
-                @if (CurrentModList.Mods.Count == 0)
-                {
-                    <MudAlert Severity="Severity.Info">
-                        No mods added to this list yet. Click "Add Mod" to get started!
-                    </MudAlert>
-                }
-                else
-                {
-                    <MudAlert Severity="Severity.Info">
-                        No mods match your search criteria.
-                    </MudAlert>
-                }
-            }
-            else
-            {
-                <MudStack Spacing="1">
-                    @foreach (var mod in FilteredMods)
-                    {
-                        <ModCard Mod="@mod" OnRemove="@(async () => await DeleteMod(mod.Id))" />
-                    }
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mt-1">
+                    <MudLink Href="@($"/instances/{world.Server.InstanceID}/worlds")">@world.Server.Name</MudLink>
+                    <MudText Typo="Typo.body2">@world.Mods.World</MudText>
+                    <WorldModStateChip State="WorldModsService.GetState(world.Mods, _list)" Server="world.Server" />
                 </MudStack>
             }
         }
-    </MudStack>
-</MudContainer>
-
-@code {
-    [Parameter]
-    public string ModListName { get; set; }
-
-    private ModListDto CurrentModList = new();
-    private bool IsLoading = true;
-    private string SearchQuery = string.Empty;
-
-    protected override async Task OnInitializedAsync()
-    {
-        await LoadModList();
-    }
-
-    private async Task LoadModList()
-    {
-        try
+        @if (_usage?.Unreachable.Count > 0)
         {
-            IsLoading = true;
-            CurrentModList = await ModsService.GetModListByNameAsync(Uri.UnescapeDataString(ModListName));
+            <MudText Class="mud-text-secondary" Typo="Typo.caption">Can't be reached: @string.Join(", ", _usage.Unreachable)</MudText>
         }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"Error loading mod list: {ex.Message}", Severity.Error);
-        }
-        finally
-        {
-            IsLoading = false;
-        }
-    }
+    </MudPaper>
 
-    private void ClearSearch()
+    @if (_list.Mods.Count == 0)
     {
-        SearchQuery = string.Empty;
+        <MudAlert Severity="Severity.Info">This list is empty. Choose "Add mods" and paste workshop links, IDs or a whole collection.</MudAlert>
     }
-
-    private List<ModDto> FilteredMods
+    else
     {
-        get
-        {
-            if (CurrentModList?.Mods == null)
-                return new List<ModDto>();
-
-            if (string.IsNullOrWhiteSpace(SearchQuery))
-                return CurrentModList.Mods;
-
-            var query = SearchQuery.ToLower();
-            return CurrentModList.Mods
-                .Where(m => m.Name.ToLower().Contains(query) ||
-                           (m.Title != null && m.Title.ToLower().Contains(query)) ||
-                           (m.Description != null && m.Description.ToLower().Contains(query)) ||
-                           (m.Tags != null && m.Tags.ToLower().Contains(query)))
-                .ToList();
-        }
-    }
-
-    private async Task ShowAddModDialog()
-    {
-        var parameters = new DialogParameters
-        {
-            { "ModList", CurrentModList },
-            { "ModsService", ModsService }
-        };
-        var dialog = await Dialogs.ShowAsync<AddModDialog>("Add Mod", parameters);
-        var result = await dialog.Result;
-
-        if (!result.Canceled)
-        {
-            await LoadModList();
-        }
-    }
-
-    private async Task DeleteMod(int modId)
-    {
-        var confirmed = await Dialogs.ShowMessageBoxAsync(
-            "Delete Mod",
-            "Are you sure you want to remove this mod?",
-            yesText: "Delete",
-            cancelText: "Cancel");
-
-        if (confirmed == true)
-        {
-            try
-            {
-                var success = await ModsService.RemoveModAsync(modId);
-                if (success)
+        <MudTable T="ModDto" Items="Shown" Elevation="1" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm" MultiSelection="true" @bind-SelectedItems="_selected" Comparer="ById">
+            <ToolBarContent>
+                @if (_selected.Count > 0)
                 {
-                    Snackbar.Add("Mod removed successfully", Severity.Success);
-                    await LoadModList();
+                    <MudText Class="mr-4">@_selected.Count selected</MudText>
+                    <MudButton StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="CopySelectedAsync">Copy to another list</MudButton>
+                    <MudButton StartIcon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="() => RemoveAsync(_selected)">Remove</MudButton>
                 }
                 else
                 {
-                    Snackbar.Add("Failed to remove mod", Severity.Error);
+                    <MudTextField @bind-Value="_search" Placeholder="@($"Search {_list.Mods.Count} mods")" Immediate="true" Clearable="true" Adornment="Adornment.Start"
+                                  AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Text" Style="max-width: 360px" />
+                    <MudSpacer />
+                    <MudText Class="mud-text-secondary" Typo="Typo.caption">@FormatSize(_list.Mods.Sum(m => SizeOf(m)))</MudText>
                 }
-            }
-            catch (Exception ex)
-            {
-                Snackbar.Add($"Error removing mod: {ex.Message}", Severity.Error);
-            }
-        }
+            </ToolBarContent>
+            <HeaderContent>
+                <MudTh>Load order</MudTh>
+                <MudTh>Mod</MudTh>
+                <MudTh>Size</MudTh>
+                <MudTh>Updated</MudTh>
+                <MudTh></MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                @{ var place = _list.Mods.IndexOf(context); }
+                <MudTd DataLabel="Load order">
+                    <MudStack Row="true" Spacing="0" AlignItems="AlignItems.Center">
+                        <MudText Typo="Typo.body2" Style="min-width: 28px">@(place + 1)</MudText>
+                        <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small" aria-label="Move up" Disabled="@(place == 0)" OnClick="() => MoveAsync(context, -1)" />
+                        <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small" aria-label="Move down" Disabled="@(place == _list.Mods.Count - 1)" OnClick="() => MoveAsync(context, 1)" />
+                    </MudStack>
+                </MudTd>
+                <MudTd DataLabel="Mod">
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3">
+                        @if (!string.IsNullOrEmpty(context.PreviewUrl))
+                        {
+                            <img src="@context.PreviewUrl" alt="" loading="lazy" style="width: 64px; height: 36px; object-fit: cover; border-radius: 4px" />
+                        }
+                        else
+                        {
+                            <MudIcon Class="mud-text-secondary" Icon="@Icons.Material.Filled.Extension" Style="width: 64px" />
+                        }
+                        <div>
+                            @if (string.IsNullOrEmpty(context.Url))
+                            {
+                                <MudText>@context.DisplayName</MudText>
+                            }
+                            else
+                            {
+                                <MudLink Href="@context.Url" Target="_blank" rel="noopener noreferrer">@context.DisplayName</MudLink>
+                            }
+                            <MudText Class="mud-text-secondary" Typo="Typo.caption" Style="display: block">
+                                @(context.Source == ModSources.ModIO ? "mod.io" : "Steam") @context.ModId
+                            </MudText>
+                        </div>
+                    </MudStack>
+                </MudTd>
+                <MudTd DataLabel="Size">@FormatSize(SizeOf(context))</MudTd>
+                <MudTd DataLabel="Updated">@(context.TimeUpdated > 0 ? DateTimeOffset.FromUnixTimeSeconds(context.TimeUpdated).LocalDateTime.ToString("d") : "")</MudTd>
+                <MudTd Style="text-align: right">
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" aria-label="@($"Remove {context.DisplayName}")" OnClick="() => RemoveAsync([context])" />
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>No mod matches your search.</NoRecordsContent>
+        </MudTable>
+    }
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    /// <summary>From addresses of older versions, which had the list's name in them.</summary>
+    [Parameter] public string? ModListName { get; set; }
+
+    private static readonly IEqualityComparer<ModDto> ById = EqualityComparer<ModDto>.Create((a, b) => a?.Id == b?.Id, m => m.Id);
+
+    private ModListDto? _list;
+    private ServerWorlds? _usage;
+    private HashSet<ModDto> _selected = new(ById);
+    private string _search = "";
+    private bool _loading = true;
+    private bool _refreshing;
+
+    private List<ServerWorld> Users => _usage?.Worlds.Where(w => w.Uses(_list!)).ToList() ?? [];
+
+    private List<ServerWorld> Behind => Users.Where(w => WorldModsService.NeedsUpdate(w.Mods, _list!)).ToList();
+
+    private IEnumerable<ModDto> Shown => string.IsNullOrWhiteSpace(_search) ? _list!.Mods
+        : _list!.Mods.Where(m => m.DisplayName.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase) || m.ModId == _search.Trim());
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await ReloadAsync();
+        _loading = false;
     }
 
-    private async Task ShowRefreshMetadataDialog()
+    // Asking every machine can take a while, so the mods show first.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (!firstRender)
+            return;
+
+        Machines.Changed += OnMachinesChanged;
+        await LoadUsageAsync();
+    }
+
+    private void OnMachinesChanged() => InvokeAsync(LoadUsageAsync);
+
+    private async Task LoadUsageAsync()
+    {
+        _usage = await Worlds.LoadAllAsync();
+        StateHasChanged();
+    }
+
+    private async Task ReloadAsync()
+    {
+        try
+        {
+            _list = _list != null ? await ModsService.GetModListByIdAsync(_list.Id)
+                : ModListName != null ? await ModsService.GetModListByNameAsync(ModListName)
+                : await ModsService.GetModListByIdAsync(Id);
+        }
+        catch (KeyNotFoundException)
+        {
+            _list = null;
+        }
+
+        _selected = new(ById);
+    }
+
+    private async Task<DialogResult?> ShowAsync<TDialog>(string title, DialogParameters parameters) where TDialog : IComponent
+    {
+        var dialog = await Dialogs.ShowAsync<TDialog>(title, parameters, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        return await dialog.Result is { Canceled: false } result ? result : null;
+    }
+
+    private async Task AddAsync()
+    {
+        await ShowAsync<AddModsDialog>($"Add mods to '{_list!.Name}'", new() { ["List"] = _list });
+        await ReloadAsync();
+    }
+
+    private async Task MoveAsync(ModDto mod, int steps)
+    {
+        await ModsService.MoveModAsync(mod.Id, steps);
+        await ReloadAsync();
+    }
+
+    private async Task RemoveAsync(IReadOnlyCollection<ModDto> mods)
+    {
+        var what = mods.Count == 1 ? $"'{mods.First().DisplayName}'" : $"{mods.Count} mods";
         var parameters = new DialogParameters
         {
-            { "ModListId", CurrentModList.Id }
+            ["Message"] = $"Remove {what} from this list?" + (Users.Count > 0 ? " Worlds that use the list keep it until you update them." : ""),
+            ["ConfirmText"] = "Remove"
         };
-        var dialog = await Dialogs.ShowAsync<RefreshMetadataDialog>("Refresh Metadata", parameters);
-        var result = await dialog.Result;
+        if (await ShowAsync<ConfirmDialog>("Remove from list", parameters) == null)
+            return;
 
-        if (result.Data is true || !result.Canceled)
-        {
-            await Task.Delay(500);
-            await LoadModList();
-        }
+        await ModsService.RemoveModsAsync([.. mods.Select(m => m.Id)]);
+        await ReloadAsync();
     }
+
+    private async Task CopySelectedAsync()
+    {
+        var lists = (await ModsService.GetAllModListsAsync()).Where(l => l.Id != _list!.Id).OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        if (lists.Count == 0)
+        {
+            Snackbar.Add("There is no other list to copy to.", Severity.Info);
+            return;
+        }
+
+        if (await ShowAsync<ChooseModListDialog>($"Copy {_selected.Count} mod(s) to", new() { ["Lists"] = lists }) is not { Data: ModListDto target })
+            return;
+
+        var added = await ModsService.CopyModsAsync([.. _selected.Select(m => m.Id)], target.Id);
+        var known = _selected.Count - added;
+        Snackbar.Add($"Copied {added} mod(s) to '{target.Name}'." + (known > 0 ? $" It already had {known}." : ""), Severity.Success);
+        _selected = new(ById);
+    }
+
+    private async Task UseAsync(List<ServerWorld> worlds, bool chooseAll)
+    {
+        var title = chooseAll ? $"Update the worlds that use '{_list!.Name}'" : $"Use '{_list!.Name}' on";
+        if (await ShowAsync<UseModListDialog>(title, new() { ["List"] = _list, ["Choices"] = worlds, ["ChooseAll"] = chooseAll }) is { Data: true })
+            await LoadUsageAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        _refreshing = true;
+        var updated = await ModsService.RefreshSteamMetadataAsync(_list!.Id);
+        _refreshing = false;
+        Snackbar.Add(updated ? "The details are up to date." : "Steam didn't answer. Try again later.", updated ? Severity.Success : Severity.Warning);
+        await ReloadAsync();
+    }
+
+    private static long SizeOf(ModDto mod) => long.TryParse(mod.FileSize, out var size) ? size : 0;
+
+    private static string FormatSize(long bytes) => bytes switch
+    {
+        0 => "",
+        < 1024 * 1024 => $"{bytes / 1024d:0} KB",
+        < 1024L * 1024 * 1024 => $"{bytes / 1024d / 1024:0.0} MB",
+        _ => $"{bytes / 1024d / 1024 / 1024:0.0} GB"
+    };
+
+    public void Dispose() => Machines.Changed -= OnMachinesChanged;
 }

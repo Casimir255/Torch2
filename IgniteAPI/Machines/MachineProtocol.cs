@@ -48,6 +48,8 @@ namespace IgniteAPI.Machines
         public const string GetSettings = "server.settings.get";
         public const string SaveSettings = "server.settings.save";
         public const string InvokeFeature = "server.feature";
+        public const string GetMods = "server.mods.get";
+        public const string SetMods = "server.mods.set";
 
         public const string GetBackups = "backups.get";
         public const string CreateBackup = "backups.create";

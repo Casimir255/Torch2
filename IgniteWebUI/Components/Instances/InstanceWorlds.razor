@@ -4,14 +4,20 @@
 @using IgniteAPI.Machines
 @using IgniteAPI.Models.Configs
 @using IgniteWebUI.Components.Dialogs
+@using IgniteWebUI.Components.Mods
 @using IgniteWebUI.Models
+@using IgniteWebUI.Models.DTOs
+@using IgniteWebUI.Services.ModServices
 @layout InstanceLayout
+@implements IDisposable
 
 @inject InstanceManager InstanceManager
 @inject InstanceCommandService CommandService
 @inject IDialogService DialogService
 @inject MachineRegistry Machines
 @inject ISnackbar Snackbar
+@inject IModsService ModLists
+@inject WorldModsService Worlds
 
 <PageTitle>Instance Worlds</PageTitle>
 @if (_instance is null || _instance.WorldInfos is null)
@@ -39,7 +45,7 @@
         <HeaderContent>
             <MudTh>World</MudTh>
             <MudTh>Status</MudTh>
-            <MudTh>Mod List</MudTh>
+            <MudTh>Mods</MudTh>
             <MudTh>Created</MudTh>
             <MudTh>Last Modified</MudTh>
             <MudTh></MudTh>
@@ -65,26 +71,22 @@
 
             <MudTd>
                 <MudStack Row Spacing="1" AlignItems="AlignItems.Center">
-                    @if (!string.IsNullOrEmpty(context.LinkedModList))
+                    @if (Mods(context) is { } world)
                     {
-                        <MudChip T="string" Color="Color.Info" Variant="Variant.Filled" Size="Size.Small">
-                            @context.LinkedModList
-                        </MudChip>
+                        var list = WorldModsService.FindList(world.Mods, _lists);
+                        @if (list != null)
+                        {
+                            <MudLink Href="@($"/mods/{list.Id}")">@list.Name</MudLink>
+                        }
+                        else
+                        {
+                            <MudText Class="mud-text-secondary" Typo="Typo.body2">
+                                @(world.Mods.ModListName.Length > 0 ? world.Mods.ModListName : world.Mods.Installed is { Count: > 0 } mods ? $"{mods.Count} mods, no list" : "None")
+                            </MudText>
+                        }
+                        <WorldModStateChip State="WorldModsService.GetState(world.Mods, list)" Server="_instance" />
+                        <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => ChooseModsAsync(world)">Change</MudButton>
                     }
-                    else
-                    {
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">
-                            None
-                        </MudText>
-                    }
-
-                    <MudButton Variant="Variant.Text"
-                               Color="Color.Primary"
-                               Size="Size.Small"
-                               StartIcon="@Icons.Material.Filled.Edit"
-                               OnClick="() => OpenLinkModListDialog(context)">
-                        Link
-                    </MudButton>
                 </MudStack>
             </MudTd>
 
@@ -129,12 +131,17 @@
 
     [Parameter] public string InstanceId { get; set; } = default!;
     private TorchInstance? _instance;
+    private List<ServerWorld> _mods = [];
+    private List<ModListDto> _lists = [];
+    private ServerStatusEnum _status;
+    private int _worldCount;
 
     protected override async Task OnInitializedAsync()
     {
         _instance = InstanceManager.GetInstanceByID(InstanceId);
         InstanceManager.OnChange += OnInstanceUpdated;
 
+        await LoadModsAsync();
         await CommandService.SendCommand(_instance, "Config/Worlds/List");
     }
 
@@ -143,12 +150,21 @@
         if (_instance is null || updatedId != _instance.InstanceID)
             return;
 
-        InvokeAsync(() =>
+        InvokeAsync(async () =>
         {
             _instance = InstanceManager.GetInstanceByID(InstanceId);
             StateHasChanged();
+
+            // Status arrives every second. Mods only change when the server starts, or together with the worlds.
+            if (_instance == null || (_status == _instance.ServerStatus && _worldCount == _instance.WorldInfos.Count))
+                return;
+
+            (_status, _worldCount) = (_instance.ServerStatus, _instance.WorldInfos.Count);
+            await LoadModsAsync();
         });
     }
+
+    public void Dispose() => InstanceManager.OnChange -= OnInstanceUpdated;
 
     private static bool Is(WorldInfo world, string? name) => string.Equals(world.Name, name, StringComparison.OrdinalIgnoreCase);
 
@@ -169,43 +185,26 @@
             Snackbar.Add(saved.Message ?? "Saved.", Severity.Success);
     }
 
-    private async Task OpenLinkModListDialog(WorldInfo world)
+    private ServerWorld? Mods(WorldInfo world) => _mods.FirstOrDefault(m => Is(world, m.Mods.World));
+
+    private async Task LoadModsAsync()
     {
-        if (_instance is null)
+        if (_instance is null || !Worlds.IsSupported(_instance))
             return;
 
-        var dialogRef = await DialogService.ShowAsync<LinkWorldModListDialog>(
-            $"Link Mod List to '{world.Name}'",
-            new DialogParameters
-            {
-                ["World"] = world,
-                ["Instance"] = _instance
-            },
-            new DialogOptions
-            {
-                MaxWidth = MaxWidth.Small,
-                FullWidth = true
-            });
-
-        var result = await dialogRef.Result;
-        if (result.Canceled || result.Data is null)
-            return;
-
-        await LinkWorldToModList(world, result.Data.ToString() ?? string.Empty);
+        _lists = await ModLists.GetAllModListsAsync();
+        _mods = (await Worlds.LoadAsync(_instance)).Worlds;
+        StateHasChanged();
     }
 
-    private async Task LinkWorldToModList(WorldInfo world, string modListName)
+    private async Task ChooseModsAsync(ServerWorld world)
     {
-        var linked = await CommandService.SendCommand(_instance, "Config/Worlds/SetModList", new
-        {
-            worldname = world.Name,
-            modlistname = modListName
-        });
-        if (!linked)
-            return;
-
-        world.LinkedModList = string.IsNullOrEmpty(modListName) ? null : modListName;
-        StateHasChanged();
+        var dialog = await DialogService.ShowAsync<WorldModsDialog>(
+            $"Mods of '{world.Mods.World}'",
+            new DialogParameters { ["World"] = world },
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        if (await dialog.Result is { Canceled: false })
+            await LoadModsAsync();
     }
 
     private async Task OpenCreateWorldDialog()
@@ -226,7 +225,7 @@
             });
 
         var result = await dialogRef.Result;
-        if (result.Canceled || result.Data is null)
+        if (result is null or { Canceled: true } || result.Data is null)
             return;
 
         if (result.Data is not CreateWorldDialog.CreateWorldDialogResult payload)
@@ -254,7 +253,7 @@
         var dialogParams = new DialogParameters
         {
 
-            ["Message"] = $"Deleting world '{worldName}' cannot be undone.",
+            ["Message"] = $"The world '{worldName}' is backed up first, so you can bring it back from the Backups page.",
             ["ConfirmText"] = "Delete",
             ["CancelText"] = "Cancel",
             ["ShowCancel"] = true,

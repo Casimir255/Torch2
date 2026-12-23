@@ -10,7 +10,7 @@ using IgniteManager.Steam;
 namespace IgniteManager.Games.SE1;
 
 /// <summary>Space Engineers. Each server is an IgniteSE1 process, which loads the game and talks back over the link.</summary>
-public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IWorldBackups
+public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGameMods, IWorldBackups
 {
     private const int DedicatedServerAppId = 298740;
     private const string World = "world";
@@ -56,6 +56,7 @@ public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IWorl
             UnavailableReason = reason,
             SupportsInstall = true,
             SupportsSetupMode = true,
+            SupportsMods = true,
             Settings =
             [
                 new()
@@ -103,6 +104,33 @@ public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IWorl
         SE1Settings.Save(new SE1ServerFolder(server.DataDirectory), changes);
 
     public DataUpgrade Upgrade(ServerContext server) => SE1Upgrade.Create(server, World, Port);
+
+    public List<WorldMods> GetMods(ServerContext server)
+    {
+        var mods = new SE1WorldMods(new SE1ServerFolder(server.DataDirectory));
+        return WorldNames(server).Select(world =>
+        {
+            var result = mods.Read(world);
+            result.IsActive = world.Equals(server.Settings.GetString(World), StringComparison.OrdinalIgnoreCase);
+            return result;
+        }).ToList();
+    }
+
+    public void SetMods(ServerContext server, ModSelection selection)
+    {
+        selection.World = WorldNames(server).FirstOrDefault(w => w.Equals(selection.World, StringComparison.OrdinalIgnoreCase))
+            ?? throw new GameOperationException($"This server has no world called '{selection.World}'.");
+        new SE1WorldMods(new SE1ServerFolder(server.DataDirectory)).Choose(selection);
+    }
+
+    /// <summary>The server's worlds. A new server has none yet, but mods can already be chosen for its first one.</summary>
+    private static List<string> WorldNames(ServerContext server)
+    {
+        var worlds = new SE1ServerFolder(server.DataDirectory).GetWorldNames();
+        if (worlds.Count == 0 && server.Settings.GetString(World) is { } first && SettingValues.IsFolderName(first))
+            worlds.Add(first);
+        return worlds;
+    }
 
     private string HostPath => ManagerConfig.Resolve(_config.SE1HostPath);
 
