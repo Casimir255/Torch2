@@ -1,7 +1,6 @@
 @inherits WidgetBase
 @inject InstanceManager Servers
-@inject InstanceCommandService Commands
-@attribute [Widget("core.servers", "Servers", Description = "State of the servers, with buttons to start and stop them", Icon = Icons.Material.Filled.Dns, Width = 6, Height = 4, MinWidth = 3, Link = "/instances")]
+@attribute [Widget("core.servers", "Servers", Category = WidgetCategories.AllServers, Description = "State of the servers, with buttons to start and stop them", Icon = Icons.Material.Filled.Dns, Width = 6, Height = 4, MinWidth = 3, Link = "/instances")]
 
 @if (Shown.Count == 0)
 {
@@ -15,13 +14,7 @@
         <span>@server.ServerStatus</span>
         @if (ShowActions)
         {
-            var stopped = server.ServerStatus is ServerStatusEnum.Idle or ServerStatusEnum.Stopped or ServerStatusEnum.Error;
-            <MudIconButton Icon="@Icons.Material.Filled.PlayArrow" Size="Size.Small" Color="Color.Success" Disabled="!stopped"
-                           title="Start" aria-label="@($"Start {server.Name}")" OnClick="@(() => Commands.SendCommand(server, "Server/Start"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.RestartAlt" Size="Size.Small" Disabled="@(server.ServerStatus != ServerStatusEnum.Running)"
-                           title="Restart" aria-label="@($"Restart {server.Name}")" OnClick="@(() => Commands.SendCommand(server, "Server/Restart"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.Stop" Size="Size.Small" Color="Color.Warning" Disabled="@(!CanStop(server.ServerStatus))"
-                           title="Stop" aria-label="@($"Stop {server.Name}")" OnClick="@(() => Commands.SendCommand(server, "Server/Stop"))" />
+            <ServerButtons Server="server" />
         }
     </div>
 }
@@ -33,9 +26,6 @@
     private List<TorchInstance> Shown => ServerOrPage(Server) is { Length: > 0 } id
         ? Servers.GetInstanceByID(id) is { } one ? [one] : []
         : [.. Servers.ActiveInstances.Values.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)];
-
-    private static bool CanStop(ServerStatusEnum status) => status
-        is ServerStatusEnum.Running or ServerStatusEnum.Starting or ServerStatusEnum.Initializing or ServerStatusEnum.Installing or ServerStatusEnum.Idle;
 
     protected override void OnInitialized()
     {

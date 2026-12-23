@@ -14,6 +14,12 @@ public sealed class WidgetAttribute(string id, string name) : Attribute
     public string Description { get; set; } = "";
     public string Icon { get; set; } = MudBlazor.Icons.Material.Filled.Widgets;
 
+    /// <summary>Its group in the list of widgets, such as one of <see cref="WidgetCategories"/>. A plugin's name when empty.</summary>
+    public string Category { get; set; } = "";
+
+    /// <summary>False when users should only pick from its <see cref="ReadyWidgetAttribute"/>s.</summary>
+    public bool Listed { get; set; } = true;
+
     /// <summary>The first size, in columns out of <see cref="WidgetLayout.Columns"/> and rows of 72 pixels.</summary>
     public int Width { get; set; } = 4;
     public int Height { get; set; } = 3;
@@ -23,6 +29,32 @@ public sealed class WidgetAttribute(string id, string name) : Attribute
 
     /// <summary>The page with more about this, for example "/logs".</summary>
     public string? Link { get; set; }
+}
+
+/// <summary>
+/// Adds a ready-made version of a widget to the list users pick from. Users can still change its settings.
+/// </summary>
+/// <param name="name">What users see in the list and as its title.</param>
+/// <param name="settings">Names of settings, each followed by its value.</param>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
+public sealed class ReadyWidgetAttribute(string name, params object[] settings) : Attribute
+{
+    public string Name { get; } = name;
+    public object[] Settings { get; } = settings;
+    public string Description { get; set; } = "";
+
+    /// <summary>The widget's own icon when empty.</summary>
+    public string Icon { get; set; } = "";
+}
+
+public static class WidgetCategories
+{
+    public const string OneServer = "One server";
+    public const string AllServers = "All servers";
+    public const string LogsAndChat = "Logs and chat";
+    public const string Other = "Other";
+
+    internal static readonly string[] Order = [OneServer, AllServers, LogsAndChat, Other];
 }
 
 /// <summary>

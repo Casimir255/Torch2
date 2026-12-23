@@ -1,7 +1,7 @@
 @inherits WidgetBase
 @inject InstanceManager Servers
 @inject MachineRegistry Machines
-@attribute [Widget("server.info", "Server details", Description = "World, machine, address and version of a server", Icon = Icons.Material.Filled.Info, Width = 4, Height = 4)]
+@attribute [Widget("server.info", "Server details", Category = WidgetCategories.OneServer, Description = "World, machine, address and version of a server", Icon = Icons.Material.Filled.Info, Width = 4, Height = 4)]
 
 @if (Servers.GetInstanceByID(ServerOrPage(Server)) is not { } server)
 {

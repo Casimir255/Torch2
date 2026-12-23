@@ -3,6 +3,7 @@
 @inherits WidgetBase
 @inject VoteSites Sites
 @attribute [Widget("fakeplugin.votes", "Votes", Description = "Votes on a voting site", Width = 3, Height = 2)]
+@attribute [ReadyWidget("Alpha votes", nameof(Site), "alpha", Description = "Votes on the site alpha")]
 
 @if (Broken)
 {

@@ -1,0 +1,36 @@
+@inherits WidgetBase
+@inject InstanceManager Servers
+@attribute [Widget("server.controls", "Server controls", Category = WidgetCategories.OneServer, Description = "State of a server, with start, restart and stop", Icon = Icons.Material.Filled.PowerSettingsNew, Width = 4, Height = 2)]
+
+@if (Servers.GetInstanceByID(ServerOrPage(Server)) is not { } server)
+{
+    <div class="widget-empty">This server is gone.</div>
+}
+else
+{
+    <div class="server-row">
+        <MudIcon Icon="@Icons.Material.Filled.Circle" Color="@ServerStatusColors.Of(server.ServerStatus)" Style="font-size: .75rem" />
+        <a href="/instances/@server.GetShortId()">@server.ServerStatus</a>
+        <ServerButtons Server="server" />
+    </div>
+    @if (!string.IsNullOrWhiteSpace(server.StateMessage))
+    {
+        <p class="server-message">@server.StateMessage</p>
+    }
+}
+
+@code {
+    [Parameter, WidgetSetting("Server", Options = typeof(ServerOptions), Empty = "Choose a server", Required = true)] public string Server { get; set; } = "";
+
+    protected override void OnInitialized()
+    {
+        Servers.OnChange += OnServerChanged;
+        OnRemoved(() => Servers.OnChange -= OnServerChanged);
+    }
+
+    private void OnServerChanged(string id)
+    {
+        if (Servers.GetInstanceByID(ServerOrPage(Server)) is not { } server || server.InstanceID == id)
+            Refresh();
+    }
+}

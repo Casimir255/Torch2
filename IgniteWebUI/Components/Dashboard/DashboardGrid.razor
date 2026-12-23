@@ -27,16 +27,18 @@
             <div class="dashboard-palette">
                 <p class="when-wide">Drag a widget onto the dashboard, or click it to add it. Move widgets by their title and resize them by the corner. Arrow keys work too, with Shift to resize.</p>
                 <p class="when-narrow">Click a widget to add it. To move or resize widgets, use a wider window.</p>
-                @foreach (var type in Catalog.All)
+                @foreach (var category in Catalog.Ready)
                 {
-                    <button type="button" @key="type.Info.Id" data-new="@type.Info.Id" title="@type.Info.Description" @onclick="() => AddAsync(type)">
-                        <MudIcon Icon="@type.Info.Icon" Size="Size.Small" />
-                        @type.Info.Name
-                        @if (type.Plugin != null)
+                    <div role="group" aria-label="@category.Key" @key="category.Key">
+                        <h3>@category.Key</h3>
+                        @foreach (var ready in category)
                         {
-                            <small>@type.Plugin</small>
+                            <button type="button" @key="ready.Key" data-new="@ready.Key" title="@ready.Description" @onclick="() => AddAsync(ready)">
+                                <MudIcon Icon="@ready.Icon" Size="Size.Small" />
+                                <span>@ready.Name<small>@ready.Description</small></span>
+                            </button>
                         }
-                    </button>
+                    </div>
                 }
             </div>
         }
@@ -113,7 +115,7 @@
     }
 
     /// <summary>The browser calls this when the pointer reaches another cell.</summary>
-    /// <param name="key">The id of a widget here, or of a widget type for a new one.</param>
+    /// <param name="key">The id of a widget here, or the key of a <see cref="ReadyWidget"/> for a new one.</param>
     [JSInvokable]
     public void Drag(string key, int x, int y, bool resize)
     {
@@ -122,7 +124,7 @@
 
         if (_beforeDrag == null)
         {
-            _dragged = Guid.TryParse(key, out var id) ? _widgets.Find(w => w.Id == id) : Catalog.Find(key) is { } type ? New(type) : null;
+            _dragged = Guid.TryParse(key, out var id) ? _widgets.Find(w => w.Id == id) : Catalog.FindReady(key) is { } ready ? New(ready) : null;
             if (_dragged == null)
                 return;
             _beforeDrag = _widgets;
@@ -187,11 +189,11 @@
         };
     }
 
-    private static WidgetPlacement New(WidgetType type) => WidgetPlacement.At(type.Info.Id, 0, 0, type.Info.Width, type.Info.Height);
+    private static WidgetPlacement New(ReadyWidget ready) => ready.Placement with { Id = Guid.NewGuid() };
 
-    private async Task AddAsync(WidgetType type)
+    private async Task AddAsync(ReadyWidget ready)
     {
-        var widget = New(type);
+        var widget = New(ready);
         _widgets = WidgetLayout.Add(_widgets, widget);
         await AskForTargetAsync(widget.Id);
     }
@@ -200,7 +202,7 @@
     private Task AskForTargetAsync(Guid id)
     {
         var needsChoice = _widgets.Find(w => w.Id == id) is { } widget && Catalog.Find(widget.Type) is { } type
-            && type.Settings.Any(s => s.Info.Required && !(Page != null && s.Info.Options == typeof(ServerOptions)));
+            && type.MissingSetting(widget, Page != null) != null;
         return needsChoice ? OpenSettingsAsync(id) : Task.CompletedTask;
     }
 

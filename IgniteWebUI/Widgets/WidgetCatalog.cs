@@ -12,7 +12,17 @@ public sealed record WidgetType(Type Component, WidgetAttribute Info, IReadOnlyL
     public Dictionary<string, object?> ReadSettings(WidgetPlacement placement) => Settings.ToDictionary(
         s => s.Name,
         s => placement.Settings.TryGetValue(s.Name, out var value) ? s.Read(value) : s.Default);
+
+    /// <summary>The first setting the widget can't work without, or null when it has everything.</summary>
+    public WidgetSetting? MissingSetting(WidgetPlacement placement, bool onServerPage)
+    {
+        var values = ReadSettings(placement);
+        return Settings.FirstOrDefault(s => s.Info.Required && values[s.Name] is null or "" && !(onServerPage && s.Info.Options == typeof(ServerOptions)));
+    }
 }
+
+/// <summary>Something users can add to a dashboard: a widget, or a ready-made version of one.</summary>
+public sealed record ReadyWidget(string Key, string Name, string Description, string Icon, string Category, WidgetType Type, WidgetPlacement Placement);
 
 public sealed record WidgetSetting(string Name, Type Type, WidgetSettingAttribute Info, object? Default)
 {
@@ -34,7 +44,16 @@ public sealed class WidgetCatalog(IServiceScopeFactory services, ILogger<WidgetC
 {
     private readonly ConcurrentDictionary<string, WidgetType> _types = new(StringComparer.OrdinalIgnoreCase);
 
-    public IEnumerable<WidgetType> All => _types.Values.OrderBy(t => t.Info.Name, StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, ReadyWidget> _ready = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>What users can add, by category. Plugins come last.</summary>
+    public IEnumerable<IGrouping<string, ReadyWidget>> Ready => _ready.Values
+        .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+        .GroupBy(r => r.Category)
+        .OrderBy(g => Array.IndexOf(WidgetCategories.Order, g.Key) is >= 0 and var known ? known : int.MaxValue)
+        .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase);
+
+    public ReadyWidget? FindReady(string key) => _ready.GetValueOrDefault(key);
 
     public WidgetType? Find(string id) => _types.GetValueOrDefault(id);
 
@@ -63,7 +82,11 @@ public sealed class WidgetCatalog(IServiceScopeFactory services, ILogger<WidgetC
 
             try
             {
-                if (!_types.TryAdd(info.Id, Read(component, info, plugin)))
+                var type = Read(component, info, plugin);
+                var ready = ReadReady(type);
+                if (_types.TryAdd(info.Id, type))
+                    ready.ForEach(r => _ready[r.Key] = r);
+                else
                     logger.LogWarning("Skipped the widget {Component}, because the id '{Id}' is already taken", component, info.Id);
             }
             catch (Exception ex)
@@ -71,6 +94,36 @@ public sealed class WidgetCatalog(IServiceScopeFactory services, ILogger<WidgetC
                 logger.LogError("Skipped the widget {Component}: {Reason}", component, (ex.InnerException ?? ex).Message);
             }
         }
+    }
+
+    private static List<ReadyWidget> ReadReady(WidgetType type)
+    {
+        var info = type.Info;
+        var category = info.Category.Length > 0 ? info.Category : type.Plugin ?? WidgetCategories.Other;
+        var plain = WidgetPlacement.At(info.Id, 0, 0, info.Width, info.Height);
+        var ready = new List<ReadyWidget>();
+        if (info.Listed)
+            ready.Add(new(info.Id, info.Name, info.Description, info.Icon, category, type, plain));
+
+        foreach (var one in type.Component.GetCustomAttributes<ReadyWidgetAttribute>())
+        {
+            if (one.Settings.Length % 2 != 0)
+                throw new InvalidOperationException($"a setting of '{one.Name}' has no value");
+
+            var settings = new Dictionary<string, JsonElement>();
+            foreach (var pair in one.Settings.Chunk(2))
+            {
+                var setting = type.Settings.FirstOrDefault(s => s.Name == pair[0] as string);
+                if (setting == null || pair[1]?.GetType() != setting.Type)
+                    throw new InvalidOperationException($"'{one.Name}' has a wrong name or value for the setting {pair[0]}");
+                settings[setting.Name] = JsonSerializer.SerializeToElement(pair[1], setting.Type, WidgetPlacement.Json);
+            }
+
+            ready.Add(new($"{info.Id}/{one.Name}", one.Name, one.Description, one.Icon.Length > 0 ? one.Icon : info.Icon, category, type,
+                plain with { Title = one.Name, Settings = settings }));
+        }
+
+        return ready;
     }
 
     private static WidgetType Read(Type component, WidgetAttribute info, string? plugin)

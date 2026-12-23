@@ -72,6 +72,8 @@ Every component that inherits `WidgetBase` and has `[Widget]` can be put on a da
 }
 ```
 
+Add `[ReadyWidget("Alpha votes", nameof(Site), "alpha")]` for a ready-made version with its settings filled in. Users see both in the list, under the plugin's name unless the widget sets a `Category`.
+
 The dashboard draws the frame and builds the settings form from the `[WidgetSetting]` properties. To let users choose something other than a server, implement `IWidgetOptions`. Call `Refresh()` when there is something new to show, and use container units such as `cqw` to scale with the widget. `Tests/FakeWebPlugin` is a complete example.
 
 

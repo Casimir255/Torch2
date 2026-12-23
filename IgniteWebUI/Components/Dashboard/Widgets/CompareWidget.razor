@@ -1,0 +1,40 @@
+@using System.Globalization
+@inherits WidgetBase
+@inject InstanceManager Servers
+@attribute [Widget("core.compare", "Compare servers", Listed = false, Category = WidgetCategories.AllServers, Icon = Icons.Material.Filled.AlignHorizontalLeft, Width = 4, Height = 3)]
+@attribute [ReadyWidget("Players by server", nameof(Metric), ServerMetric.Players, Description = "Who has the most players right now")]
+@attribute [ReadyWidget("Sim speed by server", nameof(Metric), ServerMetric.SimSpeed, Description = "Find the server that is struggling")]
+@attribute [ReadyWidget("Grids by server", nameof(Metric), ServerMetric.Grids, Description = "How many grids each server has")]
+
+@{
+    var running = Servers.ActiveInstances.Values.Where(s => s.ServerStatus == ServerStatusEnum.Running)
+        .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    var top = Math.Max(1, running.Select(s => Metric.Of(s)).DefaultIfEmpty(0).Max());
+}
+@if (running.Count == 0)
+{
+    <div class="widget-empty">No server is running.</div>
+}
+<div class="bars">
+    @foreach (var server in running)
+    {
+        var value = Metric.Of(server);
+        <div @key="server.InstanceID">
+            <a href="/instances/@server.GetShortId()">@server.Name</a>
+            <strong>@Metric.Text(value)</strong>
+            <span class="bar" style="width: @((100 * value / top).ToString("0.#", CultureInfo.InvariantCulture))%"></span>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, WidgetSetting("Show")] public ServerMetric Metric { get; set; }
+
+    protected override void OnInitialized()
+    {
+        Servers.OnChange += OnServerChanged;
+        OnRemoved(() => Servers.OnChange -= OnServerChanged);
+    }
+
+    private void OnServerChanged(string _) => Refresh();
+}

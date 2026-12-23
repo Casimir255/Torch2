@@ -2,7 +2,8 @@
 @inherits WidgetBase
 @inject InstanceLogService Logs
 @inject InstanceManager Servers
-@attribute [Widget("core.log", "Log", Description = "The newest log lines, or only warnings and errors", Icon = Icons.Material.Filled.Article, Width = 6, Height = 4, MinWidth = 3, Link = "/logs")]
+@attribute [Widget("core.log", "Log", Category = WidgetCategories.LogsAndChat, Description = "The newest log lines of one or all servers", Icon = Icons.Material.Filled.Article, Width = 6, Height = 4, MinWidth = 3, Link = "/logs")]
+@attribute [ReadyWidget("Warnings and errors", nameof(ProblemsOnly), true, Description = "Only what went wrong", Icon = Icons.Material.Filled.WarningAmber)]
 
 @{ var shown = Newest(); }
 @if (shown.Count == 0)

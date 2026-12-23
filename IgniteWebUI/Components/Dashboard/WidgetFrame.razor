@@ -25,10 +25,10 @@
     {
         <div class="widget-empty">The plugin with "@Placement.Type" isn't installed.</div>
     }
-    else if (_needsChoice)
+    else if (_missing != null)
     {
         <div class="widget-empty">
-            <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="OnSettings">@_type.Settings.First(s => s.Info.Required).Info.Empty</MudButton>
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="OnSettings">@_missing.Info.Empty</MudButton>
         </div>
     }
     else
@@ -57,7 +57,7 @@
     private IReadOnlyDictionary<string, System.Text.Json.JsonElement>? _shownSettings;
     private string? _shownTitle;
     private string? _target;
-    private bool _needsChoice;
+    private WidgetSetting? _missing;
     private bool _wasEditing;
     private bool _changed;
     private Exception? _logged;
@@ -80,13 +80,11 @@
         _type = Catalog.Find(Placement.Type);
         _values = _type?.ReadSettings(Placement) ?? [];
         _target = null;
-        _needsChoice = false;
+        _missing = _type?.MissingSetting(Placement, Page != null);
         foreach (var setting in _type?.Settings.Where(s => s.Info.Options != null) ?? [])
         {
             if (_values[setting.Name] is string { Length: > 0 } value)
                 _target ??= Catalog.OptionsOf(setting).FirstOrDefault(o => o.Value == value)?.Label;
-            else if (setting.Info.Required && !(Page != null && setting.Info.Options == typeof(ServerOptions)))
-                _needsChoice = true;
         }
     }
 

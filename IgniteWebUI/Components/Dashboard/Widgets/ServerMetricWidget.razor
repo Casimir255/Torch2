@@ -2,7 +2,10 @@
 @inherits WidgetBase
 @inject InstanceManager Servers
 @inject InstanceMetricsService Metrics
-@attribute [Widget("server.metric", "Server graph", Description = "Sim speed, players or grids of a server", Icon = Icons.Material.Filled.ShowChart, Width = 4, Height = 3)]
+@attribute [Widget("server.metric", "Server graph", Listed = false, Category = WidgetCategories.OneServer, Icon = Icons.Material.Filled.ShowChart, Width = 4, Height = 3)]
+@attribute [ReadyWidget("Sim speed", nameof(Metric), ServerMetric.SimSpeed, Description = "How fast the game runs, with a graph", Icon = Icons.Material.Filled.Speed)]
+@attribute [ReadyWidget("Players", nameof(Metric), ServerMetric.Players, Description = "Players online, with a graph", Icon = Icons.Material.Filled.People)]
+@attribute [ReadyWidget("Grids", nameof(Metric), ServerMetric.Grids, Description = "Number of grids, with a graph", Icon = Icons.Material.Filled.GridView)]
 
 @if (Servers.GetInstanceByID(ServerOrPage(Server)) is not { } server)
 {
@@ -12,22 +15,22 @@ else
 {
     var points = ShowGraph ? Points(server.InstanceID) : [];
     <div class="metric">
-        <div class="metric-value"><strong>@Text(Current(server))</strong><span>@Label</span></div>
+        <div class="metric-value"><strong>@Metric.Text(Metric.Of(server))</strong><span>@Label</span></div>
         @if (points.Count > 1)
         {
             var top = Math.Max(1, points.Max(p => p.Value));
-            <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="@($"{Label}, highest {Text(points.Max(p => p.Value))}")">
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="@($"{Label}, highest {Metric.Text(points.Max(p => p.Value))}")">
                 <polyline points="@string.Join(' ', points.Select((p, i) => FormattableString.Invariant($"{100.0 * i / (points.Count - 1):0.##},{98 - 96 * p.Value / top:0.##}")))" />
                 @for (var i = 0; i < points.Count; i++)
                 {
                     var (time, value) = points[i];
                     var width = 100.0 / points.Count;
                     <rect x="@((i * width).ToString("0.##", CultureInfo.InvariantCulture))" y="0" width="@(width.ToString("0.##", CultureInfo.InvariantCulture))" height="100">
-                        <title>@time.ToLocalTime().ToString("HH:mm:ss"): @Text(value)</title>
+                        <title>@time.ToLocalTime().ToString("HH:mm:ss"): @Metric.Text(value)</title>
                     </rect>
                 }
             </svg>
-            <div class="metric-times"><span>@points[0].Time.ToLocalTime().ToString("HH:mm")</span><span>highest @Text(points.Max(p => p.Value))</span><span>@points[^1].Time.ToLocalTime().ToString("HH:mm")</span></div>
+            <div class="metric-times"><span>@points[0].Time.ToLocalTime().ToString("HH:mm")</span><span>highest @Metric.Text(points.Max(p => p.Value))</span><span>@points[^1].Time.ToLocalTime().ToString("HH:mm")</span></div>
         }
     </div>
 }
@@ -44,15 +47,6 @@ else
         ServerMetric.Players => "players online",
         ServerMetric.Grids => "grids",
         _ => "sim speed"
-    };
-
-    private string Text(double value) => value.ToString(Metric == ServerMetric.SimSpeed ? "0.00" : "0", CultureInfo.InvariantCulture);
-
-    private double Current(TorchInstance server) => Metric switch
-    {
-        ServerMetric.Players => server.PlayersOnline,
-        ServerMetric.Grids => server.TotalGrids,
-        _ => server.SimSpeed
     };
 
     /// <summary>The history in at most <see cref="MaxPoints"/> steps, each the average of its part.</summary>

@@ -1,6 +1,6 @@
 @inherits WidgetBase
 @inject InstanceManager Servers
-@attribute [Widget("core.totals", "Totals", Description = "Counts over all servers", Icon = Icons.Material.Filled.BarChart, Width = 6, Height = 2, Link = "/instances")]
+@attribute [Widget("core.totals", "Totals", Category = WidgetCategories.AllServers, Description = "Counts over all servers", Icon = Icons.Material.Filled.BarChart, Width = 6, Height = 2, Link = "/instances")]
 
 @{ var all = Servers.ActiveInstances.Values; }
 <div class="totals">

@@ -101,6 +101,8 @@ public sealed class DashboardTests : IAsyncLifetime
 
         _browser.JSInterop.Mode = JSRuntimeMode.Loose;
         _browser.Services.AddMudServices();
+        _browser.Services.AddSingleton(Get<IgniteWebUI.Services.Machines.MachineRegistry>());
+        _browser.Services.AddScoped<InstanceCommandService>();
         _browser.Services.AddFallbackServiceProvider(_app.Services);
     }
 
@@ -139,6 +141,41 @@ public sealed class DashboardTests : IAsyncLifetime
         Assert.Contains("12 votes", Show("a", WidgetPlacement.At("fakeplugin.votes", 0, 0, 3, 2, ("Site", "alpha"))).Markup);
         Assert.Contains("Site alpha", Show("a", WidgetPlacement.At("fakeplugin.votes", 0, 0, 3, 2, ("Site", "alpha"))).Markup);
         Assert.Contains("Choose a site", Show("b", WidgetPlacement.At("fakeplugin.votes", 0, 0, 3, 2)).Markup);
+    }
+
+    [Fact]
+    public void ReadyWidgets_AreGroupedAndCanAllBeShown()
+    {
+        var groups = Get<WidgetCatalog>().Ready.ToList();
+        Assert.Equal([WidgetCategories.OneServer, WidgetCategories.AllServers, WidgetCategories.LogsAndChat, WidgetCategories.Other, "FakeWebPlugin"],
+            groups.Select(g => g.Key));
+        Assert.Equal(["Alpha votes", "Votes"], groups[^1].Select(r => r.Name));
+        Assert.All(groups.SelectMany(g => g), r => Assert.NotEmpty(r.Description));
+
+        Get<InstanceManager>().ActiveInstances["server-1"] = new TorchInstance
+        {
+            InstanceID = "server-1", Name = "One", ServerStatus = ServerStatusEnum.Running, PlayersOnline = 5
+        };
+        foreach (var ready in groups.SelectMany(g => g))
+        {
+            var page = _browser.Render<DashboardGrid>(p => p
+                .AddCascadingValue(new InstanceContext { InstanceId = "server-1" })
+                .Add(d => d.Id, "ready").Add(d => d.Title, "Test").Add(d => d.Default, [ready.Placement]));
+            Assert.Contains(ready.Name, page.Find("h2").TextContent);
+            Assert.DoesNotContain("stopped working", page.Markup);
+            Assert.DoesNotContain("is gone", page.Markup);
+        }
+    }
+
+    [Fact]
+    public async Task ReadyWidget_KeepsItsSettingsAndTitle()
+    {
+        var page = Show("a");
+        Click(page, "Edit");
+        await page.InvokeAsync(() => page.Instance.Drag("fakeplugin.votes/Alpha votes", 0, 0, false));
+        await page.InvokeAsync(() => page.Instance.EndDrag(true));
+        Assert.Contains("12 votes", page.Markup);
+        Assert.Contains("Alpha votes", page.Find(".widget h2").TextContent);
     }
 
     [Fact]
