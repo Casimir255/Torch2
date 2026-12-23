@@ -36,6 +36,7 @@ public static class ServerPages
         foreach (var feature in game?.Features.Where(f => !HasOwnPage.Contains(f.Id)) ?? [])
             pages.Add(new($"features/{feature.Id}", feature.Name, Icons.Material.Filled.Tune));
 
+        pages.Add(new("performance", "Performance", Icons.Material.Filled.MonitorHeart));
         pages.Add(new("settings", "Settings", Icons.Material.Filled.Settings));
         return pages;
     }

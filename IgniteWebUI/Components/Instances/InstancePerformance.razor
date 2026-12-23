@@ -1,0 +1,110 @@
+@page "/instances/{InstanceId}/performance"
+@using IgniteAPI.Machines
+@using IgniteWebUI.Components.Performance
+@layout InstanceLayout
+@inherits PerformancePage
+@inject InstanceManager Instances
+
+<PageHeader Title="Performance" Description="What this server uses of its machine.">
+    <RangeButtons Minutes="Minutes" MinutesChanged="ShowAsync" />
+</PageHeader>
+
+@if (Report?.Servers.FirstOrDefault(s => s.ServerId == Target.ServerId) is not { } server)
+{
+    @if (Problem != null)
+    {
+        <EmptyState Title="The performance can't be shown" Description="@Problem" IsProblem="true" />
+    }
+    else
+    {
+        <Loading Text="Loading the performance..." />
+    }
+    return;
+}
+
+<div class="performance">
+    @if (Problem != null)
+    {
+        <MudAlert Severity="Severity.Warning">@Problem</MudAlert>
+    }
+
+    <div class="figures">
+        <Figure Name="Processor" Text="@(server.Now.Cpu is { } cpu ? PerformanceText.Percent(cpu) : server.IsOn ? "..." : "Off")"
+                Detail="@(server.Now.Cpu is { } share ? $"{(share * Report.Cores / 100).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} of {Report.Cores} cores" : "")" />
+        <Figure Name="Memory" Text="@(server.Now.Memory is { } memory ? PerformanceText.Size(memory) : server.IsOn ? "..." : "Off")"
+                Detail="@(Report.TotalMemory > 0 ? $"of {PerformanceText.Size(Report.TotalMemory)} on the machine" : "")" />
+        <Figure Name="Disk" Text="@(server.Disk != null ? PerformanceText.Size(server.Disk.Total) : "...")"
+                Detail="@(server.Disk != null ? $"{PerformanceText.Size(Report.FreeDisk)} free on the machine" : "Measured within a few minutes")" />
+        @if (server.Now.SimSpeed is { } sim)
+        {
+            <Figure Name="Sim speed" Text="@PerformanceText.Speed(sim)" Detail="1.00 is full speed" />
+        }
+    </div>
+
+    <div class="graphs">
+        <HistoryGraph Title="Processor" FromUtc="Report.FromUtc" ToUtc="Report.ToUtc" Format="PerformanceText.Percent"
+                      Points="Report.Graph(p => p.Cpu, p => p.CpuPeak)" Top="PerformanceText.RoundUpPercent(server.Average.CpuPeak ?? 0)"
+                      Summary="@PerformanceText.Summary(Report.History, p => p.Cpu, p => p.CpuPeak, PerformanceText.Percent)" Empty="@WasOff" />
+        <HistoryGraph Title="Memory" FromUtc="Report.FromUtc" ToUtc="Report.ToUtc" Format="PerformanceText.Size"
+                      Points="Report.Graph(p => p.Memory, p => p.MemoryPeak)" Top="PerformanceText.RoundUpBytes(server.Average.MemoryPeak ?? 0)"
+                      Summary="@PerformanceText.Summary(Report.History, p => p.Memory, p => p.MemoryPeak, PerformanceText.Size)" Empty="@WasOff" />
+        @if (server.Average.SimSpeed is { } average)
+        {
+            <HistoryGraph Title="Sim speed" FromUtc="Report.FromUtc" ToUtc="Report.ToUtc" Format="PerformanceText.Speed" ExtremeName="lowest"
+                          Points="Report.Graph(p => p.SimSpeed, p => p.SimSpeedLow)" Top="Math.Max(1, PerformanceText.RoundUp(Report.History.Max(p => p.SimSpeed) ?? 1))"
+                          Summary="@($"average {PerformanceText.Speed(average)}, lowest {PerformanceText.Speed(server.Average.SimSpeedLow ?? average)}")" />
+        }
+        <HistoryGraph Title="Disk space" FromUtc="Report.FromUtc" ToUtc="Report.ToUtc" Format="PerformanceText.Size"
+                      Points="Report.Graph(p => p.Disk)" Top="PerformanceText.RoundUpBytes(Report.History.Max(p => p.Disk) ?? 0)"
+                      Summary="@(Growth(Report.History))" Empty="Disk space is measured once an hour. The first time is within a few minutes." />
+    </div>
+
+    @if (server.Disk is { } disk)
+    {
+        <section class="panel uses">
+            <h3>What takes up the space</h3>
+            <p class="muted small">Only files of this server count here. Measured @Display.Ago(disk.MeasuredUtc).</p>
+            <div class="use-rows">
+                @foreach (var folder in disk.Folders)
+                {
+                    <UseRow @key="folder.Name" Name="@folder.Name" Text="@PerformanceText.Size(folder.Bytes)" Value="folder.Bytes" Whole="disk.Total" />
+                }
+                <UseRow Name="Backups on this machine" Text="@PerformanceText.Size(disk.Backups)" Value="disk.Backups" Whole="disk.Total" />
+            </div>
+            @if (Report.Shared.Count > 0)
+            {
+                <p class="muted small" style="margin-top: 12px">
+                    All servers of the machine share another @PerformanceText.Size(Report.Shared.Sum(s => s.Bytes)):
+                    @string.Join(", ", Report.Shared.Select(s => $"{s.Name} {PerformanceText.Size(s.Bytes)}")).
+                </p>
+            }
+        </section>
+    }
+
+    <div>
+        <MudButton Variant="Variant.Outlined" Href="@($"/machines/{Target.MachineId}/performance")" StartIcon="@Icons.Material.Filled.Computer">
+            Compare the servers of @_instance?.MachineName
+        </MudButton>
+    </div>
+</div>
+
+@code {
+    private const string WasOff = "The server was off in this time.";
+
+    [Parameter] public string InstanceId { get; set; } = default!;
+
+    private TorchInstance? _instance;
+
+    protected override (string? MachineId, string ServerId) Target => (_instance?.MachineId, _instance?.InstanceID ?? "");
+
+    protected override void OnInitialized() => _instance = Instances.GetInstanceByID(InstanceId);
+
+    private static string Growth(List<PerformancePoint> history)
+    {
+        var sizes = history.Select(p => p.Disk).OfType<long>().ToList();
+        if (sizes.Count == 0)
+            return "";
+        var change = sizes[^1] - sizes[0];
+        return Math.Abs(change) < PerformanceText.Megabyte ? "unchanged" : $"{(change > 0 ? "grew" : "shrank")} by {PerformanceText.Size(Math.Abs(change))}";
+    }
+}

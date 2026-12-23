@@ -1,0 +1,21 @@
+@* A name, an amount, and a bar for its share of the whole. *@
+<div class="use-row">
+    <span>@Name</span>
+    <strong>@Text</strong>
+    <span class="use-bar" aria-hidden="true">
+        @if (Value > 0)
+        {
+            <i class="@(IsQuiet ? "quiet" : "")" style="width: @PerformanceText.Width(Value, Whole)"></i>
+        }
+    </span>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter] public double Value { get; set; }
+    [Parameter] public double Whole { get; set; }
+
+    /// <summary>For what isn't one of the servers.</summary>
+    [Parameter] public bool IsQuiet { get; set; }
+}

@@ -5,6 +5,7 @@ using IgniteManager.Configs;
 using IgniteManager.Games.Apps;
 using IgniteManager.Games.SE1;
 using IgniteManager.Panel;
+using IgniteManager.Performance;
 using IgniteManager.Plugins;
 using IgniteManager.Servers;
 using IgniteManager.Steam;
@@ -85,6 +86,8 @@ public static class Program
         builder.Services.AddHostedService(services => services.GetRequiredService<BackupService>());
         builder.Services.AddHostedService(services => services.GetRequiredService<ServerSupervisor>());
         builder.Services.AddHostedService<RestartScheduler>();
+        builder.Services.AddSingleton<PerformanceService>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<PerformanceService>());
         builder.Services.AddSingleton(new PanelIdentitySource(identity));
         builder.Services.AddSingleton<OperationHandler>();
         builder.Services.AddHostedService<PanelConnection>();

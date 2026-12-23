@@ -74,6 +74,12 @@ public sealed class ManagedServer(
         get { lock (_sync) return _startedUtc; }
     }
 
+    /// <summary>Null while the server is off.</summary>
+    public int? ProcessId
+    {
+        get { lock (_sync) return _process?.Id; }
+    }
+
     private bool HasProcess
     {
         get { lock (_sync) return _process != null; }

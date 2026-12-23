@@ -1,0 +1,68 @@
+/* The performance pages of servers and machines */
+.performance { display: flex; flex-direction: column; gap: 16px; }
+.performance .panel > h3, .graph h3 { margin: 0; font-size: 1rem; font-weight: 500; }
+
+.range-buttons { display: inline-flex; border: 1px solid var(--mud-palette-lines-inputs); border-radius: 6px; overflow: hidden; }
+.range-buttons button { padding: 5px 14px; font-size: .875rem; color: inherit; }
+.range-buttons button + button { border-left: 1px solid var(--mud-palette-lines-inputs); }
+.range-buttons button:hover { background: var(--mud-palette-action-default-hover); }
+.range-buttons button[aria-pressed=true] { color: var(--mud-palette-primary); background: color-mix(in srgb, var(--mud-palette-primary) 16%, transparent); }
+.range-buttons button:focus-visible { outline: 2px solid var(--mud-palette-primary); outline-offset: -2px; }
+
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 16px; }
+.figure { display: flex; flex-direction: column; padding: 12px 16px; }
+.figure strong { font-size: 1.75rem; line-height: 1.3; font-weight: 500; }
+
+.graphs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; }
+.panel.graph { padding: 12px 16px; overflow: visible; }
+.graph header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; margin-bottom: 12px; }
+.graph-empty { display: grid; place-items: center; height: 180px; margin: 0; font-size: .875rem; text-align: center; }
+.graph-plot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 8px; }
+.graph-scale { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; min-width: 44px; margin: -8px 0; font-size: .75rem; }
+.graph-times { grid-column: 2; display: flex; justify-content: space-between; font-size: .75rem; }
+.graph-area { position: relative; height: 160px; }
+.graph-area svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.graph-area line { stroke: var(--mud-palette-lines-default); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.graph-area .value { fill: none; stroke: var(--mud-palette-primary); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.graph-area .extremes { fill: var(--mud-palette-primary); fill-opacity: .2; }
+
+/* The moment under the mouse: a line, a dot on the graph, and its values. */
+.graph-moment { position: absolute; top: 0; bottom: 0; }
+.graph-moment > * { visibility: hidden; pointer-events: none; }
+.graph-moment:hover > * { visibility: visible; }
+.graph-moment:hover::before { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; border-left: 1px solid var(--mud-palette-text-secondary); }
+.graph-moment i { position: absolute; left: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--mud-palette-primary); border: 2px solid var(--mud-palette-surface); }
+.graph-tip { position: absolute; z-index: 2; top: 8px; left: calc(50% + 10px); display: flex; flex-direction: column; padding: 6px 10px; font-size: .75rem; white-space: nowrap; color: var(--mud-palette-text-primary); background: var(--mud-palette-surface); border: 1px solid var(--mud-palette-lines-inputs); border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, .3); }
+.graph-moment.left .graph-tip { left: auto; right: calc(50% + 10px); }
+.graph-tip strong { font-size: .875rem; font-weight: 500; }
+
+.uses { padding: 12px 16px; }
+.uses > p { margin: 4px 0 0; }
+.use-rows { display: grid; gap: 10px; margin-top: 12px; }
+.use-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; font-size: .875rem; }
+.use-row > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.use-row strong { font-weight: 500; }
+.use-bar { grid-column: 1 / -1; display: block; height: 8px; border-radius: 4px; background: var(--mud-palette-action-default-hover); overflow: hidden; }
+.use-bar i { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--mud-palette-primary); }
+.use-bar i.quiet { background: var(--mud-palette-text-secondary); }
+
+/* The servers of a machine next to each other */
+.compare { width: 100%; border-collapse: collapse; font-size: .875rem; }
+.compare th, .compare td { padding: 10px 16px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--mud-palette-lines-default); }
+.compare thead th { font-size: .8125rem; font-weight: 500; color: var(--mud-palette-text-secondary); }
+.compare tbody th { font-weight: 500; overflow-wrap: anywhere; }
+.compare tbody th a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.compare td { min-width: 130px; }
+.compare td .use-bar { margin: 5px 0; }
+.compare tr:last-child > * { border-bottom: 0; }
+
+/* On a phone each server is a block, with its three amounts under its name. */
+@media (max-width: 599.98px) {
+    .compare, .compare tbody { display: block; }
+    .compare thead { display: none; }
+    .compare tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 16px; padding: 12px 16px; border-bottom: 1px solid var(--mud-palette-lines-default); }
+    .compare tr:last-child { border-bottom: 0; }
+    .compare tbody th, .compare tbody td { min-width: 0; padding: 0; border: 0; }
+    .compare tbody th { grid-column: 1 / -1; }
+    .compare td::before { content: attr(data-label); display: block; font-size: .75rem; color: var(--mud-palette-text-secondary); }
+}

@@ -409,6 +409,9 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         await WaitAsync(() => logs.GetHistory(ids[0]).Any(l => l.Message == "echo hi"), "the log line");
         Assert.DoesNotContain(logs.GetHistory(ids[1]), l => l.Message == "echo hi");
 
+        var performance = await Run(MachineOperations.GetPerformance, ids[0], new PerformanceRequest());
+        Assert.Equal(ids.Order(), performance.Data!.Value.Deserialize<PerformanceReport>(MachineProtocol.JsonOptions)!.Servers.Select(s => s.ServerId).Order());
+
         await Run(MachineOperations.StopServer, ids[0]);
         await WaitAsync(() => instances.GetInstanceByID(ids[0])?.ServerStatus == ServerStatusEnum.Stopped, "the first server to stop");
         Assert.Equal(ServerStatusEnum.Running, instances.GetInstanceByID(ids[1])!.ServerStatus);

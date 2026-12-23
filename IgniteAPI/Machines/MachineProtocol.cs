@@ -68,6 +68,9 @@ namespace IgniteAPI.Machines
         public const string RunPluginPageAction = PluginRequests.RunPageAction;
         public const string CallPlugin = PluginRequests.Call;
 
+        /// <summary>Takes a <see cref="PerformanceRequest"/>. Without a server it is about the whole machine.</summary>
+        public const string GetPerformance = "performance.get";
+
         public const string GetBackups = "backups.get";
         public const string CreateBackup = "backups.create";
         public const string RestoreBackup = "backups.restore";

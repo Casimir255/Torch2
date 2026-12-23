@@ -3,6 +3,7 @@ using IgniteAPI.Games;
 using IgniteAPI.Machines;
 using IgniteAPI.Plugins;
 using IgniteManager.Backups;
+using IgniteManager.Performance;
 using IgniteManager.Servers;
 
 namespace IgniteManager.Panel;
@@ -11,7 +12,7 @@ namespace IgniteManager.Panel;
 /// Carries out what the website asks for. Starting and stopping can take minutes, so those only begin here and
 /// their outcome shows in the server's state.
 /// </summary>
-public class OperationHandler(ServerSupervisor supervisor, BackupService backups, ILogger<OperationHandler> logger)
+public class OperationHandler(ServerSupervisor supervisor, BackupService backups, PerformanceService performance, ILogger<OperationHandler> logger)
 {
     public async Task<OperationResult> HandleAsync(OperationRequest request, CancellationToken ct)
     {
@@ -110,6 +111,9 @@ public class OperationHandler(ServerSupervisor supervisor, BackupService backups
             case MachineOperations.KillServer:
                 supervisor.Get(request.ServerId).Kill();
                 return OperationResult.Ok();
+
+            case MachineOperations.GetPerformance:
+                return OperationResult.Ok(performance.Report(request.ServerId, Payload<PerformanceRequest>(request)));
 
             case MachineOperations.GetBackups:
                 return OperationResult.Ok(backups.GetStatus(request.ServerId));
