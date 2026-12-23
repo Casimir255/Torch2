@@ -185,6 +185,92 @@ namespace IgniteSE1.Tests
             Assert.Equal("Ann: No", _game.Chat.Last());
         }
 
+        /// <summary>Verifies that every plugin gets the library from its own package, although another one has one with the same name.</summary>
+        [Theory]
+        [InlineData("1.0.0.0", "2.0.0.0")]
+        [InlineData("1.0.0.0", "1.0.0.0")]
+        public async Task Plugins_KeepTheirOwnLibraries(string firstVersion, string secondVersion)
+        {
+            var first = WithLibrary("first", firstVersion, "One");
+            var second = WithLibrary("second", secondVersion, "Two");
+
+            var host = await StartAsync(first, second);
+            Assert.All(host.Reports, r => Assert.Null(r.Problem));
+            Assert.All(host.Reports, r => Assert.Empty(r.Warnings));
+            Assert.Equal(new[] { "everyone: One", "everyone: Two" }, _game.Chat);
+
+            PluginToLoad WithLibrary(string id, string version, string method)
+            {
+                var library = CompileLibrary(id, "Common", version, $"public static class Common {{ public static string {method}() {{ return \"{method}\"; }} }}");
+                return Compile(id, $"public class P : ServerPlugin {{ public P(IChat chat) {{ chat.Send(Common.{method}()); }} }}", library);
+            }
+        }
+
+        /// <summary>Verifies that a plugin uses what the plugin it depends on has, although a copy is in its own package.</summary>
+        [Theory]
+        [InlineData("1.1.0.0", "shared")]
+        [InlineData("2.0.0.0", "own")]
+        public async Task CopiesOfADependency_ArentUsed(string sharedVersion, string usedLibrary)
+        {
+            const string Money = @"
+                public interface IMoney { string Get(); }
+                [PluginService(As = typeof(IMoney), Shared = true)] public class Money : IMoney { public string Get() { return Common.From; } }
+                public class P : ServerPlugin { }";
+            var library = CompileLibrary("economy", "Common", sharedVersion, "public static class Common { public static string From = \"shared\"; }");
+            var economy = Compile("economy", Money, library);
+
+            var copy = CompileLibrary("shop", "Common", "1.0.0.0", "public static class Common { public static string From = \"own\"; }");
+            File.Copy(economy.Assembly, Path.Combine(Path.GetDirectoryName(copy.Assembly)!, "economy.dll"));
+            var shop = Compile("shop", "public class S : ServerPlugin { public S(IMoney money, IChat chat) { chat.Send(money.Get() + \" \" + Common.From); } }", economy, copy);
+            shop.Dependencies.Add("economy");
+
+            var host = await StartAsync(economy, shop);
+            Assert.All(host.Reports, r => Assert.Null(r.Problem));
+            Assert.Equal($"everyone: shared {usedLibrary}", _game.Chat.Single());
+        }
+
+        /// <summary>Verifies that the website hears about libraries that are missing or too old, although the plugin loads.</summary>
+        [Fact]
+        public async Task LibraryProblems_AreWarnings()
+        {
+            var lost = CompileLibrary("elsewhere", "Lost", "1.0.0.0", "public static class Lost { public static void Run() { } }");
+            var missing = Compile("missing", "public class P : ServerPlugin { protected override void WorldLoaded() { Lost.Run(); } }", lost);
+            var newer = Compile("newer", "public class P : ServerPlugin { }");
+            CompileLibrary("newer", "0Harmony", "99.0.0.0", "");
+
+            var host = await StartAsync(missing, newer);
+            Assert.All(host.Reports, r => Assert.Null(r.Problem));
+            Assert.Contains("needs Lost 1.0.0.0, which isn't there", Assert.Single(host.Reports[0].Warnings));
+            Assert.Contains("brings 0Harmony 99.0.0.0, but the server uses its own", Assert.Single(host.Reports[1].Warnings));
+        }
+
+        /// <summary>Verifies that libraries that aren't made for .NET are found where NuGet packages put them, and XML can be read into a plugin's classes.</summary>
+        [Fact]
+        public async Task NativeLibraries_AndXml_Work()
+        {
+            var plugin = Compile("native", @"
+                public class Data { public int Number { get; set; } }
+                public class P : ServerPlugin
+                {
+                    [System.Runtime.InteropServices.DllImport(""ignitetestnative"", EntryPoint = ""GetFileVersionInfoSizeW"", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+                    static extern int GetSize(string file, IntPtr zero);
+                    public P(IChat chat)
+                    {
+                        var xml = new System.Xml.Serialization.XmlSerializer(typeof(Data));
+                        var data = (Data)xml.Deserialize(new System.IO.StringReader(""<Data><Number>5</Number></Data>""));
+                        chat.Send(data.Number + "" "" + (GetSize(typeof(object).Assembly.Location, IntPtr.Zero) > 0));
+                    }
+                }");
+            var folder = Path.Combine(Path.GetDirectoryName(plugin.Assembly)!, "runtimes", "win-x64", "native");
+            Directory.CreateDirectory(folder);
+            File.Copy(Path.Combine(Environment.SystemDirectory, "version.dll"), Path.Combine(folder, "ignitetestnative.dll"));
+
+            var report = Assert.Single((await StartAsync(plugin)).Reports);
+            Assert.Null(report.Problem);
+            Assert.Empty(report.Warnings);
+            Assert.Equal("everyone: 5 True", _game.Chat.Single());
+        }
+
         /// <summary>Verifies that a change that waits for a restart is reported, and that secrets and wrong values are handled.</summary>
         [Fact]
         public async Task Settings_ReportRestart_AndSurviveWrongValues()
@@ -305,12 +391,22 @@ namespace IgniteSE1.Tests
         {
             var file = Path.Combine(_folder.CreateSubdirectory(id).CreateSubdirectory("server").FullName, id + ".dll");
             var options = new CompilerParameters { OutputAssembly = file };
-            options.ReferencedAssemblies.AddRange(new[] { "System.dll", "System.Core.dll", typeof(ServerPlugin).Assembly.Location, Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "netstandard.dll") });
+            options.ReferencedAssemblies.AddRange(new[] { "System.dll", "System.Core.dll", "System.Xml.dll", typeof(ServerPlugin).Assembly.Location, Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "netstandard.dll") });
             options.ReferencedAssemblies.AddRange(references.Select(r => r.Assembly).ToArray());
             using var compiler = new CSharpCodeProvider();
             var result = compiler.CompileAssemblyFromSource(options, "using System; using System.Threading.Tasks; using Torch2.PluginsAPI;\n" + code);
             Assert.Empty(result.Errors.Cast<CompilerError>().Where(e => !e.IsWarning).Select(e => e.ToString()));
             return new PluginToLoad { Id = id, Name = id, Version = "1.0.0", Assembly = file };
+        }
+
+        /// <summary>Makes a library in the folder of a plugin.</summary>
+        private PluginToLoad CompileLibrary(string plugin, string name, string version, string code)
+        {
+            var file = Path.Combine(_folder.CreateSubdirectory(plugin).CreateSubdirectory("server").FullName, name + ".dll");
+            using var compiler = new CSharpCodeProvider();
+            var result = compiler.CompileAssemblyFromSource(new CompilerParameters { OutputAssembly = file }, $"[assembly: System.Reflection.AssemblyVersion(\"{version}\")]\n{code}");
+            Assert.Empty(result.Errors.Cast<CompilerError>().Where(e => !e.IsWarning).Select(e => e.ToString()));
+            return new PluginToLoad { Assembly = file };
         }
 
         private string InData(string file, string plugin = ExampleId) => Path.Combine(_game.DataFolder, PluginDescription.Root, plugin, file);
