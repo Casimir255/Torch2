@@ -1,6 +1,7 @@
 using System.Text.Json;
 using IgniteAPI.Links;
 using IgniteAPI.Machines;
+using IgniteAPI.Plugins;
 
 // Stands in for a game server in the manager's tests. With a link it behaves like IgniteSE1, and without one it is
 // a plain console program that echoes its input.
@@ -66,6 +67,18 @@ link.RequestReceived = async (name, payload) =>
 
         case "ask":
             return await link.RequestAsync(payload.GetString()!, 21);
+
+        case "plugins":
+            // Says what the test wants it to say about its plugins.
+            link.Send(ServerEvents.Plugins, payload);
+            return null;
+
+        case PluginRequests.SaveSettings:
+            link.Send("saved", payload);
+            return null;
+
+        case "restart me":
+            return await link.RequestAsync(LinkNames.Restart, null);
 
         case "announce":
             link.Send("announced", payload);

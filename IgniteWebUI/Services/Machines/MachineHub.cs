@@ -1,5 +1,6 @@
 using IgniteAPI.Machines;
 using IgniteWebUI.Services.InstanceServices;
+using IgniteWebUI.Services.Plugins;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 
@@ -11,7 +12,7 @@ namespace IgniteWebUI.Services.Machines
     /// </summary>
     [Authorize(AuthenticationSchemes = MachineKeyAuthentication.SchemeName)]
     public class MachineHub(
-        MachineRegistry registry, MachineKeys keys, InstanceManager instances, ServerEventDispatcher events, ILogger<MachineHub> logger) : Hub
+        MachineRegistry registry, MachineKeys keys, InstanceManager instances, ServerPluginService plugins, ServerEventDispatcher events, ILogger<MachineHub> logger) : Hub
     {
         private string MachineId => Context.UserIdentifier ?? throw new HubException("Not signed in.");
 
@@ -30,6 +31,9 @@ namespace IgniteWebUI.Services.Machines
             registry.Connect(new ConnectedMachine(MachineId, Context.ConnectionId, info, text, Context.Abort));
             await keys.SeenAsync(MachineId, info.MachineName);
             await instances.SyncServersAsync(MachineId, info.MachineName, text, info.Servers);
+
+            // Not waited for, because the machine only takes requests once this is done.
+            _ = plugins.UpdateAutomaticallyAsync(MachineId);
             logger.LogInformation("{Machine} connected with {Count} server(s)", info.MachineName, info.Servers.Count);
         }
 

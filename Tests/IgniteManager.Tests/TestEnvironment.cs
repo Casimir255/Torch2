@@ -7,6 +7,7 @@ using IgniteManager.Configs;
 using IgniteManager.Games;
 using IgniteManager.Games.Apps;
 using IgniteManager.Games.SE1;
+using IgniteManager.Plugins;
 using IgniteManager.Servers;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -47,6 +48,7 @@ internal class FakeGame : IGameModule, IWorldBackups, IServerRequests
         Id = "fake",
         Name = "Fake game",
         SupportsSetupMode = true,
+        SupportsPlugins = true,
         Settings =
         [
             new() { Key = "port", Label = "Port", Type = SettingType.Port, Required = true, Default = SettingValues.ToElement(1000) },
@@ -126,8 +128,10 @@ internal sealed class TestEnvironment : IAsyncDisposable
     public string Folder { get; } = Directory.CreateTempSubdirectory("ignite-manager-").FullName;
     public FakeGame Game { get; } = new();
     public ManagerConfig Config { get; }
+    public FakePluginSource Plugins { get; } = new();
     public ServerSupervisor Supervisor { get; private set; }
     public ServerStore Store { get; private set; } = null!;
+    public ServerPlugins PluginService { get; private set; } = null!;
     public List<ServerEvent> Events { get; } = [];
 
     public TestEnvironment()
@@ -149,6 +153,7 @@ internal sealed class TestEnvironment : IAsyncDisposable
             [Game, new SE1GameModule(Config, null!, installs, null!), .. apps.Select(a => new AppGameModule(a))],
             Store,
             installs,
+            PluginService = new ServerPlugins(new PluginStore(Config, Plugins, Store, NullLogger<PluginStore>.Instance), NullLogger<ServerPlugins>.Instance),
             new ServerOptions
             {
                 PlayerWarning = TimeSpan.FromMilliseconds(100),

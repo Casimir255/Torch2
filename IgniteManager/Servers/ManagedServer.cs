@@ -5,6 +5,8 @@ using IgniteAPI.DTOs.Logs;
 using IgniteAPI.Games;
 using IgniteAPI.Links;
 using IgniteAPI.Machines;
+using IgniteAPI.Plugins;
+using IgniteManager.Plugins;
 
 namespace IgniteManager.Servers;
 
@@ -14,6 +16,7 @@ public sealed class ManagedServer(
     IGameModule game,
     ServerStore store,
     InstallUsage installs,
+    ServerPlugins plugins,
     ServerOptions options,
     Action<ManagedServer> upgrade,
     Func<IServerHooks?> hooks,
@@ -36,6 +39,7 @@ public sealed class ManagedServer(
     private ServerLinkHost? _link;
     private LaunchMode _mode;
     private string? _runningWorld;
+    private List<PluginReport> _pluginReports = [];
     private bool _stopRequested;
     private TaskCompletionSource _exited = Completed();
     private CancellationTokenSource _startCancellation = new();
@@ -74,7 +78,8 @@ public sealed class ManagedServer(
                 Port = Ports().Select(p => (int?)p).FirstOrDefault(),
                 World = ChosenWorld,
                 AutoStart = definition.AutoStart,
-                RestartOnCrash = definition.RestartOnCrash
+                RestartOnCrash = definition.RestartOnCrash,
+                Plugins = definition.Plugins
             };
         }
     }
@@ -99,6 +104,12 @@ public sealed class ManagedServer(
             .Where(setting => setting.Type == SettingType.Port)
             .Select(setting => definition.Settings.GetInt(setting.Key))
             .OfType<int>();
+
+    /// <summary>What the server said about its plugins since it started.</summary>
+    public IReadOnlyCollection<PluginReport> PluginReports
+    {
+        get { lock (_sync) return _pluginReports; }
+    }
 
     public LogLine[] LogHistory()
     {
@@ -177,6 +188,8 @@ public sealed class ManagedServer(
                 if (hooks() is { } before)
                     update = await before.BeforeInstallAsync(this, update, progress, ct);
                 await game.InstallAsync(CreateContext(), update, progress, ct);
+                ct.ThrowIfCancellationRequested();
+                await PreparePluginsAsync(progress, ct);
                 ct.ThrowIfCancellationRequested();
                 if (hooks() is { } after)
                     await after.BeforeLaunchAsync(this, progress, ct);
@@ -341,8 +354,10 @@ public sealed class ManagedServer(
     {
         try
         {
+            var progress = new DirectProgress(text => SetState(ServerState.Ready, text));
+            await PreparePluginsAsync(progress, CancellationToken.None);
             if (hooks() is { } before)
-                await before.BeforeLaunchAsync(this, new DirectProgress(text => SetState(ServerState.Ready, text)), CancellationToken.None);
+                await before.BeforeLaunchAsync(this, progress, CancellationToken.None);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             var context = CreateContext();
             await context.Link!.RequestAsync(LinkNames.Start, game.CreateLaunch(context, LaunchMode.Normal).Environment, timeout.Token);
@@ -357,6 +372,9 @@ public sealed class ManagedServer(
             SetState(ServerState.Ready, $"The game couldn't be started: {ex.Message}");
         }
     }
+
+    private Task PreparePluginsAsync(IProgress<string> progress, CancellationToken ct) =>
+        game.Descriptor.SupportsPlugins ? plugins.PrepareAsync(definition, CreateContext(), progress, ct) : Task.CompletedTask;
 
     private void Launch(LaunchMode mode)
     {
@@ -455,6 +473,7 @@ public sealed class ManagedServer(
             expected = _stopRequested || _state == ServerState.Stopping || (_mode == LaunchMode.Setup && failure == null);
             _link?.Dispose();
             _link = null;
+            _pluginReports = [];
             _input = null;
             _process = null;
             exited = _exited;
@@ -540,6 +559,11 @@ public sealed class ManagedServer(
                 if (payload.Deserialize<LogLine>(MachineProtocol.JsonOptions) is { } line)
                     AddLog(line);
                 return;
+
+            case ServerEvents.Plugins:
+                lock (_sync)
+                    _pluginReports = payload.Deserialize<List<PluginReport>>(MachineProtocol.JsonOptions) ?? [];
+                break;
         }
 
         EventRaised?.Invoke(new ServerEvent { ServerId = definition.Id, Name = name, Payload = payload });
@@ -547,6 +571,13 @@ public sealed class ManagedServer(
 
     private async Task<object?> OnLinkRequestAsync(string name, JsonElement payload, CancellationToken ct)
     {
+        if (name == LinkNames.Restart)
+        {
+            // Not waited for, because the server has to get its answer before it stops.
+            _ = Task.Run(RestartAsync, CancellationToken.None);
+            return null;
+        }
+
         if (game is not IServerRequests requests)
             throw new GameOperationException("This game's servers can't ask the manager for anything.");
 

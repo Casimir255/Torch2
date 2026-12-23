@@ -1,6 +1,7 @@
 using System.Text.Json;
 using IgniteAPI.Games;
 using IgniteAPI.Machines;
+using IgniteAPI.Plugins;
 using IgniteManager.Backups;
 using IgniteManager.Servers;
 
@@ -67,6 +68,24 @@ public class OperationHandler(ServerSupervisor supervisor, BackupService backups
 
             case MachineOperations.SetMods:
                 await supervisor.SetModsAsync(request.ServerId, Payload<ModSelection>(request));
+                return OperationResult.Ok();
+
+            case MachineOperations.GetPlugins:
+                return OperationResult.Ok(supervisor.GetPlugins(request.ServerId));
+
+            case MachineOperations.SetPlugin:
+                await supervisor.SetPluginAsync(request.ServerId, Payload<PluginChoice>(request), ct);
+                return OperationResult.Ok();
+
+            case MachineOperations.RemovePlugin:
+                await supervisor.RemovePluginAsync(request.ServerId, Payload<PluginRequest>(request).PluginId);
+                return OperationResult.Ok();
+
+            case MachineOperations.GetPluginSettings:
+                return OperationResult.Ok(supervisor.GetPluginSettings(request.ServerId, Payload<PluginRequest>(request).PluginId));
+
+            case MachineOperations.SavePluginSettings:
+                await supervisor.SavePluginSettingsAsync(request.ServerId, Payload<SavePluginSettings>(request), ct);
                 return OperationResult.Ok();
 
             case MachineOperations.StartServer:

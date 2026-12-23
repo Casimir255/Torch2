@@ -1,0 +1,123 @@
+@page "/instances/{InstanceId}/plugins/{PluginId}"
+@using System.Text.Json
+@using IgniteAPI.Machines
+@using IgniteAPI.Plugins
+@using IgniteWebUI.Services.Plugins
+@layout InstanceLayout
+@inject InstanceManager Instances
+@inject InstanceCommandService Commands
+@inject MachineRegistry Machines
+@inject ServerPluginService ServerPlugins
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<NavigationLock ConfirmExternalNavigation="HasChanges" OnBeforeInternalNavigation="ConfirmLeavingAsync" />
+
+<PageHeader Title="@(_plugin?.Choice.Name ?? "Plugin")">
+    <MudButton StartIcon="@Icons.Material.Filled.ArrowBack" Href="@($"/instances/{InstanceId}/plugins")">All plugins</MudButton>
+</PageHeader>
+
+@if (_problem != null)
+{
+    <EmptyState Title="This plugin can't be shown" Description="@_problem" IsProblem="true">
+        <MudButton Variant="Variant.Outlined" OnClick="LoadAsync">Try again</MudButton>
+    </EmptyState>
+}
+else if (_plugin == null)
+{
+    <Loading Text="Loading the plugin..." />
+}
+else if (_settings == null)
+{
+    <EmptyState Title="No settings" Description="@(_plugin.IsKnown ? "This plugin has nothing to set." : "The plugin's settings show here after the server has started with it once.")" />
+}
+else
+{
+    <MudStack Spacing="3" Style="max-width: 640px">
+        <MudPaper Class="panel pa-4" Elevation="0">
+            <SettingsForm @key="_settings" Fields="_settings.Fields" Values="_values" SavedSecrets="_settings.SavedSecrets" Changed="StateHasChanged" />
+        </MudPaper>
+        <MudPaper Class="panel pa-3" Elevation="4" Style="position: sticky; bottom: 0; z-index: 5">
+            <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(_busy || !HasChanges)">Save</MudButton>
+                @if (HasChanges)
+                {
+                    <MudButton OnClick="Discard" Disabled="_busy">Discard</MudButton>
+                    <MudText Typo="Typo.body2" Color="Color.Warning">You have unsaved changes.</MudText>
+                }
+            </MudStack>
+        </MudPaper>
+    </MudStack>
+}
+
+@code {
+    [Parameter] public string InstanceId { get; set; } = default!;
+    [Parameter] public string PluginId { get; set; } = default!;
+
+    private TorchInstance? _instance;
+    private PluginStatus? _plugin;
+    private PluginSettings? _settings;
+    private Dictionary<string, JsonElement> _values = [];
+    private string? _problem;
+    private bool _busy;
+
+    /// <summary>Only what the user changed, so a value the plugin changed in the meantime isn't put back.</summary>
+    private Dictionary<string, JsonElement> Changes => _settings == null ? [] : _values
+        .Where(v => !_settings.Values.TryGetValue(v.Key, out var saved) || !JsonElement.DeepEquals(saved, v.Value))
+        .ToDictionary(v => v.Key, v => v.Value);
+
+    private bool HasChanges => Changes.Count > 0;
+
+    protected override Task OnParametersSetAsync() =>
+        _plugin?.Choice.Id == PluginId ? Task.CompletedTask : LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _problem = null;
+        _settings = null;
+        _instance = Instances.GetInstanceByID(InstanceId);
+        if (_instance == null)
+        {
+            _problem = "That server doesn't exist.";
+            return;
+        }
+
+        (var plugins, _problem) = await ServerPlugins.LoadAsync(_instance);
+        _plugin = plugins?.FirstOrDefault(p => p.Choice.Id == PluginId);
+        if (_plugin == null)
+        {
+            _problem ??= "The server doesn't use this plugin.";
+            return;
+        }
+
+        if (!_plugin.HasSettings)
+            return;
+
+        var result = await Machines.ExecuteAsync(_instance.MachineId, MachineOperations.GetPluginSettings, _instance.InstanceID, new PluginRequest { PluginId = PluginId });
+        if (result.Success)
+            _settings = result.Data!.Value.Deserialize<PluginSettings>(MachineProtocol.JsonOptions);
+        else
+            _problem = result.Message;
+        Discard();
+    }
+
+    private void Discard() => _values = new(_settings?.Values ?? []);
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        var result = await Commands.RunAsync(_instance, MachineOperations.SavePluginSettings, new SavePluginSettings { PluginId = PluginId, Values = Changes });
+        _busy = false;
+        if (!result.Success)
+            return;
+
+        await LoadAsync();
+        Snackbar.Add(_plugin?.NeedsRestart == true ? "Saved. Restart the server to use the new settings." : "Saved.", Severity.Success);
+    }
+
+    private async Task ConfirmLeavingAsync(LocationChangingContext context)
+    {
+        if (HasChanges && !await Dialogs.ConfirmAsync("Leave without saving?", "Your changes to this plugin's settings are lost.", "Leave", cancelText: "Stay"))
+            context.PreventNavigation();
+    }
+}

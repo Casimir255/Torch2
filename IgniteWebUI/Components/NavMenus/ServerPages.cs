@@ -29,6 +29,9 @@ public static class ServerPages
         AddIf(WellKnownFeatures.Worlds, new("worlds", "Worlds", Icons.Material.Filled.Public));
         AddIf(WellKnownFeatures.Backups, new("backups", "Backups", Icons.Material.Filled.Shield));
 
+        if (game?.SupportsPlugins == true)
+            pages.Add(new("plugins", "Plugins", Icons.Material.Filled.Power));
+
         // Features without a page of their own get a generic one.
         foreach (var feature in game?.Features.Where(f => !HasOwnPage.Contains(f.Id)) ?? [])
             pages.Add(new($"features/{feature.Id}", feature.Name, Icons.Material.Filled.Tune));

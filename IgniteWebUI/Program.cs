@@ -12,6 +12,7 @@ using IgniteWebUI.Services;
 using IgniteWebUI.Services.Accounts;
 using IgniteWebUI.Services.InstanceServices;
 using IgniteWebUI.Services.Machines;
+using IgniteWebUI.Services.Plugins;
 using IgniteWebUI.Widgets;
 
 namespace IgniteWebUI
@@ -68,6 +69,7 @@ namespace IgniteWebUI
             builder.Services.AddSingleton<ThemeService>();
             builder.Services.AddSingleton<WidgetCatalog>();
             builder.Services.AddSingleton(s => new DashboardStore(dataDirectory, s.GetRequiredService<ILogger<DashboardStore>>()));
+            builder.Services.AddSingleton(s => new PluginLibrary(dataDirectory, s.GetRequiredService<ILogger<PluginLibrary>>()));
             builder.Services.AddSingleton(config);
             builder.Services.AddServerEventHandlers(typeof(Program).Assembly);
             builder.Services.SetupSQL(dataDirectory);
@@ -113,6 +115,7 @@ namespace IgniteWebUI
             app.UseAntiforgery();
             app.MapControllers();
             app.MapLogin();
+            app.MapPluginDownloads();
             app.MapHub<MachineHub>(MachineProtocol.HubPath);
 
             app.MapStaticAssets().AllowAnonymous();

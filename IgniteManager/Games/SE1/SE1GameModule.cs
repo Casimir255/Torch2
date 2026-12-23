@@ -60,6 +60,7 @@ public class SE1GameModule : IGameModule, IGameSettings, IGameDataUpgrade, IGame
             SupportsInstall = true,
             SupportsSetupMode = true,
             SupportsMods = true,
+            SupportsPlugins = true,
             Settings =
             [
                 new()

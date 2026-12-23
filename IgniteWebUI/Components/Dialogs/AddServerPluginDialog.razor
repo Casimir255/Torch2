@@ -1,0 +1,55 @@
+@using IgniteWebUI.Services.Plugins
+@inject ServerPluginService ServerPlugins
+
+<MudDialog>
+    <DialogContent>
+        @if (Choices.Count == 0)
+        {
+            <MudText>This server already uses every plugin that is made for its game. Add more on the <MudLink Href="/plugins">Plugins page</MudLink>.</MudText>
+        }
+        else
+        {
+            <MudRadioGroup T="StoredPlugin" @bind-Value="_chosen">
+                <MudStack Spacing="2">
+                    @foreach (var plugin in Choices)
+                    {
+                        <MudRadio T="StoredPlugin" Value="plugin" Color="Color.Primary" @key="plugin.Id">
+                            <b>@plugin.Name</b> @plugin.Version
+                            @if (plugin.Manifest.Description.Length > 0)
+                            {
+                                <MudText Typo="Typo.body2" Class="mud-text-secondary">@plugin.Manifest.Description</MudText>
+                            }
+                        </MudRadio>
+                    }
+                </MudStack>
+            </MudRadioGroup>
+            @if (_chosen != null)
+            {
+                var (dependencies, problem) = ServerPlugins.FindDependencies(Server, _chosen);
+                if (problem != null)
+                {
+                    <MudAlert Severity="Severity.Error" Dense="true" Class="mt-3">@problem</MudAlert>
+                }
+                else if (dependencies.Count > 0)
+                {
+                    <MudAlert Severity="Severity.Info" Dense="true" Class="mt-3">
+                        It needs @string.Join(" and ", dependencies.Select(d => $"{d.Name} {d.Version}")), so the server gets that as well.
+                    </MudAlert>
+                }
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => MudDialog.Cancel()">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => MudDialog.Close(DialogResult.Ok(_chosen))"
+                   Disabled="@(_chosen == null || ServerPlugins.FindDependencies(Server, _chosen).Problem != null)">Add plugin</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] public IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter, EditorRequired] public TorchInstance Server { get; set; } = default!;
+    [Parameter, EditorRequired] public List<StoredPlugin> Choices { get; set; } = [];
+
+    private StoredPlugin? _chosen;
+}

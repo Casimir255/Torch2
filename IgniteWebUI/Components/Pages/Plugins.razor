@@ -1,0 +1,171 @@
+@page "/plugins"
+@using IgniteAPI.Games
+@using IgniteAPI.Plugins
+@using IgniteWebUI.Services.Plugins
+@implements IDisposable
+@inject PluginLibrary Library
+@inject ServerPluginService ServerPlugins
+@inject InstanceManager Instances
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<PageHeader Title="Plugins" Description="Add a plugin once and use it on as many servers as you like.">
+    @if (Library.All.Count > 0)
+    {
+        @Upload
+    }
+</PageHeader>
+
+@if (_busy)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-3" />
+}
+
+@if (Library.All.Count == 0)
+{
+    <EmptyState Title="No plugins yet" Description="Add a plugin's zip file. Then choose it on a server's Plugins page." Icon="@Icons.Material.Outlined.Power">
+        @Upload
+    </EmptyState>
+}
+else
+{
+    <MudStack Spacing="3">
+        @foreach (var versions in Library.All.GroupBy(p => p.Id))
+        {
+            var newest = versions.First();
+            var used = Instances.ActiveInstances.Values
+                .SelectMany(s => s.Plugins.Where(p => p.Id == versions.Key).Select(p => (Server: s, Choice: p)))
+                .OrderBy(u => u.Server.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var behind = used.Where(u => ServerPlugins.FindUpdate(u.Choice) != null).ToList();
+            <MudPaper Class="panel pa-4" Elevation="0" @key="versions.Key">
+                <MudStack Row="true" AlignItems="AlignItems.Start" Spacing="3" Wrap="Wrap.Wrap">
+                    <div style="flex: 1 1 300px">
+                        <MudText Typo="Typo.h6" HtmlTag="h2">@newest.Name</MudText>
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                            @newest.Version@(newest.Manifest.Author.Length > 0 ? $" by {newest.Manifest.Author}" : "")
+                        </MudText>
+                        @if (newest.Manifest.Description.Length > 0)
+                        {
+                            <MudText Typo="Typo.body2" Class="mt-1">@newest.Manifest.Description</MudText>
+                        }
+                    </div>
+                    @if (behind.Count > 0)
+                    {
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_busy" OnClick="() => UpdateAsync(newest, behind)">
+                            Update @(behind.Count == 1 ? "1 server" : $"{behind.Count} servers")
+                        </MudButton>
+                    }
+                </MudStack>
+
+                @if (used.Count == 0)
+                {
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary mt-3">No connected server uses it.</MudText>
+                }
+                else
+                {
+                    <div class="d-flex flex-wrap mt-3" style="gap: 4px 16px">
+                        @foreach (var (server, choice) in used)
+                        {
+                            <span @key="server.InstanceID">
+                                <MudLink Href="@($"/instances/{server.GetShortId()}/plugins")">@server.Name</MudLink>
+                                <span class="muted small">@choice.Version</span>
+                            </span>
+                        }
+                    </div>
+                }
+
+                <MudExpansionPanels Elevation="0" Class="mt-2">
+                    <MudExpansionPanel Text="@(versions.Count() == 1 ? "1 version" : $"{versions.Count()} versions")">
+                        @foreach (var plugin in versions)
+                        {
+                            <div @key="plugin.Version" class="d-flex align-center" style="gap: 16px">
+                                <MudText Typo="Typo.body2" Style="min-width: 80px">@plugin.Version</MudText>
+                                <MudText Typo="Typo.body2" Class="mud-text-secondary" Style="flex: 1">Added @Display.Ago(plugin.AddedUtc)</MudText>
+                                <MudButton Size="Size.Small" Color="Color.Error" Disabled="_busy" OnClick="() => DeleteAsync(plugin)" aria-label="@($"Delete {plugin.Name} {plugin.Version}")">Delete</MudButton>
+                            </div>
+                        }
+                    </MudExpansionPanel>
+                </MudExpansionPanels>
+            </MudPaper>
+        }
+    </MudStack>
+}
+
+@code {
+    private bool _busy;
+
+    private RenderFragment Upload => @<MudFileUpload T="IReadOnlyList<IBrowserFile>" Accept=".zip" MaximumFileCount="20" FilesChanged="AddAsync" Disabled="_busy">
+        <CustomContent Context="upload">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="_busy" OnClick="@upload.OpenFilePickerAsync">Add plugin</MudButton>
+        </CustomContent>
+    </MudFileUpload>;
+
+    protected override void OnInitialized()
+    {
+        Library.Changed += Refresh;
+        Instances.OnChange += OnServerChanged;
+    }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    private void OnServerChanged(string _) => Refresh();
+
+    private async Task AddAsync(IReadOnlyList<IBrowserFile>? files)
+    {
+        // Plugins can do anything on the machine, so this is the moment to say so.
+        if (files is not { Count: > 0 } || !await Dialogs.ConfirmAsync(files.Count == 1 ? $"Add {files[0].Name}?" : $"Add {files.Count} plugins?",
+                "A plugin can do anything that the server itself can do on its machine. Only add plugins from people you trust.", "Add"))
+            return;
+
+        _busy = true;
+        foreach (var file in files)
+        {
+            try
+            {
+                await using var stream = file.OpenReadStream(PluginPackage.MaxBytes);
+                var plugin = await Library.AddAsync(stream);
+                Snackbar.Add($"Added {plugin.Name} {plugin.Version}.", Severity.Success);
+            }
+            catch (Exception ex) when (ex is GameOperationException or IOException)
+            {
+                Snackbar.Add($"{file.Name}: {(ex is GameOperationException ? ex.Message : "The file couldn't be read. Packages can be up to 100 MB.")}", Severity.Error);
+            }
+        }
+
+        _busy = false;
+    }
+
+    private async Task UpdateAsync(StoredPlugin newest, List<(TorchInstance Server, PluginChoice Choice)> servers)
+    {
+        _busy = true;
+        var updated = 0;
+        foreach (var (server, choice) in servers)
+        {
+            var result = await ServerPlugins.UpdateAsync(server, choice, newest);
+            if (result.Success)
+                updated++;
+            else
+                Snackbar.Add($"{server.Name}: {result.Message}", Severity.Error);
+        }
+
+        _busy = false;
+        if (updated > 0)
+            Snackbar.Add($"{(updated == 1 ? "1 server uses" : $"{updated} servers use")} {newest.Name} {newest.Version} from the next start.", Severity.Success);
+    }
+
+    private async Task DeleteAsync(StoredPlugin plugin)
+    {
+        var servers = Instances.ActiveInstances.Values.Count(s => s.Plugins.Any(p => p.Id == plugin.Id && p.Version == plugin.Version));
+        var message = servers == 0 ? "Servers can't be set to use it any more."
+            : $"{(servers == 1 ? "1 server uses" : $"{servers} servers use")} this version. Machines that already have it keep working, but it can't be downloaded again.";
+        if (await Dialogs.ConfirmAsync($"Delete {plugin.Name} {plugin.Version}?", message, "Delete version", destructive: true))
+            await Library.DeleteAsync(plugin);
+    }
+
+    public void Dispose()
+    {
+        Library.Changed -= Refresh;
+        Instances.OnChange -= OnServerChanged;
+    }
+}
