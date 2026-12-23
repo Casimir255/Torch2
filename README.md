@@ -162,6 +162,8 @@ A plugin is a .NET Framework 4.8.1 library that references `Torch2.PluginsAPI`. 
 
 - A class that inherits `ServerPlugin` starts the plugin. `StartingAsync` runs before the game is created, and the server waits for it.
 - Constructors can ask for `IServer`, `IChat`, `IPlayers`, `ICommands`, `ILog`, `IPluginInfo`, `IWebsite`, `ISettings<T>` and the plugin's own `[PluginService]` classes. With `Shared = true`, plugins that depend on this one can ask for them too.
+- Every plugin gets the libraries in its own package, so two plugins can use different versions of the same library. What the server has itself, such as `0Harmony`, comes from the server. A warning on the Plugins page says when a library is missing, or when the server's is older than the plugin's.
+- A plugin that names another one in `dependencies` uses that plugin's DLL, and its libraries when they have the same major version and aren't older. Plugins for the old Torch can't be named there.
 - `[Setting]` properties become a form on the website, for each server.
 - `[Commands]` classes work in the game's chat as `!name`, and in the console without the exclamation mark. Only admins can use a command, unless it sets another `Rank`.
 - `[Page]` classes describe a page with values, tables, buttons and forms. The website draws it, so it needs no code there.

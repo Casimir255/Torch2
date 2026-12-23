@@ -186,6 +186,16 @@ public sealed class PluginTests : IAsyncDisposable
     }
 
     [Fact]
+    public void PluginOfAnotherFormat_CantBeADependency()
+    {
+        var old = Found("Old", "1.0");
+        old.Item1.Format = "old";
+        var ordered = ServerPlugins.Order([Found("New", "1.0", ("Old", "")), old]);
+        Assert.Contains("can't use plugins of other kinds", ordered.Single(p => p.Id == "New").Problem);
+        Assert.Null(ordered.Single(p => p.Id == "Old").Problem);
+    }
+
+    [Fact]
     public async Task Settings_CanBeChangedWhileTheServerIsOff()
     {
         var server = await _env.CreateAsync();
@@ -214,8 +224,9 @@ public sealed class PluginTests : IAsyncDisposable
         Assert.Equal(PluginState.NotLoaded, _env.Supervisor.GetPlugins(id).Single().State);
 
         await StartAsync(server);
-        await server.CreateContext().Link!.RequestAsync("plugins", new[] { new PluginReport { Id = "Votes", Version = "1.0.0" } }, Ct);
+        await server.CreateContext().Link!.RequestAsync("plugins", new[] { new PluginReport { Id = "Votes", Version = "1.0.0", Warnings = ["Too old"] } }, Ct);
         await TestEnvironment.WaitAsync(() => _env.Supervisor.GetPlugins(id).Single().State == PluginState.Loaded, "the report");
+        Assert.Equal(["Too old"], _env.Supervisor.GetPlugins(id).Single().Warnings);
 
         await _env.Supervisor.SavePluginSettingsAsync(id, Save(("votes", 5)), Ct);
         await TestEnvironment.WaitAsync(() => { lock (_env.Events) return _env.Events.Any(e => e.Name == "saved"); }, "the save");

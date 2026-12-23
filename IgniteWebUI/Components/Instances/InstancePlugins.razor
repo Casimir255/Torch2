@@ -90,6 +90,13 @@ else
                 {
                     <MudAlert Severity="Severity.Error" Dense="true" Class="mt-3" Style="overflow-wrap: anywhere">@plugin.Problem</MudAlert>
                 }
+                else if (plugin.State == PluginState.Loaded)
+                {
+                    @foreach (var warning in plugin.Warnings)
+                    {
+                        <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-3" Style="overflow-wrap: anywhere">@warning</MudAlert>
+                    }
+                }
 
                 <div class="d-flex flex-wrap mt-2" style="gap: 0 24px">
                     <MudTooltip Text="When it can't be loaded, the server doesn't start">
