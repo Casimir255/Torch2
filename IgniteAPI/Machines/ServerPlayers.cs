@@ -1,12 +1,28 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace IgniteAPI.Machines
 {
     /// <summary>The players a server knows: those who are on it, who were on it before, and who are banned.</summary>
     public class PlayerList
     {
+        /// <summary>More would make one message too large, and then the machine loses its connection to the website.</summary>
+        public const int Limit = 5000;
+
         public List<ServerPlayer> Players { get; set; } = new();
+
+        /// <summary>True when the server knows more players than it could list.</summary>
+        public bool IsShortened { get; set; }
+
+        /// <summary>Everyone, or when that is too many: those online, then the banned ones, then the latest visitors.</summary>
+        public static PlayerList Of(IReadOnlyCollection<ServerPlayer> players) => players.Count <= Limit
+            ? new PlayerList { Players = players.ToList() }
+            : new PlayerList
+            {
+                IsShortened = true,
+                Players = players.OrderByDescending(p => p.IsOnline).ThenByDescending(p => p.IsBanned).ThenByDescending(p => p.SinceUtc).Take(Limit).ToList()
+            };
     }
 
     public class ServerPlayer

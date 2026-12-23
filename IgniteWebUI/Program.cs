@@ -73,6 +73,8 @@ namespace IgniteWebUI
             builder.Services.AddScoped<InstanceCommandService>();
             builder.Services.AddScoped<ServerControl>();
             builder.Services.AddSingleton<InstanceMetricsService>();
+            builder.Services.AddSingleton<PlayerDirectory>();
+            builder.Services.AddHostedService(s => s.GetRequiredService<PlayerDirectory>());
             builder.Services.AddSingleton<ThemeService>();
             builder.Services.AddSingleton<WidgetCatalog>();
             builder.Services.AddSingleton(s => new DashboardStore(dataDirectory, s.GetRequiredService<ILogger<DashboardStore>>()));

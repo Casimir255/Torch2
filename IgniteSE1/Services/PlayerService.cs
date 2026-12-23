@@ -25,7 +25,7 @@ namespace IgniteSE1.Services
 
         public PlayerService(SE1PluginGame game) => _game = game;
 
-        public Task<PlayerList> GetPlayersAsync() => _game.RunOnGameThreadAsync(() => new PlayerList { Players = ReadPlayers() });
+        public Task<PlayerList> GetPlayersAsync() => _game.RunOnGameThreadAsync(() => PlayerList.Of(ReadPlayers()));
 
         public Task<string> KickAsync(string player, string caller) => ActAsync(player, caller, found =>
         {

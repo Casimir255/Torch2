@@ -184,6 +184,17 @@ public sealed class PlayersPageTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task RunningServer_IsAskedForThePageOfAllServers()
+    {
+        var directory = Get<PlayerDirectory>();
+        for (var i = 0; i < 200 && (await directory.GetAsync()).Count == 0; i++)
+            await Task.Delay(100);
+        var players = await directory.GetAsync();
+        Assert.Equal(["1", "2", "3"], players.Select(p => p.Id).Order());
+        Assert.Equal("Ann", Assert.Single(players, p => p.IsOnline).Name);
+    }
+
+    [Fact]
     public async Task Rank_StartsWithTheCurrentOne()
     {
         var page = Open();

@@ -56,3 +56,23 @@ public class SE1PlayersTests
         Assert.Null(SE1Players.Complete(new() { Id = "2814600000000001" }).ProfileUrl);
     }
 }
+
+public class PlayerListTests
+{
+    [Fact]
+    public void LongList_KeepsWhoMattersMost()
+    {
+        var now = DateTime.UtcNow;
+        var players = new List<ServerPlayer>();
+        for (var i = 0; i < PlayerList.Limit; i++)
+            players.Add(new() { Id = $"{i}", SinceUtc = now.AddHours(-i) });
+        Assert.False(PlayerList.Of(players).IsShortened);
+
+        players.Add(new() { Id = "banned", IsBanned = true });
+        players.Add(new() { Id = "online", IsOnline = true });
+        var list = PlayerList.Of(players);
+        Assert.True(list.IsShortened);
+        Assert.Equal(["online", "banned", "0"], list.Players.GetRange(0, 3).ConvertAll(p => p.Id));
+        Assert.Equal(PlayerList.Limit, list.Players.Count);
+    }
+}
