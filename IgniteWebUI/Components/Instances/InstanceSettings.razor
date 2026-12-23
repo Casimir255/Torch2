@@ -14,22 +14,22 @@
 
 <NavigationLock ConfirmExternalNavigation="HasChanges" OnBeforeInternalNavigation="ConfirmLeavingAsync" />
 
-<PageTitle>Server Settings</PageTitle>
-
-<MudText Typo="Typo.h5" GutterBottom="true">Server Settings</MudText>
+<PageHeader Title="Settings" Description="A running server uses most changes after a restart." />
 
 @if (_problem != null)
 {
-    <MudAlert Severity="Severity.Error">@_problem</MudAlert>
+    <EmptyState Title="The settings can't be shown" Description="@_problem" IsProblem="true">
+        <MudButton Variant="Variant.Outlined" OnClick="LoadAsync">Try again</MudButton>
+    </EmptyState>
 }
 else if (_configuration == null)
 {
-    <MudProgressCircular Indeterminate="true" />
+    <Loading Text="Loading the settings..." />
 }
 else
 {
     <MudStack Spacing="3" Style="max-width: 640px">
-        <MudPaper Class="pa-4" Elevation="1">
+        <MudPaper Class="panel pa-4" Elevation="0">
             <MudStack Spacing="3">
                 <MudTextField @bind-Value="_configuration.Name" Label="Server name" Variant="Variant.Outlined" MaxLength="100" />
                 <ServerOptionsForm Configuration="_configuration" Changed="StateHasChanged" />
@@ -38,7 +38,7 @@ else
             </MudStack>
         </MudPaper>
 
-        <MudPaper Class="pa-3" Elevation="4" Style="position: sticky; bottom: 0; z-index: 5">
+        <MudPaper Class="panel pa-3" Elevation="4" Style="position: sticky; bottom: 0; z-index: 5">
             <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_busy">Save</MudButton>
                 @if (HasChanges)
@@ -49,8 +49,8 @@ else
             </MudStack>
         </MudPaper>
 
-        <MudPaper Class="pa-4" Elevation="1">
-            <MudText Typo="Typo.h6">Delete server</MudText>
+        <MudPaper Class="panel pa-4" Elevation="0">
+            <MudText Typo="Typo.h6" HtmlTag="h3">Delete server</MudText>
             <MudText Typo="Typo.body2" Class="mb-3">Removes the server and its files, including its worlds, from @_instance?.MachineName. The server has to be stopped first.</MudText>
             <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync" Disabled="_busy">Delete server</MudButton>
         </MudPaper>
@@ -75,6 +75,7 @@ else
 
     private async Task LoadAsync()
     {
+        _problem = null;
         _instance = Instances.GetInstanceByID(InstanceId);
         if (_instance == null)
         {
@@ -102,15 +103,7 @@ else
         if (!HasChanges)
             return;
 
-        var parameters = new DialogParameters
-        {
-            ["Message"] = "Your changes to this server's settings aren't saved.",
-            ["ConfirmText"] = "Leave without saving",
-            ["CancelText"] = "Stay",
-            ["ButtonIcon"] = null
-        };
-        var dialog = await Dialogs.ShowAsync<ConfirmDialog>("Unsaved changes", parameters);
-        if (await dialog.Result is not { Canceled: false })
+        if (!await Dialogs.ConfirmAsync("Leave without saving?", "Your changes to this server's settings are lost.", "Leave", cancelText: "Stay"))
             context.PreventNavigation();
     }
 
@@ -135,12 +128,7 @@ else
 
     private async Task DeleteAsync()
     {
-        var parameters = new DialogParameters
-        {
-            ["Message"] = $"Delete '{_instance!.Name}' and all its files, including its worlds? This cannot be undone."
-        };
-        var dialog = await Dialogs.ShowAsync<ConfirmDialog>("Delete server", parameters);
-        if (await dialog.Result is not { Canceled: false })
+        if (!await Dialogs.ConfirmAsync($"Delete {_instance!.Name}?", "All its files are deleted, including its worlds. This can't be undone.", "Delete server", destructive: true))
             return;
 
         _busy = true;

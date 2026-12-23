@@ -161,7 +161,7 @@ public sealed class DashboardTests : IAsyncLifetime
             var page = _browser.Render<DashboardGrid>(p => p
                 .AddCascadingValue(new InstanceContext { InstanceId = "server-1" })
                 .Add(d => d.Id, "ready").Add(d => d.Title, "Test").Add(d => d.Default, [ready.Placement]));
-            Assert.Contains(ready.Name, page.Find("h2").TextContent);
+            Assert.Contains(ready.Name, page.Find(".widget h2").TextContent);
             Assert.DoesNotContain("stopped working", page.Markup);
             Assert.DoesNotContain("is gone", page.Markup);
         }

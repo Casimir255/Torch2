@@ -6,13 +6,7 @@
 @implements IDisposable
 
 @inject InstanceManager InstanceManager
-<PageTitle>Instance Overview</PageTitle>
-
-@if (_instance is null)
-{
-    <MudAlert Severity="Severity.Error">Instance not found</MudAlert>
-}
-else
+@if (_instance is not null)
 {
     <!-- Widget Grid for Instance Overview Page -->
     <DashboardGrid Id="@_instance.GetShortId()" Title="Overview" Default="DefaultDashboards.Server" />

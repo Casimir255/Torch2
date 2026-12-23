@@ -85,6 +85,25 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         Assert.StartsWith($"{_url}/login", response.Headers.Location!.ToString());
     }
 
+    [Fact]
+    public async Task WrongAddress_ShowsAPage()
+    {
+        await CreateUserAsync();
+        using var browser = Browser();
+        await SignInAsync(browser, Password);
+
+        var page = await browser.GetAsync("/does-not-exist");
+        Assert.Equal(HttpStatusCode.NotFound, page.StatusCode);
+        Assert.Contains("This page doesn", await page.Content.ReadAsStringAsync());
+
+        var api = await browser.GetAsync("/api/does-not-exist");
+        Assert.Equal(HttpStatusCode.NotFound, api.StatusCode);
+        Assert.Empty(await api.Content.ReadAsStringAsync());
+
+        var server = await browser.GetStringAsync("/instances/ZZZZZZ");
+        Assert.Contains("This server doesn", server);
+    }
+
     [Theory]
     [InlineData("/api/modlist/all")]
     [InlineData("/hubs/machine/negotiate")]

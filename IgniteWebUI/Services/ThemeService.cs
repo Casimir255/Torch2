@@ -10,8 +10,6 @@ namespace IgniteWebUI.Services
 
         public MudTheme? CurrentTheme { get; private set; }
 
-        public bool IsDarkMode { get; set; } = true;
-
         public event Func<Task>? OnThemeChanged;
 
         public ThemeService(IgniteWebUICfg config)
@@ -22,35 +20,24 @@ namespace IgniteWebUI.Services
 
         public void CreateTheme()
         {
-            var darkPalette = CreatePaletteDarkFromConfig(_config.DarkPalette);
-            var lightPalette = CreatePaletteLightFromConfig(_config.LightPalette);
-
             CurrentTheme = new MudTheme()
             {
-                PaletteLight = lightPalette,
-                PaletteDark = darkPalette,
+                PaletteLight = CreatePaletteLightFromConfig(_config.LightPalette),
+                PaletteDark = CreatePaletteDarkFromConfig(_config.DarkPalette),
                 LayoutProperties = new LayoutProperties()
                 {
                     DefaultBorderRadius = "6px"
+                },
+                Typography = new Typography()
+                {
+                    Button = new ButtonTypography() { TextTransform = "none", LetterSpacing = "normal" }
                 }
             };
         }
 
         public void UpdateTheme()
         {
-            var darkPalette = CreatePaletteDarkFromConfig(_config.DarkPalette);
-            var lightPalette = CreatePaletteLightFromConfig(_config.LightPalette);
-
-            var newTheme = new MudTheme()
-            {
-                PaletteLight = lightPalette,
-                PaletteDark = darkPalette,
-                LayoutProperties = new LayoutProperties()
-                {
-                    DefaultBorderRadius = "6px"
-                }
-            };
-            CurrentTheme = newTheme;
+            CreateTheme();
 
             if (OnThemeChanged != null)
             {
@@ -61,11 +48,26 @@ namespace IgniteWebUI.Services
             }
         }
 
+        /// <summary>Dark or white text, whichever is easier to read on the colour.</summary>
+        internal static string TextOn(string background)
+        {
+            var color = new MudColor(background);
+            var luminance = 0.2126 * Linear(color.R) + 0.7152 * Linear(color.G) + 0.0722 * Linear(color.B);
+            return luminance > 0.18 ? "#14141c" : "#ffffff";
+
+            static double Linear(byte value) => value <= 10 ? value / 3294.6 : Math.Pow((value / 255.0 + 0.055) / 1.055, 2.4);
+        }
+
         private PaletteDark CreatePaletteDarkFromConfig(DarkPaletteConfig config)
         {
             return new PaletteDark()
             {
                 Primary = config.Primary,
+                PrimaryContrastText = TextOn(config.Primary),
+
+                // Pages use this colour for text that matters less. MudBlazor's own is pink, which looks like an error.
+                Secondary = config.TextSecondary,
+                SecondaryContrastText = TextOn(config.TextSecondary),
                 Surface = config.Surface,
                 Background = config.Background,
                 BackgroundGray = config.BackgroundGray,
@@ -83,9 +85,13 @@ namespace IgniteWebUI.Services
                 GrayLight = config.GrayLight,
                 GrayLighter = config.GrayLighter,
                 Info = config.Info,
+                InfoContrastText = TextOn(config.Info),
                 Success = config.Success,
+                SuccessContrastText = TextOn(config.Success),
                 Warning = config.Warning,
+                WarningContrastText = TextOn(config.Warning),
                 Error = config.Error,
+                ErrorContrastText = TextOn(config.Error),
                 LinesDefault = config.LinesDefault,
                 TableLines = config.TableLines,
                 Divider = config.Divider,
@@ -99,6 +105,11 @@ namespace IgniteWebUI.Services
             {
                 Black = config.Black,
                 Primary = config.Primary,
+                PrimaryContrastText = TextOn(config.Primary),
+
+                // Pages use this colour for text that matters less. MudBlazor's own is pink, which looks like an error.
+                Secondary = config.TextSecondary,
+                SecondaryContrastText = TextOn(config.TextSecondary),
                 Surface = config.Surface,
                 Background = config.Background,
                 BackgroundGray = config.BackgroundGray,
@@ -116,9 +127,13 @@ namespace IgniteWebUI.Services
                 GrayLight = config.GrayLight,
                 GrayLighter = config.GrayLighter,
                 Info = config.Info,
+                InfoContrastText = TextOn(config.Info),
                 Success = config.Success,
+                SuccessContrastText = TextOn(config.Success),
                 Warning = config.Warning,
+                WarningContrastText = TextOn(config.Warning),
                 Error = config.Error,
+                ErrorContrastText = TextOn(config.Error),
                 LinesDefault = config.LinesDefault,
                 TableLines = config.TableLines,
                 Divider = config.Divider,

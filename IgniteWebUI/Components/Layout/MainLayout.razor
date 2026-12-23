@@ -3,24 +3,26 @@
 @inject ThemeService Theme
 @inject IgniteWebUICfg Config
 @inherits LayoutComponentBase
+@inject IJSRuntime JS
 @implements IDisposable
 
-<MudThemeProvider Theme="@Theme.CurrentTheme" IsDarkMode="@Theme.IsDarkMode" />
+<MudThemeProvider Theme="@Theme.CurrentTheme" IsDarkMode="@Mode.IsDark" />
 <MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
 <MudLayout>
     <MudAppBar Elevation="1">
-        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="@((e) => DrawerToggle())" />
+        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" title="Menu" aria-label="Menu" OnClick="@((e) => DrawerToggle())" />
         <MudText Typo="Typo.h5" Class="ml-3">@Config.PanelName</MudText>
         <MudSpacer />
-        <MudIconButton Icon="@(DarkLightModeButtonIcon)" Color="Color.Inherit" OnClick="@DarkModeToggle" />
+        <MudIconButton Icon="@(Mode.IsDark ? Icons.Material.Outlined.LightMode : Icons.Material.Outlined.DarkMode)" Color="Color.Inherit" OnClick="ToggleModeAsync"
+                       title="@(Mode.IsDark ? "Use light colours" : "Use dark colours")" aria-label="@(Mode.IsDark ? "Use light colours" : "Use dark colours")" />
         <UserMenu />
     </MudAppBar>
     <MudDrawer id="nav-drawer" @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="2">
         <NavMenu />
     </MudDrawer>
-    <MudMainContent Class="pt-20 pa-8">
+    <MudMainContent Class="page pt-20 pa-8">
         @Body
     </MudMainContent>
 </MudLayout>
@@ -29,10 +31,12 @@
 <div id="blazor-error-ui" data-nosnippet>
     An unhandled error has occurred.
     <a href="." class="reload">Reload</a>
-    <span class="dismiss">??</span>
+    <span class="dismiss" role="button" aria-label="Close">✕</span>
 </div>
 
 @code {
+    [CascadingParameter] private DisplayMode Mode { get; set; } = default!;
+
     private bool _drawerOpen = true;
 
     protected override void OnInitialized()
@@ -56,17 +60,11 @@
         _drawerOpen = !_drawerOpen;
     }
 
-    private void DarkModeToggle()
+    private async Task ToggleModeAsync()
     {
-        Theme.IsDarkMode = !Theme.IsDarkMode;
+        Mode.IsDark = !Mode.IsDark;
+        await JS.InvokeVoidAsync("saveDisplayMode", Mode.IsDark ? "dark" : "light");
     }
-
-
-    public string DarkLightModeButtonIcon => Theme.IsDarkMode switch
-    {
-        true => Icons.Material.Rounded.AutoMode,
-        false => Icons.Material.Outlined.DarkMode,
-    };
 }
 
 

@@ -34,7 +34,7 @@
                         Icon="@Icons.Material.Filled.Circle"
                         IconColor="@ServerStatusColors.Of(server.ServerStatus)"
                         Class="nav-server">
-                <span title="@($"{server.Name}: {server.ServerStatus}")">@server.Name</span>
+                <span title="@($"{server.Name}: {ServerStatusColors.Name(server.ServerStatus)}")">@server.Name</span>
             </MudNavLink>
         }
     }

@@ -22,12 +22,12 @@ else
 
     private IEnumerable<(string Label, string? Value)> Details(TorchInstance server) =>
     [
-        ("State", server.ServerStatus.ToString()),
+        ("State", ServerStatusColors.Name(server.ServerStatus)),
         ("Game", Machines.FindGame(server.MachineId, server.GameId)?.Name ?? server.GameId),
         ("World", server.TargetWorld),
         ("Machine", server.MachineName),
         ("Address", server.GamePort > 0 ? $"{server.IPAddress}:{server.GamePort}" : server.IPAddress),
-        ("Uptime", server.ServerStatus == ServerStatusEnum.Running ? server.GetFormattedGameUptime() : null),
+        ("Uptime", server.ServerStatus == ServerStatusEnum.Running ? Display.Duration(Display.Uptime(server)) : null),
         ("Torch version", server.TorchVersion)
     ];
 

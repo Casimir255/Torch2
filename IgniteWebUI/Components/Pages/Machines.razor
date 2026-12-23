@@ -4,23 +4,29 @@
 @inject MachineRegistry Registry
 @inject InstanceManager Instances
 @inject IDialogService Dialogs
+@inject ISnackbar Snackbar
 @implements IDisposable
 
-<PageTitle>Machines</PageTitle>
+<PageHeader Title="Machines" Description="The computers that run your game servers.">
+    @if (_machines is { Count: > 0 })
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddAsync">Add machine</MudButton>
+    }
+</PageHeader>
 
-<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
-    <MudText Typo="Typo.h3">Machines</MudText>
-    <MudSpacer />
-    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddAsync">Add machine</MudButton>
-</MudStack>
-
-@if (_machines.Count == 0)
+@if (_machines == null)
 {
-    <MudAlert Severity="Severity.Info">Add the computers that should run your game servers. Each one needs the Ignite Manager.</MudAlert>
+    <Loading />
+}
+else if (_machines.Count == 0)
+{
+    <EmptyState Title="No machines yet" Description="Add the computers that should run your game servers. Each one needs the Ignite Manager." Icon="@Icons.Material.Outlined.Computer">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddAsync">Add machine</MudButton>
+    </EmptyState>
 }
 else
 {
-    <MudTable Items="_machines" Elevation="1" Breakpoint="Breakpoint.Sm">
+    <MudTable Items="_machines" Elevation="0" Breakpoint="Breakpoint.Sm" Class="panel">
         <HeaderContent>
             <MudTh>Machine</MudTh>
             <MudTh>Status</MudTh>
@@ -31,31 +37,35 @@ else
         <RowTemplate>
             @{ var connected = Registry.Find(context.Id); }
             <MudTd DataLabel="Machine">
-                <MudText>@(connected?.Info.MachineName ?? context.Name)</MudText>
-                <MudText Typo="Typo.caption" Color="Color.Secondary">@connected?.Info.OperatingSystem</MudText>
+                <div>
+                    <div>@(connected?.Info.MachineName ?? context.Name)</div>
+                    <div class="muted small">@connected?.Info.OperatingSystem</div>
+                </div>
             </MudTd>
             <MudTd DataLabel="Status">
-                <MudChip T="string" Size="Size.Small" Color="@(connected != null ? Color.Success : Color.Default)">@(connected != null ? "Connected" : "Offline")</MudChip>
-                @if (connected == null)
-                {
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">
-                        @(context.LastSeen is { } seen ? $"Last seen {DateTime.SpecifyKind(seen, DateTimeKind.Utc).ToLocalTime():g}" : "Never connected")
-                    </MudText>
-                }
+                <div>
+                    <StatusBadge Color="@(connected != null ? Color.Success : Color.Default)" Text="@(connected != null ? "Connected" : "Offline")" />
+                    @if (connected == null)
+                    {
+                        <div class="muted small" title="@(context.LastSeen is { } exact ? Display.Exact(exact) : null)">
+                            @(context.LastSeen is { } seen ? $"Last seen {Display.Ago(seen)}" : "Never connected")
+                        </div>
+                    }
+                </div>
             </MudTd>
             <MudTd DataLabel="Games">
-                @string.Join(", ", connected?.Info.Games.Where(g => g.IsAvailable).Select(g => g.Name) ?? [])
+                @(connected?.Info.Games.Where(g => g.IsAvailable).Select(g => g.Name).ToList() is { Count: > 0 } games ? string.Join(", ", games) : "-")
             </MudTd>
             <MudTd DataLabel="Servers">@Instances.ActiveInstances.Values.Count(i => i.MachineId == context.Id)</MudTd>
             <MudTd Style="text-align: right">
-                <MudButton Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="() => RemoveAsync(context)">Remove</MudButton>
+                <MudButton Color="Color.Error" Size="Size.Small" OnClick="() => RemoveAsync(context)">Remove</MudButton>
             </MudTd>
         </RowTemplate>
     </MudTable>
 }
 
 @code {
-    private List<Machine> _machines = [];
+    private List<Machine>? _machines;
 
     protected override async Task OnInitializedAsync()
     {
@@ -78,19 +88,15 @@ else
 
     private async Task RemoveAsync(Machine machine)
     {
-        var parameters = new DialogParameters
-        {
-            ["Message"] = $"Remove '{machine.Name}'? Its key stops working at once. Its servers keep running and their files stay on the machine.",
-            ["ConfirmText"] = "Remove"
-        };
-        var dialog = await Dialogs.ShowAsync<ConfirmDialog>("Remove machine", parameters);
-        if (await dialog.Result is not { Canceled: false })
+        if (!await Dialogs.ConfirmAsync($"Remove {machine.Name}?",
+                "Its key stops working at once. Its servers keep running and their files stay on the machine.", "Remove machine", destructive: true))
             return;
 
         await Keys.RemoveAsync(machine.Id);
         Registry.Drop(machine.Id);
         await Instances.RemoveMachineAsync(machine.Id);
         _machines = await Keys.ListAsync();
+        Snackbar.Add($"{machine.Name} was removed.", Severity.Success);
     }
 
     public void Dispose() => Registry.Changed -= OnMachinesChanged;

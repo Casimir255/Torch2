@@ -11,7 +11,7 @@
     <div class="server-row" @key="server.InstanceID">
         <MudIcon Icon="@Icons.Material.Filled.Circle" Color="@ServerStatusColors.Of(server.ServerStatus)" Style="font-size: .75rem" />
         <a href="/instances/@server.GetShortId()">@server.Name</a>
-        <span>@server.ServerStatus</span>
+        <span>@ServerStatusColors.Name(server.ServerStatus)</span>
         @if (ShowActions)
         {
             <ServerButtons Server="server" />

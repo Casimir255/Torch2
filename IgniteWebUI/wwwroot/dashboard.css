@@ -1,6 +1,5 @@
 /* The dashboard follows its own width, not the window's, because the menu can be open or closed. */
 .dashboard { container: dashboard / inline-size; }
-.dashboard-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 
 .dashboard-grid {
     display: grid;

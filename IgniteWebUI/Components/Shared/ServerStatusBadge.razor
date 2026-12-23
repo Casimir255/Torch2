@@ -1,0 +1,5 @@
+<StatusBadge Color="@ServerStatusColors.Of(Status)" Text="@ServerStatusColors.Name(Status)" />
+
+@code {
+    [Parameter, EditorRequired] public ServerStatusEnum Status { get; set; }
+}

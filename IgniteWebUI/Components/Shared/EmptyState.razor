@@ -1,0 +1,26 @@
+@* Fills the place of content that isn't there, and says what to do about it. *@
+<div class="empty-state" role="@(IsProblem ? "alert" : null)">
+    <MudIcon Icon="@(Icon ?? (IsProblem ? Icons.Material.Outlined.ErrorOutline : Icons.Material.Outlined.Inbox))"
+             Size="Size.Large" Color="@(IsProblem ? Color.Error : Color.Inherit)" />
+    <h2>@Title</h2>
+    @if (!string.IsNullOrWhiteSpace(Description))
+    {
+        <p>@Description</p>
+    }
+    @if (ChildContent != null)
+    {
+        <div class="actions">@ChildContent</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public string? Icon { get; set; }
+
+    /// <summary>True when something went wrong, instead of there being nothing yet.</summary>
+    [Parameter] public bool IsProblem { get; set; }
+
+    /// <summary>A button for the next step.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

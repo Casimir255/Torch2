@@ -6,7 +6,7 @@ namespace IgniteWebUI.Tests;
 
 /// <summary>
 /// Tests for <see cref="ThemeService"/> — MudBlazor theme creation from config,
-/// dark/light mode toggle, and theme change notification.
+/// readable text colours, and theme change notification.
 /// </summary>
 public class ThemeServiceTests
 {
@@ -31,17 +31,15 @@ public class ThemeServiceTests
     }
 
     /// <summary>
-    /// Verifies that IsDarkMode defaults to true.
+    /// Verifies that text on buttons and chips stays readable for light and dark colours.
     /// </summary>
-    [Fact]
-    public void IsDarkMode_DefaultsToTrue()
-    {
-        var sut = new ThemeService(new IgniteWebUICfg());
-
-        _output.WriteLine($"IsDarkMode: {sut.IsDarkMode}");
-
-        Assert.True(sut.IsDarkMode);
-    }
+    [Theory]
+    [InlineData("#ffb545", "#14141c")]
+    [InlineData("#3dcb6c", "#14141c")]
+    [InlineData("#1976d2", "#ffffff")]
+    [InlineData("#000000", "#ffffff")]
+    public void TextOn_PicksTheReadableColour(string background, string expected) =>
+        Assert.Equal(expected, ThemeService.TextOn(background));
 
     /// <summary>
     /// Verifies that UpdateTheme replaces the current theme and fires OnThemeChanged.

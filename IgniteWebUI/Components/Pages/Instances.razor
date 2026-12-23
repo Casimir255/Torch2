@@ -1,197 +1,110 @@
 @page "/Instances"
-@using IgniteAPI.DTOs.Instances
-@using IgniteAPI.Models
-@using IgniteWebUI.Services
-@using IgniteWebUI.Services.InstanceServices
 @inject NavigationManager Navigation
-
 @inject InstanceManager InstanceManager
-@inject InstanceCommandService CommandService
 @inject MachineRegistry Machines
 @inject IDialogService DialogService
 @implements IDisposable
 
-<PageTitle>Servers</PageTitle>
-
-<MudText Typo="Typo.h3" GutterBottom="true">Servers</MudText>
-
-<MudButton Variant="Variant.Filled"
-           Color="Color.Primary"
-           StartIcon="@Icons.Material.Filled.Add"
-           Disabled="@(!Machines.Machines.Any())"
-           Class="mb-4"
-           OnClick="CreateServerAsync">
-    New server
-</MudButton>
-
-@if (!InstanceManager.ActiveInstances.Any())
-{
-    <MudAlert Severity="Severity.Info" Dense="true">
-        @if (Machines.Machines.Any())
-        {
-            <text>There are no servers yet.</text>
-        }
-        else
-        {
-            <text>No machine is connected. <MudLink Href="/machines">Add a machine</MudLink> first, then create servers on it.</text>
-        }
-    </MudAlert>
+@{
+    var servers = InstanceManager.ActiveInstances.Values
+        .GroupBy(i => i.MachineId)
+        .OrderBy(g => g.First().MachineName, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+    var hasMachine = Machines.Machines.Any();
 }
-else
+
+<PageHeader Title="Servers" Description="Every game server on your machines.">
+    @if (servers.Count > 0)
+    {
+        <MudTooltip Text="No machine is connected" Disabled="hasMachine">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="@(!hasMachine)" OnClick="CreateServerAsync">New server</MudButton>
+        </MudTooltip>
+    }
+</PageHeader>
+
+@if (servers.Count == 0 && hasMachine)
 {
-    <MudGrid Spacing="3">
-        @foreach (var instance in InstanceManager.ActiveInstances.Values)
+    <EmptyState Title="No servers yet" Description="Create the first one. The game is downloaded when it starts." Icon="@Icons.Material.Outlined.Dns">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="CreateServerAsync">New server</MudButton>
+    </EmptyState>
+}
+else if (servers.Count == 0)
+{
+    <EmptyState Title="No machine is connected" Description="Servers run on your machines, so connect one first." Icon="@Icons.Material.Outlined.Computer">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/machines">Go to Machines</MudButton>
+    </EmptyState>
+}
+
+@foreach (var machine in servers)
+{
+    @* With one machine its name would only be noise. *@
+    @if (servers.Count > 1)
+    {
+        <h2 class="server-group" @key="@($"machine-{machine.Key}")">@machine.First().MachineName</h2>
+    }
+    <div class="server-cards" @key="machine.Key">
+        @foreach (var server in machine.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase))
         {
-            <MudItem xs="12" sm="6" md="4" lg="3">
-                <MudCard Elevation="2">
+            <article class="panel server-card" @key="server.InstanceID">
+                <header>
+                    <h3><a href="/instances/@server.GetShortId()">@server.Name</a></h3>
+                    <ServerStatusBadge Status="server.ServerStatus" />
+                </header>
 
-                    <MudCardContent>
-                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
-                            <MudText Typo="Typo.h6">
-                                @instance.Name
-                            </MudText>
+                @if (!string.IsNullOrWhiteSpace(server.StateMessage))
+                {
+                    <p class="message">@server.StateMessage</p>
+                }
 
-                            <MudChip T="string"
-                                     Size="Size.Small"
-                                     Color="@GetStatusColor(instance.ServerStatus)"
-                                     Variant="Variant.Filled">
-                                @instance.ServerStatus
-                            </MudChip>
+                <dl class="details">
+                    @foreach (var (label, value) in Details(server).Where(d => !string.IsNullOrWhiteSpace(d.Value)))
+                    {
+                        <div><dt>@label</dt><dd>@value</dd></div>
+                    }
+                    @if (server.ServerStatus == ServerStatusEnum.Running)
+                    {
+                        <div><dt>Running for</dt><dd><Uptime Server="server" /></dd></div>
+                    }
+                </dl>
 
-                            <MudSpacer />
-
-                            <MudTooltip Text="@instance.InstanceID" Placement="Placement.Bottom">
-                                <MudIcon Icon="@Icons.Material.Filled.Fingerprint"
-                                         Size="Size.Small"
-                                         Color="Color.Secondary" />
-                            </MudTooltip>
-                        </MudStack>
-
-                        @if (!string.IsNullOrWhiteSpace(instance.StateMessage))
-                        {
-                            <MudText Typo="Typo.body2" Color="@(instance.ServerStatus == ServerStatusEnum.Error ? Color.Error : Color.Default)">
-                                @instance.StateMessage
-                            </MudText>
-                        }
-
-                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
-                            @if (!string.IsNullOrWhiteSpace(instance.TargetWorld))
-                            {
-                                <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                    [<strong>World:</strong> @instance.TargetWorld]
-                                </MudText>
-                            }
-
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                [<strong>UpTime:</strong> @instance.GetFormattedGameUptime()]
-                            </MudText>
-                        </MudStack>
-
-                        <MudDivider Class="my-2" />
-
-                        <MudText Typo="Typo.body2">
-                            <strong>Game:</strong> @(Machines.FindGame(instance.MachineId, instance.GameId)?.Name ?? instance.GameId)
-                        </MudText>
-
-                        <MudText Typo="Typo.body2">
-                            <strong>Host:</strong> @instance.MachineName
-                        </MudText>
-
-                        <MudText Typo="Typo.body2">
-                            <strong>Address:</strong> @instance.IPAddress@(instance.GamePort > 0 ? $":{instance.GamePort}" : "")
-                        </MudText>
-
-
-                        @if (!string.IsNullOrWhiteSpace(instance.TorchVersion))
-                        {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">
-                                Torch Version @instance.TorchVersion
-                            </MudText>
-                        }
-
-                    </MudCardContent>
-
-                    <MudCardActions>
-                        <MudButton Size="Size.Small"
-                                   Variant="Variant.Text"
-                                   Color="Color.Primary"
-                                   OnClick="@(() => NavigateToInstance(instance.GetShortId()))">
-                            View
-                        </MudButton>
-
-                        @if (instance.ServerStatus is ServerStatusEnum.Idle or ServerStatusEnum.Stopped or ServerStatusEnum.Error)
-                        {
-                            <MudButton Size="Size.Small"
-                                       Variant="Variant.Text"
-                                       OnClick="@(() => CommandService.SendCommand(instance, "Server/Start"))"
-                                       Color="Color.Warning">
-                                Start
-                            </MudButton>
-                        }
-
-                        @if (instance.ServerStatus is ServerStatusEnum.Running or ServerStatusEnum.Idle or ServerStatusEnum.Starting or ServerStatusEnum.Initializing or ServerStatusEnum.Installing)
-                        {
-                            <MudButton Size="Size.Small"
-                                       Variant="Variant.Text"
-                                       OnClick="@(() => CommandService.SendCommand(instance, "Server/Stop"))"
-                                       Color="Color.Warning">
-                                Stop
-                            </MudButton>
-                        }
-
-                    </MudCardActions>
-
-                </MudCard>
-            </MudItem>
+                <footer>
+                    <ServerActions Server="server" />
+                    <MudButton Size="Size.Small" Href="@($"/instances/{server.GetShortId()}")" aria-label="@($"Open {server.Name}")">Open</MudButton>
+                </footer>
+            </article>
         }
-    </MudGrid>
+    </div>
 }
 
 @code {
-
-    private Action<string>? _onChangeHandler;
+    private static IEnumerable<(string Label, string? Value)> Details(TorchInstance server) =>
+    [
+        ("World", server.TargetWorld),
+        ("Address", server.GamePort > 0 ? $"{server.IPAddress}:{server.GamePort}" : server.IPAddress),
+        ("Players", server.ServerStatus == ServerStatusEnum.Running ? server.PlayersOnline.ToString() : null)
+    ];
 
     private async Task CreateServerAsync()
     {
         var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, BackdropClick = false };
         var dialog = await DialogService.ShowAsync<CreateServerDialog>("New server", options);
         if (await dialog.Result is { Canceled: false, Data: string id })
-            NavigateToInstance(InstanceManager.GetInstanceByID(id)?.GetShortId() ?? id);
+            Navigation.NavigateTo($"/instances/{InstanceManager.GetInstanceByID(id)?.GetShortId() ?? id}");
     }
-
-    Color GetStatusColor(ServerStatusEnum status) => status switch
-    {
-        ServerStatusEnum.Initializing => Color.Info,      // booting up
-        ServerStatusEnum.Installing => Color.Info,        // downloading or updating the game
-        ServerStatusEnum.Idle => Color.Secondary, // waiting / standby
-        ServerStatusEnum.Starting => Color.Warning,   // transition
-        ServerStatusEnum.Running => Color.Success,   // healthy
-        ServerStatusEnum.Stopping => Color.Warning,   // transition
-        ServerStatusEnum.Stopped => Color.Default,   // off
-        ServerStatusEnum.Error => Color.Error,     // bad
-        _ => Color.Default
-    };
 
     protected override void OnInitialized()
     {
-        _onChangeHandler = (s) => InvokeAsync(StateHasChanged);
-        InstanceManager.OnChange += _onChangeHandler;
-        Machines.Changed += OnMachinesChanged;
+        InstanceManager.OnChange += OnServerChanged;
+        Machines.Changed += Refresh;
     }
 
-    private void OnMachinesChanged() => InvokeAsync(StateHasChanged);
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    private void OnServerChanged(string _) => Refresh();
 
     public void Dispose()
     {
-        Machines.Changed -= OnMachinesChanged;
-        if (_onChangeHandler is not null)
-            InstanceManager.OnChange -= _onChangeHandler;
-
-           
-    }
-
-    private void NavigateToInstance(string instanceId)
-    {
-        Navigation.NavigateTo($"/instances/{instanceId}");
+        InstanceManager.OnChange -= OnServerChanged;
+        Machines.Changed -= Refresh;
     }
 }

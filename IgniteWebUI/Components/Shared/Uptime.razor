@@ -1,0 +1,18 @@
+@implements IDisposable
+
+@* How long a running server has been on. Keeps counting while the server reports nothing new. *@
+@Display.Duration(Display.Uptime(Server))
+
+@code {
+    [Parameter, EditorRequired] public TorchInstance Server { get; set; } = default!;
+
+    private Timer? _timer;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+            _timer = new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+    }
+
+    public void Dispose() => _timer?.Dispose();
+}

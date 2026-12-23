@@ -1,0 +1,7 @@
+<span class="status @(Color is Color.Default ? "" : Color.ToString().ToLowerInvariant())">@Text</span>
+
+@code {
+    /// <summary>Success, Info, Warning or Error. Anything else is grey.</summary>
+    [Parameter] public Color Color { get; set; } = Color.Default;
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+}

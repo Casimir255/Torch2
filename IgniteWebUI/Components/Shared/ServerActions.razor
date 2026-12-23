@@ -1,0 +1,25 @@
+@inject ServerControl Control
+
+@* The buttons that start and stop a server. Only the ones that can be used now are shown. *@
+@if (ServerControl.CanStart(Server.ServerStatus))
+{
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.PlayArrow" OnClick="@(() => Control.StartAsync(Server))">Start</MudButton>
+}
+@if (Control.CanOpen(Server))
+{
+    <MudTooltip Text="Change worlds without starting the game">
+        <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Build" OnClick="@(() => Control.OpenAsync(Server))">Open for setup</MudButton>
+    </MudTooltip>
+}
+@if (ServerControl.CanRestart(Server.ServerStatus))
+{
+    <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="@(() => Control.RestartAsync(Server))">Restart</MudButton>
+}
+@if (ServerControl.CanStop(Server.ServerStatus))
+{
+    <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Stop" OnClick="@(() => Control.StopAsync(Server))">Stop</MudButton>
+}
+
+@code {
+    [Parameter, EditorRequired] public TorchInstance Server { get; set; } = default!;
+}

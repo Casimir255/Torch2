@@ -3,7 +3,7 @@
 @inject ThemeService Theme
 @inject IgniteWebUICfg Config
 
-<MudThemeProvider Theme="@Theme.CurrentTheme" IsDarkMode="@Theme.IsDarkMode" />
+<MudThemeProvider Theme="@Theme.CurrentTheme" IsDarkMode="@(Mode?.IsDark ?? true)" />
 
 <main class="login">
     <div class="login-box">
@@ -79,3 +79,7 @@
         color: var(--mud-palette-text-secondary);
     }
 </style>
+
+@code {
+    [CascadingParameter] private DisplayMode? Mode { get; set; }
+}

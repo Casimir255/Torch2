@@ -62,6 +62,7 @@ namespace IgniteWebUI
             builder.Services.AddSingleton<InstanceManager>();
             builder.Services.AddSingleton<InstanceChatService>();
             builder.Services.AddScoped<InstanceCommandService>();
+            builder.Services.AddScoped<ServerControl>();
             builder.Services.AddSingleton<InstanceMetricsService>();
             builder.Services.AddSingleton<ThemeService>();
             builder.Services.AddSingleton<WidgetCatalog>();
@@ -96,6 +97,14 @@ namespace IgniteWebUI
                 app.UseHttpsRedirection();
 
             await app.Services.MigrateDatabase();
+
+            // People get a page of this website for a wrong address. Programs only need the status.
+            app.UseWhen(
+                http => HttpMethods.IsGet(http.Request.Method) && !http.Request.Path.StartsWithSegments("/api") && !http.Request.Path.StartsWithSegments("/hubs") && !http.Request.Path.StartsWithSegments("/_blazor"),
+                pages => pages.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true));
+
+            // After the line above, so the other page can be looked up.
+            app.UseRouting();
 
             app.UseAuthentication();
             app.UseAuthorization();

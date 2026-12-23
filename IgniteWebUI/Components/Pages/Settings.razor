@@ -84,14 +84,13 @@
                     <MudSelect T="string" Label="Log Level" 
                                @bind-Value="Config.Logging.LogLevel"
                                Variant="Variant.Outlined"
-                               HelperText="Log level (Trace, Debug, Information, Warning, Error, Critical)"
+                               HelperText="How much the website writes to its own log. Used after a restart."
                                FullWidth="true">
                         <MudSelectItem Value="@("Trace")">Trace</MudSelectItem>
                         <MudSelectItem Value="@("Debug")">Debug</MudSelectItem>
                         <MudSelectItem Value="@("Information")">Information</MudSelectItem>
                         <MudSelectItem Value="@("Warning")">Warning</MudSelectItem>
                         <MudSelectItem Value="@("Error")">Error</MudSelectItem>
-                        <MudSelectItem Value="@("Critical")">Critical</MudSelectItem>
                     </MudSelect>
 
                     <MudSwitch T="bool" @bind-Value="Config.Logging.EnableInstanceLogging"

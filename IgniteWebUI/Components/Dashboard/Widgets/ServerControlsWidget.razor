@@ -10,7 +10,7 @@ else
 {
     <div class="server-row">
         <MudIcon Icon="@Icons.Material.Filled.Circle" Color="@ServerStatusColors.Of(server.ServerStatus)" Style="font-size: .75rem" />
-        <a href="/instances/@server.GetShortId()">@server.ServerStatus</a>
+        <a href="/instances/@server.GetShortId()">@ServerStatusColors.Name(server.ServerStatus)</a>
         <ServerButtons Server="server" />
     </div>
     @if (!string.IsNullOrWhiteSpace(server.StateMessage))

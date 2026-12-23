@@ -6,9 +6,7 @@
 @implements IAsyncDisposable
 
 <section class="dashboard" aria-label="@Title">
-    <div class="dashboard-bar">
-        <MudText Typo="Typo.h5">@Title</MudText>
-        <MudSpacer />
+    <PageHeader Title="@Title">
         @if (_editing)
         {
             <MudButton Size="Size.Small" OnClick="Reset">Use the standard layout</MudButton>
@@ -19,7 +17,7 @@
         {
             <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Edit" OnClick="() => _editing = true">Edit</MudButton>
         }
-    </div>
+    </PageHeader>
 
     <div @ref="_area">
         @if (_editing)

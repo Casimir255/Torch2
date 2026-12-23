@@ -1,0 +1,8 @@
+<div class="empty-state loading" role="status">
+    <MudProgressCircular Indeterminate="true" Color="Color.Primary" />
+    <p>@Text</p>
+</div>
+
+@code {
+    [Parameter] public string Text { get; set; } = "Loading...";
+}

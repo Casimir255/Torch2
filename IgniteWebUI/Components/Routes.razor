@@ -1,4 +1,5 @@
-﻿<Router AppAssembly="typeof(Program).Assembly">
+<CascadingValue Value="_mode" IsFixed="true">
+<Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(Pages.NotFound)">
     <Found Context="routeData">
         <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
             <NotAuthorized><RedirectToLogin /></NotAuthorized>
@@ -6,3 +7,13 @@
         <FocusOnNavigate RouteData="routeData" Selector="h1" />
     </Found>
 </Router>
+</CascadingValue>
+
+@code {
+    /// <summary>Comes from the browser's cookie, which can only be read while the page is first loaded.</summary>
+    [Parameter] public bool IsDarkMode { get; set; } = true;
+
+    private DisplayMode _mode = default!;
+
+    protected override void OnInitialized() => _mode = new DisplayMode { IsDark = IsDarkMode };
+}

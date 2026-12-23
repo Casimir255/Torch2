@@ -1,142 +1,57 @@
 @using IgniteWebUI.Components.NavMenus
 @using IgniteWebUI.Models.Contexts
-@using IgniteWebUI.Models
-@using IgniteWebUI.Services
-@using IgniteWebUI.Services.InstanceServices
-@using IgniteAPI.Models
 @inherits LayoutComponentBase
 @layout MainLayout
 @inject NavigationManager Nav
 @inject InstanceManager InstanceManager
-@inject InstanceCommandService CommandService
-@inject MachineRegistry Machines
 @implements IDisposable
 
 @* The server's name, state and pages. The menu around it stays the same as on every other page. *@
-<CascadingValue Value="_context">
-    <div style="--page-top: 232px" @key="_context.InstanceId">
-        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="0" Wrap="Wrap.Wrap" Class="mb-2" Style="row-gap: 8px">
-            <MudText Typo="Typo.h5">
-                @(_instance?.Name ?? _context.InstanceId)
-            </MudText>
+@if (_instance is null)
+{
+    <PageTitle>Server not found</PageTitle>
+    <EmptyState Title="This server doesn't exist" Description="It may have been deleted, or its machine was removed." Icon="@Icons.Material.Outlined.SearchOff">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/instances">See all servers</MudButton>
+    </EmptyState>
+}
+else
+{
+    <CascadingValue Value="_context">
+        <div style="--page-top: 232px" @key="_context.InstanceId">
+            <div class="page-header server-header">
+                <div>
+                    <h1>@_instance.Name</h1>
+                    <ServerStatusBadge Status="_instance.ServerStatus" />
+                    @if (_instance.ServerStatus == ServerStatusEnum.Running)
+                    {
+                        <span class="muted small">for <Uptime Server="_instance" /></span>
+                    }
+                    <span class="muted small">@Summary(_instance)</span>
+                </div>
+                <div class="actions">
+                    <ServerActions Server="_instance" />
+                </div>
+            </div>
 
-            @if (_instance is not null)
-            {
-                <MudChip T="ServerStatusEnum"
-                         Color="@GetStatusColor(_instance.ServerStatus)"
-                         Variant="Variant.Filled"
-                         Size="Size.Medium"
-                         Class="ml-2">
-                    @_instance.ServerStatus
-                </MudChip>
-
-                @if (_instance.ServerStatus is ServerStatusEnum.Running or ServerStatusEnum.Starting)
-                {
-                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="ml-3">
-                        <MudIcon Icon="@Icons.Material.Filled.Timer"
-                                 Size="Size.Small"
-                                 Style="opacity:0.7" />
-                        <MudText Typo="Typo.body2" Style="font-variant-numeric:tabular-nums; opacity:0.85;">
-                            @GetDisplayUptime()
-                        </MudText>
-                    </MudStack>
-                }
-
-                @if (!string.IsNullOrWhiteSpace(_instance.StateMessage))
-                {
-                    <MudText Typo="Typo.body2" Class="ml-3">@_instance.StateMessage</MudText>
-                }
-
-                @if (_instance.ServerStatus is ServerStatusEnum.Idle or ServerStatusEnum.Stopped or ServerStatusEnum.Error)
-                {
-                    <MudButton StartIcon="@Icons.Material.Filled.PlayArrow"
-                               Color="Color.Success"
-                               Variant="Variant.Filled"
-                               Size="Size.Small"
-                               Class="ml-3"
-                               OnClick="StartInstance">
-                        Start
-                    </MudButton>
-                }
-
-                @if (_instance.ServerStatus is ServerStatusEnum.Stopped or ServerStatusEnum.Error &&
-                     Machines.FindGame(_instance.MachineId, _instance.GameId)?.SupportsSetupMode == true)
-                {
-                    <MudTooltip Text="Change worlds without starting the game">
-                        <MudButton StartIcon="@Icons.Material.Filled.Build"
-                                   Color="Color.Inherit"
-                                   Variant="Variant.Outlined"
-                                   Size="Size.Small"
-                                   Class="ml-2"
-                                   OnClick="@(() => CommandService.SendCommand(_instance, "Server/Open"))">
-                            Open for setup
-                        </MudButton>
-                    </MudTooltip>
-                }
-
-                @if (_instance.ServerStatus is ServerStatusEnum.Running or ServerStatusEnum.Starting or ServerStatusEnum.Initializing or ServerStatusEnum.Installing or ServerStatusEnum.Idle)
-                {
-                    <MudButton StartIcon="@Icons.Material.Filled.Stop"
-                               Color="Color.Warning"
-                               Variant="Variant.Filled"
-                               Size="Size.Small"
-                               Class="ml-2"
-                               OnClick="StopInstance">
-                        Stop
-                    </MudButton>
-                }
-            }
-
-            <MudSpacer />
-
-            @if (!string.IsNullOrWhiteSpace(_instance?.MachineName))
-            {
-                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="ml-3">
-                    <MudIcon Icon="@Icons.Material.Filled.Computer"
-                             Size="Size.Small"
-                             Style="opacity:0.7" />
-                    <MudText Typo="Typo.body2" Style="opacity:0.85;">
-                        @_instance.MachineName
-                    </MudText>
-                </MudStack>
-            }
-
-        </MudStack>
-
-        @if (_instance is not null)
-        {
             <InstanceNavMenu ServerId="@_context.InstanceId" Server="_instance" />
-        }
 
-        @Body
-    </div>
-</CascadingValue>
+            @Body
+        </div>
+    </CascadingValue>
+}
 
 @code {
-
     // The server in the address. Rendering uses the context instead, which only changes together with the page.
     private string InstanceId =>
         Nav.ToBaseRelativePath(Nav.Uri)
-            .Split('/', StringSplitOptions.RemoveEmptyEntries)
+            .Split('/', '?', '#')
+            .Where(part => part.Length > 0)
             .ElementAtOrDefault(1) ?? "";
 
     private TorchInstance? _instance;
     private InstanceContext _context = new() { InstanceId = "" };
 
-    // Uptime tracking: snapshot from last server report + local elapsed time
-    private TimeSpan _baseUptime;
-    private DateTime _uptimeAnchor;
-    private System.Timers.Timer? _uptimeTick;
-
-    protected override void OnInitialized()
-    {
-        InstanceManager.OnChange += OnInstanceUpdated;
-
-        _uptimeTick = new System.Timers.Timer(1000);
-        _uptimeTick.AutoReset = true;
-        _uptimeTick.Elapsed += (_, _) => InvokeAsync(StateHasChanged);
-        _uptimeTick.Start();
-    }
+    protected override void OnInitialized() => InstanceManager.OnChange += OnInstanceUpdated;
 
     // This layout stays when the user goes from one server to another.
     protected override void OnParametersSet()
@@ -146,68 +61,24 @@
 
         _context = new InstanceContext { InstanceId = InstanceId };
         _instance = InstanceManager.GetInstanceByID(InstanceId);
-        SnapshotUptime();
     }
 
-    private void SnapshotUptime()
+    /// <summary>What the server is busy with or why it failed, and where it is.</summary>
+    private static string Summary(TorchInstance server) => string.Join(" · ", new[]
     {
-        _baseUptime = _instance?.GameUpTime ?? TimeSpan.Zero;
-        _uptimeAnchor = DateTime.UtcNow;
-    }
+        server.StateMessage,
+        server.MachineName
+    }.Where(part => !string.IsNullOrWhiteSpace(part)));
 
-    private string GetDisplayUptime()
+    private void OnInstanceUpdated(string updatedId) => InvokeAsync(() =>
     {
-        if (_instance is null) return "00:00:00:00";
-
-        var elapsed = DateTime.UtcNow - _uptimeAnchor;
-        var total = _baseUptime + elapsed;
-        if (total < TimeSpan.Zero) total = TimeSpan.Zero;
-        return $"{total.Days:00}:{total.Hours:00}:{total.Minutes:00}:{total.Seconds:00}";
-    }
-
-    private void OnInstanceUpdated(string updatedId)
-    {
-        if (_instance is null || updatedId != _instance.InstanceID)
+        var current = InstanceManager.GetInstanceByID(_context.InstanceId);
+        if (current?.InstanceID != updatedId && _instance?.InstanceID != updatedId)
             return;
 
-        InvokeAsync(() =>
-        {
-            _instance = InstanceManager.GetInstanceByID(_context.InstanceId);
-            SnapshotUptime();
-            StateHasChanged();
-        });
-    }
+        _instance = current;
+        StateHasChanged();
+    });
 
-    private Task StartInstance()
-    {
-        if (_instance is null) return Task.CompletedTask;
-        return CommandService.SendCommand(_instance, "Server/Start");
-    }
-
-    private Task StopInstance()
-    {
-        if (_instance is null) return Task.CompletedTask;
-        return CommandService.SendCommand(_instance, "Server/Stop");
-    }
-
-    private Color GetStatusColor(ServerStatusEnum status) => status switch
-    {
-        ServerStatusEnum.Running    => Color.Success,
-        ServerStatusEnum.Starting   => Color.Warning,
-        ServerStatusEnum.Stopping   => Color.Warning,
-        ServerStatusEnum.Initializing => Color.Info,
-        ServerStatusEnum.Installing => Color.Info,
-        ServerStatusEnum.Idle       => Color.Secondary,
-        ServerStatusEnum.Stopped    => Color.Default,
-        ServerStatusEnum.Error      => Color.Error,
-        ServerStatusEnum.Offline    => Color.Default,
-        _                           => Color.Secondary
-    };
-
-    public void Dispose()
-    {
-        InstanceManager.OnChange -= OnInstanceUpdated;
-        _uptimeTick?.Stop();
-        _uptimeTick?.Dispose();
-    }
+    public void Dispose() => InstanceManager.OnChange -= OnInstanceUpdated;
 }

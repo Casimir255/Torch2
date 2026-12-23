@@ -4,35 +4,39 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 
-<PageTitle>Users</PageTitle>
-
-<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
-    <MudText Typo="Typo.h3">Users</MudText>
-    <MudSpacer />
+<PageHeader Title="Users" Description="Everyone who can sign in. Every user can manage all machines and servers.">
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd" OnClick="() => EditAsync(null)">Add user</MudButton>
-</MudStack>
+</PageHeader>
 
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">Every user can manage all machines and servers.</MudText>
-
-<MudTable Items="_users" Elevation="1">
-    <RowTemplate>
-        <MudTd>@context.Name</MudTd>
-        <MudTd Style="text-align: right">
-            <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="() => EditAsync(context)">Change password</MudButton>
-            <MudButton Variant="Variant.Text" Color="Color.Error" Disabled="@(_users.Count == 1)" OnClick="() => RemoveAsync(context)">Remove</MudButton>
-        </MudTd>
-    </RowTemplate>
-</MudTable>
+@if (_users == null)
+{
+    <Loading />
+}
+else
+{
+    <MudTable Items="_users" Elevation="0" Breakpoint="Breakpoint.None" Class="panel">
+        <RowTemplate>
+            <MudTd>@context.Name</MudTd>
+            <MudTd Style="text-align: right">
+                <MudButton Size="Size.Small" OnClick="() => EditAsync(context)">Change password</MudButton>
+                <MudTooltip Text="The last user can't be removed" Disabled="@(_users.Count > 1)">
+                    <MudButton Size="Size.Small" Color="Color.Error" Disabled="@(_users.Count == 1)" OnClick="() => RemoveAsync(context)">Remove</MudButton>
+                </MudTooltip>
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+}
 
 @code {
-    private List<User> _users = [];
+    private List<User>? _users;
 
     protected override async Task OnInitializedAsync() => _users = await Accounts.ListAsync();
 
     private async Task EditAsync(User? user)
     {
         var parameters = new DialogParameters { ["User"] = user };
-        var dialog = await Dialogs.ShowAsync<UserDialog>(user == null ? "Add user" : $"New password for {user.Name}", parameters);
+        var options = new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true };
+        var dialog = await Dialogs.ShowAsync<UserDialog>(user == null ? "Add user" : $"New password for {user.Name}", parameters, options);
         if (await dialog.Result is not { Canceled: false })
             return;
 
@@ -42,13 +46,13 @@
 
     private async Task RemoveAsync(User user)
     {
-        var parameters = new DialogParameters { ["Message"] = $"Remove '{user.Name}'? They are signed out everywhere.", ["ConfirmText"] = "Remove" };
-        var dialog = await Dialogs.ShowAsync<ConfirmDialog>("Remove user", parameters);
-        if (await dialog.Result is not { Canceled: false })
+        if (!await Dialogs.ConfirmAsync($"Remove {user.Name}?", "They are signed out everywhere and can't sign in again.", "Remove user", destructive: true))
             return;
 
         if (await Accounts.DeleteAsync(user.Id) is { } problem)
             Snackbar.Add(problem, Severity.Error);
+        else
+            Snackbar.Add($"{user.Name} was removed.", Severity.Success);
         _users = await Accounts.ListAsync();
     }
 }
