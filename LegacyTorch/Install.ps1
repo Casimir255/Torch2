@@ -5,13 +5,17 @@
     Build Torch2 first, and close its programs. The server's program is the one that the manager is set up to start.
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File LegacyTorch\Install.ps1
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File LegacyTorch\Install.ps1 -Uninstall
 #>
 param(
     [string]$Configuration = "Release",
     [string]$Manager = "$PSScriptRoot\..\IgniteManager\bin\$Configuration\net10.0",
     [string]$Website = "$PSScriptRoot\..\IgniteWebUI\bin\$Configuration\net10.0",
     # The folder with IgniteSE1.exe. Read from the manager's settings when it isn't given.
-    [string]$Server
+    [string]$Server,
+    # Removes the support again. Worlds, plugins and their settings stay.
+    [switch]$Uninstall
 )
 
 $ErrorActionPreference = "Stop"
@@ -39,6 +43,21 @@ $Server = Find-Folder $Server "IgniteSE1.exe"
 $running = Get-Process IgniteManager, IgniteWebUI, IgniteSE1 -ErrorAction SilentlyContinue |
     Where-Object { $_.Path -and ($Manager, $Website, $Server) -contains (Split-Path -Parent $_.Path) }
 if ($running) { throw "Close these programs first: $(($running | ForEach-Object { $_.Name } | Sort-Object -Unique) -join ', ')" }
+
+if ($Uninstall) {
+    $installed = "$Server\Loaders\torch", "$Manager\PluginFormats\Torch2.LegacyTorch.Format.dll", "$Website\PluginFormats\Torch2.LegacyTorch.Format.dll" |
+        Where-Object { Test-Path -LiteralPath $_ }
+    foreach ($item in $installed) {
+        Remove-Item -LiteralPath $item -Recurse -Force
+        $folder = Split-Path -Parent $item
+        # Support for other kinds of plugins would be in the same folders.
+        if (-not (Get-ChildItem -LiteralPath $folder -Force)) { Remove-Item -LiteralPath $folder }
+    }
+
+    if ($installed) { "Uninstalled. Removed:"; $installed | ForEach-Object { "  $_" } } else { "The support for old Torch plugins isn't installed." }
+    "A server that still has a required Torch plugin won't start. Remove the plugin from it on the website."
+    return
+}
 
 & dotnet build "$PSScriptRoot\LegacyTorch.slnx" -c $Configuration -v quiet -nologo
 if ($LASTEXITCODE -ne 0) { throw "The build failed, so nothing was copied." }

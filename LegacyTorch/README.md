@@ -45,4 +45,11 @@ To do it by hand, the build puts two folders in `LegacyTorch/bin`:
 - Copy `Loaders` next to the `IgniteSE1.exe` that the manager starts, normally in `Hosts/SE1`.
 - Copy `PluginFormats` next to the manager's program and next to the website's program.
 
-To remove the support for Torch plugins, delete these folders again.
+## Uninstalling
+
+Remove the Torch plugins from your servers on the website first, because a server doesn't start without a plugin that is
+required. Then close Torch2's programs and run this:
+
+    powershell -ExecutionPolicy Bypass -File LegacyTorch\Install.ps1 -Uninstall
+
+Worlds, plugins and their settings stay.
