@@ -57,3 +57,6 @@ h1:focus { outline: none; }
 /* The name and state above a server's pages */
 .server-header { margin-bottom: 8px; min-height: 36px; }
 .server-header > div:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+
+/* Room around the buttons of a dialog */
+.mud-dialog .mud-dialog-actions { padding: 8px 16px 16px; }
