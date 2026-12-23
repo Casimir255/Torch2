@@ -79,7 +79,7 @@ namespace IgniteSE1.Tests
         {
             const string id = "reminders";
             var assembly = typeof(RemindersPlugin.RemindersPlugin).Assembly.Location;
-            var host = await StartAsync(new PluginToLoad { Id = id, Name = "Reminders", Version = "1.0.0", Assembly = assembly });
+            var host = await StartAsync(new PluginToLoad { Id = id, Name = "Reminders", Version = "1.0.0", Assembly = assembly, Permissions = { new PluginPermission { Id = "send", Name = "Send" } } });
             var report = Assert.Single(host.Reports);
             Assert.Null(report.Problem);
             host.WorldLoaded();
@@ -95,6 +95,9 @@ namespace IgniteSE1.Tests
 
             var page = await host.OpenPageAsync(new PageRequest { PluginId = id, PageId = "RemindersPage" });
             Assert.Equal("Reminders", page.Title);
+            Assert.Contains(page.Blocks, b => b.Kind == PageBlockKind.Buttons);
+            page = await host.OpenPageAsync(new PageRequest { PluginId = id, PageId = "RemindersPage", User = new PluginUser { Name = "Vic", MayUsePages = true } });
+            Assert.DoesNotContain(page.Blocks, b => b.Kind == PageBlockKind.Buttons);
             host.SaveSettings(Settings(id, ("message", "")));
             Assert.Contains("There is no message", await host.RunConsoleCommandAsync("reminder send"));
             host.WorldClosing();
@@ -105,7 +108,9 @@ namespace IgniteSE1.Tests
             while (!Directory.Exists(Path.Combine(root.FullName, "skills")))
                 root = root.Parent!;
             using var package = File.OpenRead(Path.Combine(root.FullName, "skills", "torch2-plugin", "assets", "RemindersPlugin", "bin", "RemindersPlugin.zip"));
-            Assert.Equal(id, PluginPackage.Read(package).Id);
+            var manifest = PluginPackage.Read(package);
+            Assert.Equal(id, manifest.Id);
+            Assert.Equal("send", Assert.Single(manifest.Permissions).Id);
         }
 
         /// <summary>Verifies ranks, arguments and answers of commands in the game's chat, and that others don't see them.</summary>

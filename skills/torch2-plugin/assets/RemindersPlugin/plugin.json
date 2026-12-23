@@ -6,5 +6,8 @@
   "author": "Torch2",
   "game": "se1",
   "server": "RemindersPlugin.dll",
-  "apiVersion": 1
+  "apiVersion": 2,
+  "permissions": [
+    { "id": "send", "name": "Send reminders", "description": "Send the reminder now, from the plugin's page" }
+  ]
 }
