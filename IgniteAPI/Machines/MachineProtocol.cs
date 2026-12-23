@@ -48,6 +48,8 @@ namespace IgniteAPI.Machines
         public const string GetSettings = "server.settings.get";
         public const string SaveSettings = "server.settings.save";
         public const string InvokeFeature = "server.feature";
+        public const string GetMods = "server.mods.get";
+        public const string SetMods = "server.mods.set";
     }
 
     /// <summary>Events a server can send. The website ignores names it doesn't know.</summary>

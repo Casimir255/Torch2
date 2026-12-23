@@ -148,6 +148,29 @@ public sealed class ServerSupervisor(
         }
     }
 
+    public List<WorldMods> GetMods(string serverId)
+    {
+        var server = GetUpgraded(serverId);
+        return Mods(server).GetMods(server.CreateContext());
+    }
+
+    public async Task SetModsAsync(string serverId, ModSelection selection)
+    {
+        await _changes.WaitAsync();
+        try
+        {
+            var server = GetUpgraded(serverId);
+            Mods(server).SetMods(server.CreateContext(), selection);
+        }
+        finally
+        {
+            _changes.Release();
+        }
+    }
+
+    private static IGameMods Mods(ManagedServer server) =>
+        server.Game as IGameMods ?? throw new GameOperationException($"{server.Game.Descriptor.Name} doesn't support mod lists.");
+
     public async Task DeleteAsync(string serverId)
     {
         await _changes.WaitAsync();

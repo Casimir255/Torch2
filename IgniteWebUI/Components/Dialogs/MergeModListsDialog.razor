@@ -1,0 +1,119 @@
+@using IgniteWebUI.Models.DTOs
+@using IgniteWebUI.Services.ModServices
+@inject IModsService Mods
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            <MudText Typo="Typo.body2" Color="Color.Secondary">Mods are added in the order you tick the lists. A mod that is in several lists is only added once.</MudText>
+            <MudPaper Outlined="true" Class="pa-2" Style="max-height: 260px; overflow-y: auto">
+                @foreach (var list in Lists)
+                {
+                    var place = _chosen.IndexOf(list.Id);
+                    <MudStack @key="list.Id" Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                        <MudCheckBox T="bool" Dense="true" Value="@(place >= 0)" ValueChanged="v => Choose(list.Id, v)" Label="@list.Name" />
+                        <MudSpacer />
+                        @if (place >= 0)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Primary">@(place + 1)</MudChip>
+                        }
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">@list.Mods.Count mods</MudText>
+                    </MudStack>
+                }
+            </MudPaper>
+
+            <MudSelect T="int" @bind-Value="_target" Label="Put the result in" Variant="Variant.Outlined">
+                <MudSelectItem T="int" Value="0">A new list</MudSelectItem>
+                @foreach (var list in Lists.Where(l => _chosen.Contains(l.Id)))
+                {
+                    <MudSelectItem T="int" Value="@list.Id">@list.Name</MudSelectItem>
+                }
+            </MudSelect>
+            @if (_target == 0)
+            {
+                <MudTextField @bind-Value="_name" Label="Name of the new list" Variant="Variant.Outlined" Immediate="true" MaxLength="255" />
+            }
+
+            @if (_chosen.Count > 1)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true">@Summary</MudAlert>
+            }
+            @if (_error != null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true">@_error</MudAlert>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="MudDialog.Cancel">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="MergeAsync"
+                   Disabled="@(_busy || _chosen.Count < 2 || (_target == 0 && string.IsNullOrWhiteSpace(_name)))">Merge</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] public IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter, EditorRequired] public List<ModListDto> Lists { get; set; } = [];
+
+    /// <summary>The list to tick first, or 0.</summary>
+    [Parameter] public int FirstId { get; set; }
+
+    private readonly List<int> _chosen = [];
+    private int _target;
+    private string _name = "";
+    private string? _error;
+    private bool _busy;
+
+    private string Summary
+    {
+        get
+        {
+            var all = _chosen.SelectMany(id => Lists.First(l => l.Id == id).Mods).ToList();
+            var total = all.Select(m => (m.Source, m.ModId)).Distinct().Count();
+            var rest = _target == 0 ? "The lists you ticked stay as they are." : "The other lists stay as they are.";
+            return $"The result has {total} mods. {all.Count - total} duplicates are left out. {rest}";
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        if (FirstId != 0)
+            _chosen.Add(FirstId);
+    }
+
+    private void Choose(int id, bool chosen)
+    {
+        _chosen.Remove(id);
+        if (chosen)
+            _chosen.Add(id);
+        else if (_target == id)
+            _target = 0;
+    }
+
+    private async Task MergeAsync()
+    {
+        _busy = true;
+        try
+        {
+            var target = _target;
+            var sources = _chosen.ToList();
+            if (target == 0)
+            {
+                target = (await Mods.DuplicateAsync(sources[0], _name)).Id;
+                sources.RemoveAt(0);
+            }
+
+            await Mods.MergeIntoAsync(target, sources);
+            MudDialog.Close(DialogResult.Ok(target));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

@@ -1,0 +1,109 @@
+@using IgniteWebUI.Components.Mods
+@using IgniteWebUI.Models.DTOs
+@using IgniteWebUI.Services.ModServices
+@inject WorldModsService Worlds
+
+@* Gives the mods of one list to any number of worlds. *@
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="2">
+            @if (Choices.Count == 0)
+            {
+                <MudText>There is no other world that could use this list.</MudText>
+            }
+            @foreach (var world in Choices)
+            {
+                var changes = WorldModsService.GetChanges(world.Mods, WorldModsService.References(List));
+                <MudPaper @key="world" Outlined="true" Class="px-3 py-1">
+                    <MudCheckBox T="bool" Value="_chosen.Contains(world)" ValueChanged="v => Choose(world, v)" Disabled="_busy" Label="@world.Title" />
+                    @if (world.Mods.ModListName.Length > 0 && !world.Uses(List))
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Now uses @world.Mods.ModListName</MudText>
+                    }
+                    @if (_chosen.Contains(world))
+                    {
+                        <ModChangesView Changes="changes" />
+                    }
+                    @if (_errors.TryGetValue(world, out var error))
+                    {
+                        <MudText Typo="Typo.body2" Color="Color.Error">@error</MudText>
+                    }
+                </MudPaper>
+            }
+            @if (_chosen.Count > 0)
+            {
+                <MudAlert Severity="@(RemovesMods ? Severity.Warning : Severity.Info)" Dense="true">
+                    The mods load at each server's next start.
+                    @if (RemovesMods)
+                    {
+                        <text>Everything in a world that was built with the removed mods is deleted then, and that can't be undone.</text>
+                    }
+                </MudAlert>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close" Disabled="_busy">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="@(RemovesMods ? Color.Error : Color.Primary)" OnClick="SaveAsync" Disabled="@(_busy || _chosen.Count == 0)">
+            @(_chosen.Count > 1 ? $"Use on {_chosen.Count} worlds" : "Use on this world")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] public IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter, EditorRequired] public ModListDto List { get; set; } = default!;
+
+    /// <summary>The worlds to choose from.</summary>
+    [Parameter, EditorRequired] public List<ServerWorld> Choices { get; set; } = [];
+
+    /// <summary>True to start with every world ticked, for sending a changed list to the worlds that use it.</summary>
+    [Parameter] public bool ChooseAll { get; set; }
+
+    private readonly HashSet<ServerWorld> _chosen = [];
+    private readonly Dictionary<ServerWorld, string> _errors = [];
+    private bool _changed;
+    private bool _busy;
+
+    private bool RemovesMods => _chosen.Any(w => WorldModsService.GetChanges(w.Mods, WorldModsService.References(List)).Removed.Count > 0);
+
+    protected override void OnInitialized()
+    {
+        if (ChooseAll)
+            _chosen.UnionWith(Choices);
+    }
+
+    private void Choose(ServerWorld world, bool chosen)
+    {
+        if (chosen)
+            _chosen.Add(world);
+        else
+            _chosen.Remove(world);
+    }
+
+    private void Close() => MudDialog.Close(DialogResult.Ok(_changed));
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        _errors.Clear();
+        foreach (var world in _chosen.ToList())
+        {
+            var result = await Worlds.UseListAsync(world, List);
+            if (result.Success)
+            {
+                _chosen.Remove(world);
+                _changed = true;
+            }
+            else
+            {
+                _errors[world] = result.Message ?? "That didn't work.";
+            }
+        }
+
+        _busy = false;
+        if (_errors.Count == 0)
+            Close();
+    }
+}

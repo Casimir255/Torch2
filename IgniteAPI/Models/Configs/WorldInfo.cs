@@ -25,7 +25,5 @@ namespace IgniteAPI.Models.Configs
         public bool IsCampaign { get; set; }
 
         public string? SessionDirectoryPath { get; set; }
-
-        public string? LinkedModList { get; set; }
     }
 }

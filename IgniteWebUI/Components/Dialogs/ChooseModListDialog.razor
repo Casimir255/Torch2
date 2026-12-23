@@ -1,0 +1,26 @@
+@using IgniteWebUI.Models.DTOs
+
+@* Asks for one of the mod lists. *@
+<MudDialog>
+    <DialogContent>
+        <MudSelect T="ModListDto" @bind-Value="_list" Label="Mod list" Variant="Variant.Outlined" ToStringFunc="@(l => l?.Name ?? "")">
+            @foreach (var list in Lists)
+            {
+                <MudSelectItem T="ModListDto" Value="list">@list.Name (@list.Mods.Count mods)</MudSelectItem>
+            }
+        </MudSelect>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="MudDialog.Cancel">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => MudDialog.Close(DialogResult.Ok(_list))" Disabled="@(_list == null)">@ConfirmText</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] public IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter, EditorRequired] public List<ModListDto> Lists { get; set; } = [];
+    [Parameter] public string ConfirmText { get; set; } = "Copy";
+
+    private ModListDto? _list;
+}

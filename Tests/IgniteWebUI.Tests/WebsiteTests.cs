@@ -12,6 +12,8 @@ using IgniteWebUI.Configs;
 using IgniteWebUI.Services.Accounts;
 using IgniteWebUI.Services.InstanceServices;
 using IgniteWebUI.Services.Machines;
+using IgniteWebUI.Services.ModServices;
+using IgniteWebUI.Models.DTOs;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
@@ -379,6 +381,58 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         await manager.StopAsync();
     }
 
+    [Fact]
+    public async Task ModLists_WorkOnTheRealDatabase()
+    {
+        using var scope = _app.Services.CreateScope();
+        var lists = scope.ServiceProvider.GetRequiredService<IModsService>();
+        var list = await lists.CreateFromModsAsync("With & mods", [new() { Id = "abc", Source = ModSources.ModIO }, new() { Id = "7", Source = ModSources.ModIO }]);
+        Assert.Equal("7", Assert.Single(list.Mods).ModId);
+
+        await CreateUserAsync();
+        using var browser = Browser();
+        await SignInAsync(browser, Password);
+        foreach (var page in new[] { "/mods", $"/mods/{list.Id}", "/mods/With%20%26%20mods" })
+            Assert.Contains("With &amp; mods", await browser.GetStringAsync(page));
+
+        Assert.True(await lists.DeleteModListAsync(list.Id));
+        Assert.Empty(await lists.GetAllModListsAsync());
+    }
+
+    [Fact]
+    public async Task ModList_ReachesTheWorldOfAServer()
+    {
+        using var manager = await StartManagerAsync();
+        var registry = Get<MachineRegistry>();
+        var instances = Get<InstanceManager>();
+        var worlds = Get<WorldModsService>();
+        await WaitAsync(() => registry.Machines.Count == 1, "the manager to connect");
+        await manager.Services.GetRequiredService<ServerSupervisor>().CreateAsync(new CreateServerRequest
+        {
+            GameId = "se1",
+            Configuration = new() { Name = "Space", Settings = { ["port"] = SettingValues.ToElement(27999), ["world"] = SettingValues.ToElement("Earth") } }
+        });
+        await WaitAsync(() => instances.ActiveInstances.Count == 1, "the server");
+
+        var world = Assert.Single((await worlds.LoadAllAsync()).Worlds);
+        Assert.Equal(("Earth", false, WorldModState.None), (world.Mods.World, world.Mods.Exists, WorldModsService.GetState(world.Mods, null)));
+
+        var list = new ModListDto { Id = 4, Name = "Shared", Mods = [new() { ModId = "5", Source = ModSources.SteamWorkshop, Name = "Five" }] };
+        var result = await worlds.UseListAsync(world, list);
+        Assert.True(result.Success, result.Message);
+        world = Assert.Single((await worlds.LoadAllAsync()).Worlds);
+        Assert.True(world.Uses(list));
+        Assert.Equal(WorldModState.Waiting, WorldModsService.GetState(world.Mods, list));
+
+        list.Mods.Add(new() { ModId = "6", Source = ModSources.SteamWorkshop });
+        Assert.Equal(WorldModState.ListChanged, WorldModsService.GetState(world.Mods, list));
+        Assert.Equal(WorldModState.ListDeleted, WorldModsService.GetState(world.Mods, null));
+
+        Assert.True((await worlds.UseNoListAsync(world, removeMods: false)).Success);
+        Assert.False(Assert.Single((await worlds.LoadAllAsync()).Worlds).Uses(list));
+        await manager.StopAsync();
+    }
+
     private async Task<IHost> StartManagerAsync()
     {
         var host = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "FakeGameHost.exe" : "FakeGameHost");
@@ -387,6 +441,7 @@ public sealed partial class WebsiteTests : IAsyncLifetime
             DataDirectory = Path.Combine(_folder, "manager"),
             MachineName = "Box",
             StopServersOnExit = true,
+            SE1HostPath = host,
             Apps = [new() { Id = "echo", Name = "Echo", Executable = host, Arguments = ["{port}"], StopCommand = "quit" }]
         };
         var identity = await PanelIdentity.EnrollAsync(_url, Get<MachineKeys>().CreateCode(), "Box", null, allowHttp: false);

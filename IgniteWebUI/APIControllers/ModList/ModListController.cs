@@ -47,7 +47,7 @@ namespace IgniteWebUI.APIControllers.ModList
                 if (modList == null)
                     return NotFound($"Mod list '{name}' not found.");
 
-                var modIds = modList.Mods.Select(m => m.ModId).ToList();
+                var modIds = modList.Mods.OrderBy(m => m.SortOrder).ThenBy(m => m.Id).Select(m => m.ModId).ToList();
                 return Ok(new { modListName = name, modIds, count = modIds.Count });
             }
             catch (Exception ex)

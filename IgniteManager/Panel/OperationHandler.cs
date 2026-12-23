@@ -60,6 +60,13 @@ public class OperationHandler(ServerSupervisor supervisor, ILogger<OperationHand
             case MachineOperations.InvokeFeature:
                 return OperationResult.Ok(await supervisor.InvokeFeatureAsync(request.ServerId, Payload<FeatureRequest>(request), ct));
 
+            case MachineOperations.GetMods:
+                return OperationResult.Ok(supervisor.GetMods(request.ServerId));
+
+            case MachineOperations.SetMods:
+                await supervisor.SetModsAsync(request.ServerId, Payload<ModSelection>(request));
+                return OperationResult.Ok();
+
             case MachineOperations.StartServer:
                 return Begin(request, server => server.StartAsync(LaunchMode.Normal),
                     server => server.IsActive && server.State != ServerState.Ready ? "The server is already on." : null);

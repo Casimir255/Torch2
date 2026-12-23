@@ -6,12 +6,16 @@ namespace IgniteWebUI.Services.ModServices
     public interface ISteamService
     {
         Task<Dictionary<string, SteamPublishedFileDetails>> GetPublishedFileDetailsAsync(params string[] publishedFileIds);
+
+        /// <summary>The items of each ID that is a collection. IDs of anything else are left out.</summary>
+        Task<Dictionary<string, List<string>>> GetCollectionsAsync(params string[] publishedFileIds);
     }
 
     public class SteamService : ISteamService
     {
         private readonly HttpClient _httpClient;
         private const string SteamAPIUrl = "https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/";
+        private const string CollectionUrl = "https://api.steampowered.com/ISteamRemoteStorage/GetCollectionDetails/v1/";
 
         public SteamService(HttpClient httpClient)
         {
@@ -73,11 +77,31 @@ namespace IgniteWebUI.Services.ModServices
             return results;
         }
 
-        private List<KeyValuePair<string, string>> BuildRequestContent(string[] fileIds)
+        public async Task<Dictionary<string, List<string>>> GetCollectionsAsync(params string[] publishedFileIds)
+        {
+            var collections = new Dictionary<string, List<string>>();
+            foreach (var batch in publishedFileIds.Chunk(100))
+            {
+                using var content = new FormUrlEncodedContent(BuildRequestContent(batch, "collectioncount"));
+                using var response = await _httpClient.PostAsync(CollectionUrl, content);
+                response.EnsureSuccessStatusCode();
+                var answer = await response.Content.ReadFromJsonAsync<SteamCollectionResponse>();
+                foreach (var details in answer?.Response.Collections ?? [])
+                {
+                    // Type 0 is an item. The others are collections inside this one.
+                    if (details is { Result: 1, Children: { } children })
+                        collections[details.PublishedFileId] = [.. children.Where(c => c.FileType == 0).OrderBy(c => c.SortOrder).Select(c => c.PublishedFileId)];
+                }
+            }
+
+            return collections;
+        }
+
+        private static List<KeyValuePair<string, string>> BuildRequestContent(string[] fileIds, string count = "itemcount")
         {
             var content = new List<KeyValuePair<string, string>>
             {
-                new("itemcount", fileIds.Length.ToString())
+                new(count, fileIds.Length.ToString())
             };
 
             for (int i = 0; i < fileIds.Length; i++)
@@ -144,6 +168,42 @@ namespace IgniteWebUI.Services.ModServices
 
         [JsonPropertyName("tags")]
         public List<SteamTag> Tags { get; set; } = new();
+    }
+
+    public class SteamCollectionResponse
+    {
+        [JsonPropertyName("response")]
+        public SteamCollections Response { get; set; } = new();
+    }
+
+    public class SteamCollections
+    {
+        [JsonPropertyName("collectiondetails")]
+        public List<SteamCollection> Collections { get; set; } = new();
+    }
+
+    public class SteamCollection
+    {
+        [JsonPropertyName("publishedfileid")]
+        public string PublishedFileId { get; set; } = string.Empty;
+
+        [JsonPropertyName("result")]
+        public int Result { get; set; }
+
+        [JsonPropertyName("children")]
+        public List<SteamCollectionItem>? Children { get; set; }
+    }
+
+    public class SteamCollectionItem
+    {
+        [JsonPropertyName("publishedfileid")]
+        public string PublishedFileId { get; set; } = string.Empty;
+
+        [JsonPropertyName("sortorder")]
+        public int SortOrder { get; set; }
+
+        [JsonPropertyName("filetype")]
+        public int FileType { get; set; }
     }
 
     public class SteamTag

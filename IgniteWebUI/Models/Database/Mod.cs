@@ -8,6 +8,10 @@ namespace IgniteWebUI.Models.Database
         public string ModId { get; set; } = string.Empty;
         public string Url { get; set; } = string.Empty;
         public string Source { get; set; } = "SteamWorkshop"; // SteamWorkshop or ModIO
+
+        /// <summary>The place in the list, lowest first. Games load mods in this order.</summary>
+        public int SortOrder { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         // Steam metadata (cached from API)

@@ -30,6 +30,7 @@ namespace IgniteWebUI.Services
 
             // Register Mods Service
             Services.AddScoped<IModsService, ModsService>();
+            Services.AddSingleton<WorldModsService>();
 
             // Register Steam Service for fetching mod metadata
             Services.AddHttpClient<ISteamService, ModServices.SteamService>();

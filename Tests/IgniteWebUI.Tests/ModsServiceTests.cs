@@ -1,3 +1,4 @@
+using IgniteAPI.Games;
 using IgniteWebUI.Models.Database;
 using IgniteWebUI.Models.DTOs;
 using IgniteWebUI.Services.ModServices;
@@ -18,6 +19,7 @@ public class ModsServiceTests : IDisposable
     private readonly SqliteConnection _connection;
     private readonly AppDbContext _dbContext;
     private readonly ModsService _sut;
+    private readonly FakeSteamService _steam = new();
 
     public ModsServiceTests(ITestOutputHelper output)
     {
@@ -34,7 +36,7 @@ public class ModsServiceTests : IDisposable
         _dbContext = new AppDbContext(options);
         _dbContext.Database.EnsureCreated();
 
-        _sut = new ModsService(_dbContext, new FakeSteamService());
+        _sut = new ModsService(_dbContext, _steam);
     }
 
     public void Dispose()
@@ -46,9 +48,111 @@ public class ModsServiceTests : IDisposable
     /// <summary>Stub that avoids real HTTP calls to Steam.</summary>
     private class FakeSteamService : ISteamService
     {
+        public Dictionary<string, SteamPublishedFileDetails> Details { get; } = [];
+        public Dictionary<string, List<string>> Collections { get; } = [];
+        public bool IsOffline { get; set; }
+
         public Task<Dictionary<string, SteamPublishedFileDetails>> GetPublishedFileDetailsAsync(params string[] publishedFileIds)
-            => Task.FromResult(new Dictionary<string, SteamPublishedFileDetails>());
+            => Task.FromResult(Details);
+
+        public Task<Dictionary<string, List<string>>> GetCollectionsAsync(params string[] ids)
+            => IsOffline ? throw new HttpRequestException() : Task.FromResult(Collections);
     }
+
+    private async Task<int> ListAsync(string name, params string[] mods) =>
+        (await _sut.CreateFromModsAsync(name, [.. mods.Select(m => new ModReference { Id = m })])).Id;
+
+    private async Task<string> ModsAsync(int list) =>
+        string.Join(" ", (await _sut.GetModListByIdAsync(list)).Mods.Select(m => m.ModId));
+
+    [Fact]
+    public async Task Duplicate_IsIndependentOfTheOriginal()
+    {
+        var original = await ListAsync("Original", "1", "2", "3");
+        var copy = (await _sut.DuplicateAsync(original, "Copy", "Mine")).Id;
+
+        await _sut.RemoveModsAsync([(await _sut.GetModListByIdAsync(copy)).Mods[0].Id]);
+
+        Assert.Equal("1 2 3", await ModsAsync(original));
+        Assert.Equal("2 3", await ModsAsync(copy));
+    }
+
+    [Fact]
+    public async Task Merge_AddsOnlyMissingModsAndKeepsTheSources()
+    {
+        var target = await ListAsync("Target", "1", "2");
+        var second = await ListAsync("Second", "3", "2");
+        var third = await ListAsync("Third", "3", "4");
+
+        Assert.Equal(2, await _sut.MergeIntoAsync(target, [second, third, target]));
+        Assert.Equal("1 2 3 4", await ModsAsync(target));
+        Assert.Equal("3 2", await ModsAsync(second));
+    }
+
+    [Fact]
+    public async Task CopyMods_CountsOnlyTheNewOnes()
+    {
+        var from = await ListAsync("From", "1", "2", "3");
+        var to = await ListAsync("To", "3");
+        var ids = (await _sut.GetModListByIdAsync(from)).Mods.Skip(1).Select(m => m.Id).ToList();
+
+        Assert.Equal(1, await _sut.CopyModsAsync(ids, to));
+        Assert.Equal("3 2", await ModsAsync(to));
+    }
+
+    [Fact]
+    public async Task MoveMod_ChangesTheOrderAndStopsAtTheEnds()
+    {
+        var list = await ListAsync("List", "1", "2", "3");
+        var last = (await _sut.GetModListByIdAsync(list)).Mods[2].Id;
+
+        await _sut.MoveModAsync(last, -1);
+        Assert.Equal("1 3 2", await ModsAsync(list));
+        await _sut.MoveModAsync(last, -5);
+        Assert.Equal("3 1 2", await ModsAsync(list));
+    }
+
+    [Fact]
+    public async Task Names_AreUniqueInAnyCase()
+    {
+        var first = await ListAsync("First");
+        var second = await ListAsync("Second");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.DuplicateAsync(first, "SECOND"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.UpdateModListAsync(second, new() { Name = " first " }));
+        Assert.True(await _sut.UpdateModListAsync(first, new() { Name = "FIRST" }));
+    }
+
+    [Fact]
+    public async Task AddFromText_ReadsLinksIdsAndCollections()
+    {
+        _steam.Collections["900"] = ["11", "12"];
+        foreach (var id in new[] { "10", "11", "12" })
+            _steam.Details[id] = new() { PublishedFileId = id, Result = 1, Title = "Mod " + id };
+        _steam.Details["13"] = new() { PublishedFileId = "13", Result = 1, Title = "Ship", Tags = [new() { Tag = "blueprint" }] };
+        var list = await ListAsync("List", "11");
+
+        var result = await _sut.AddFromTextAsync(list, "https://steamcommunity.com/sharedfiles/filedetails/?id=10&searchtext=x\n900, 13 14 nonsense");
+
+        Assert.Equal((2, 1, 3), (result.Added, result.Duplicates, result.Problems.Count));
+        Assert.Equal("11 10 12", await ModsAsync(list));
+        Assert.Equal("Mod 10", (await _sut.GetModListByIdAsync(list)).Mods[1].DisplayName);
+    }
+
+    [Fact]
+    public async Task AddFromText_AddsNothingWhenSteamCannotCheck()
+    {
+        _steam.IsOffline = true;
+        var list = await ListAsync("List");
+        var result = await _sut.AddFromTextAsync(list, "10");
+        Assert.Equal(0, result.Added);
+        Assert.Single(result.Problems);
+        Assert.Equal("", await ModsAsync(list));
+    }
+
+    [Fact]
+    public async Task CreateFromMods_LeavesOutWhatServersCannotLoad() =>
+        Assert.Equal("5", await ModsAsync(await ListAsync("World", "5", "LocalFolder", "5", "0")));
 
     /// <summary>
     /// Verifies that CreateModListAsync creates a list and returns a DTO with the correct name.
