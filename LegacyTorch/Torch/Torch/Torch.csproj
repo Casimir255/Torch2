@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Torch</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\AssemblyVersion.cs" Link="Properties\AssemblyVersion.cs" />
+  </ItemGroup>
+
+  <Import Project="..\Torch.Mod\Torch.Mod.projitems" Label="Shared" />
+
+  <ItemGroup>
+    <PackageReference Include="protobuf-net" Version="2.4.0" />
+    <PackageReference Include="SteamKit2" Version="2.1.0" />
+    <PackageReference Include="ControlzEx" Version="3.0.2.4" />
+    <ProjectReference Include="..\Torch.API\Torch.API.csproj" />
+  </ItemGroup>
+
+</Project>
