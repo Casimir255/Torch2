@@ -183,6 +183,9 @@ public sealed class BackupService(ServerSupervisor supervisor, BackupStore store
         });
     }
 
+    /// <summary>Reads a piece of a backup's zip, for a download. Other work on the backups can go on meanwhile.</summary>
+    public FilePart Read(string serverId, string backupId, long offset) => store.Read(Supported(serverId).Definition.Id, backupId, offset);
+
     public void SaveOptions(string serverId, BackupOptions changed)
     {
         var server = Supported(serverId);

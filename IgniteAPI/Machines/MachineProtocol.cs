@@ -77,7 +77,7 @@ namespace IgniteAPI.Machines
         /// <summary>Lists the log files of a server, or of the manager itself when no server is given.</summary>
         public const string GetLogFiles = "logs.get";
 
-        /// <summary>Takes a <see cref="LogFileRequest"/> and returns a <see cref="LogFilePart"/>.</summary>
+        /// <summary>Takes a <see cref="LogFileRequest"/> and returns a <see cref="FilePart"/>.</summary>
         public const string ReadLogFile = "logs.read";
 
         public const string GetBackups = "backups.get";
@@ -87,6 +87,9 @@ namespace IgniteAPI.Machines
         public const string KeepBackup = "backups.keep";
         public const string DeleteBackup = "backups.delete";
         public const string SaveBackupOptions = "backups.options";
+
+        /// <summary>Takes a <see cref="BackupPartRequest"/> and returns a <see cref="FilePart"/> of the backup's zip.</summary>
+        public const string ReadBackup = "backups.read";
         public const string DismissUndo = "backups.dismiss";
     }
 
