@@ -37,7 +37,7 @@
 
 @if (File != null)
 {
-    <FileEditor @key="(File, _editorVersion)" Server="_instance" Path="@File" BackLink="@FolderLink(Parent(File))" OnDownload="() => DownloadAsync(File)" />
+    <FileEditor @ref="_editor" @key="(File, _editorVersion)" Server="_instance" Path="@File" BackLink="@FolderLink(Parent(File))" OnDownload="() => DownloadAsync(File)" />
     return;
 }
 
@@ -80,16 +80,16 @@
         {
             <MudLink Href="@FolderLink("")">Server folder</MudLink>
             var names = Current.Split('/');
-            @for (var i = 0; i < names.Length; i++)
+            @foreach (var (i, name) in names.Index())
             {
                 <span class="muted" aria-hidden="true">/</span>
                 @if (i == names.Length - 1)
                 {
-                    <b>@names[i]</b>
+                    <b>@name</b>
                 }
                 else
                 {
-                    <MudLink Href="@FolderLink(string.Join('/', names[..(i + 1)]))">@names[i]</MudLink>
+                    <MudLink Href="@FolderLink(string.Join('/', names[..(i + 1)]))">@name</MudLink>
                 }
             }
         }
@@ -204,7 +204,8 @@ else
     private int _shown = PageSize;
     private int _editorVersion;
     private bool _busy;
-    private bool _wasOn;
+    private ServerStatusEnum _status;
+    private FileEditor? _editor;
     private MudFileUpload<IReadOnlyList<IBrowserFile>>? _upload;
 
     private string Current => Folder ?? "";
@@ -226,7 +227,7 @@ else
             return;
 
         _loaded = wanted;
-        _wasOn = IsOn;
+        _status = _instance.ServerStatus;
         if (File != null)
             return;
         (_folder, _search, _shown) = (null, null, PageSize);
@@ -250,13 +251,15 @@ else
         if (_instance == null || id != _instance.InstanceID || Instances.GetInstanceByID(InstanceId) is not { } current)
             return;
 
-        // Compared because the status arrives every second. What can be changed depends on whether the server is on.
+        // Compared because the server's numbers arrive every second. What can be changed depends on what it is doing.
         _instance = current;
-        if (_wasOn == IsOn)
+        if (_status == current.ServerStatus)
             return;
-        _wasOn = IsOn;
+        _status = current.ServerStatus;
         if (File == null)
             await LoadAsync();
+        else if (_editor != null)
+            await _editor.RefreshAsync();
         StateHasChanged();
     });
 

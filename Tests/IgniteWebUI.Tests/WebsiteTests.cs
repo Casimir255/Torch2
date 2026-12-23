@@ -679,6 +679,14 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         await SignInAsync(browser, Password);
         Assert.Equal(FilePart.MaxSize * 2 + 12345, (await browser.GetByteArrayAsync(link)).Length);
         Assert.Empty(await browser.GetByteArrayAsync(FileTransfers.Link(id, "my file & 0.dat")));
+        // The way back from a folder deep down, and the page of a file.
+        Directory.CreateDirectory(Path.Combine(data, "one", "two & 2", "three"));
+        var page = await browser.GetStringAsync($"/instances/{id}/files?folder={Uri.EscapeDataString("one/two & 2/three")}");
+        Assert.Contains($"href=\"/instances/{id}/files?folder=one\"", page);
+        Assert.Contains($"href=\"/instances/{id}/files?folder={Uri.EscapeDataString("one/two & 2")}\"", page);
+        Assert.Contains("This folder is empty", page);
+        Assert.Contains("big.txt", await browser.GetStringAsync($"/instances/{id}/files?file=big.txt"));
+
         foreach (var name in new[] { "gone.txt", "cfg.yml", "../server.json", "" })
             Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync(FileTransfers.Link(id, name))).StatusCode);
 

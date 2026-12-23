@@ -34,6 +34,11 @@
             <span class="muted small">@(_file.Label != null ? $"{_file.Label}, in " : "")@(Path.Contains('/') ? Path[..Path.LastIndexOf('/')] : "Server folder")</span>
         </div>
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.FileDownload" OnClick="OnDownload">Download</MudButton>
+        @if (_file is { Problem: null, Locked: null })
+        {
+            <MudButton Variant="Variant.Outlined" Disabled="@(_busy || !_hasChanges)" OnClick="LoadAsync">Discard changes</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_busy || !_hasChanges)" OnClick="() => SaveAsync(force: false)">Save</MudButton>
+        }
     </div>
 
     @if (_file.IsWaiting)
@@ -50,6 +55,16 @@
         <MudAlert Severity="Severity.Info">@_file.Locked</MudAlert>
     }
 
+    @if (_mistake != null)
+    {
+        <MudAlert Severity="Severity.Warning">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Wrap="Wrap.Wrap">
+                <span>Not saved. There is a mistake near line @_mistake.Line: @_mistake.Message A mod or plugin may ignore the whole file and use its defaults.</span>
+                <MudButton Variant="Variant.Outlined" Color="Color.Inherit" Size="Size.Small" OnClick="GoToMistakeAsync">Show line @_mistake.Line</MudButton>
+                <MudButton Variant="Variant.Text" Color="Color.Inherit" Size="Size.Small" Disabled="_busy" OnClick="() => SaveAsync(force: true)">Save anyway</MudButton>
+            </MudStack>
+        </MudAlert>
+    }
     @if (_file.Problem != null)
     {
         <EmptyState Title="Download only" Description="@_file.Problem" />
@@ -60,35 +75,14 @@
             <pre @ref="_numbers" aria-hidden="true"></pre>
             <textarea @ref="_area" readonly="@(_file.Locked != null)" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="@($"Text of {Path}")"></textarea>
         </div>
-        @if (_mistake != null)
-        {
-            <MudAlert Severity="Severity.Warning">
-                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Wrap="Wrap.Wrap">
-                    <span>Not saved. There is a mistake near line @_mistake.Line: @_mistake.Message A mod or plugin may ignore the whole file and use its defaults.</span>
-                    <MudButton Variant="Variant.Outlined" Color="Color.Inherit" Size="Size.Small" OnClick="GoToMistakeAsync">Show line @_mistake.Line</MudButton>
-                    <MudButton Variant="Variant.Text" Color="Color.Inherit" Size="Size.Small" Disabled="_busy" OnClick="() => SaveAsync(force: true)">Save anyway</MudButton>
-                </MudStack>
-            </MudAlert>
-        }
-        @if (_file.Locked == null)
-        {
-            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_busy || !_hasChanges)" OnClick="() => SaveAsync(force: false)">Save</MudButton>
-                @if (_hasChanges)
-                {
-                    <MudButton Disabled="_busy" OnClick="LoadAsync">Discard</MudButton>
-                    <MudText Typo="Typo.body2" Color="Color.Warning">You have unsaved changes.</MudText>
-                }
-            </MudStack>
-        }
     }
 </MudStack>
 
 <style>
-    .file-title { display: flex; align-items: center; gap: 8px; }
-    .file-title > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .file-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .file-title > div { flex: 1; min-width: 160px; overflow-wrap: anywhere; }
     .file-title h3 { margin: 0; font-size: 1rem; font-weight: 500; }
-    .file-editor { display: grid; grid-template-columns: auto minmax(0, 1fr); height: max(320px, calc(100vh - 360px)); font: 13px/20px Consolas, "Cascadia Mono", Menlo, monospace; }
+    .file-editor { display: grid; grid-template-columns: auto minmax(0, 1fr); height: max(320px, calc(100vh - 500px)); font: 13px/20px Consolas, "Cascadia Mono", Menlo, monospace; }
     .file-editor pre, .file-editor textarea { margin: 0; padding: 12px; font: inherit; tab-size: 4; }
     .file-editor pre { overflow: hidden; min-width: 48px; padding-bottom: 32px; text-align: right; color: var(--mud-palette-text-secondary); border-right: 1px solid var(--mud-palette-lines-default); user-select: none; }
     .file-editor textarea { width: 100%; height: 100%; resize: none; border: 0; outline: none; overflow: auto; white-space: pre; color: var(--mud-palette-text-primary); background: transparent; }
@@ -127,6 +121,24 @@
         else
             _problem = result.Message;
         _show = _file is { Problem: null };
+    }
+
+    /// <summary>Looks again whether the file can be changed and whether a change still waits, after the server started or stopped.</summary>
+    public async Task RefreshAsync()
+    {
+        if (_file == null || _busy)
+            return;
+
+        var result = await Commands.RunAsync(Server, MachineOperations.OpenFile, new FileRequest { Path = Path });
+        if (!result.Success || _file == null || _busy)
+            return;
+
+        var now = result.Data!.Value.Deserialize<FileText>(MachineProtocol.JsonOptions)!;
+        if (now.Stamp != _file.Stamp && !_hasChanges)
+            await LoadAsync();
+        else
+            (_file.Locked, _file.IsWaiting) = (now.Locked, now.IsWaiting); // Saving still notices when the text differs.
+        StateHasChanged();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -173,6 +185,7 @@
             _mistake = force ? null : TextCheck.Find(Path, text);
             if (_mistake != null)
                 return;
+            StateHasChanged(); // An older warning no longer holds.
 
             var atNextStart = false;
             if (Server.ServerStatus is not (ServerStatusEnum.Stopped or ServerStatusEnum.Offline))
