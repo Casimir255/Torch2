@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Not part of the solution, because only somebody who takes pictures needs it. See Program.cs. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Playwright" VersionOverride="1.56.0" />
+    <!-- Newer than the one that comes with the others, which has a known vulnerability. -->
+    <PackageReference Include="Microsoft.Extensions.Validation" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\IgniteWebUI\IgniteWebUI.csproj" />
+    <ProjectReference Include="..\..\IgniteManager\IgniteManager.csproj" />
+    <None Include="world-settings.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- The manager has a file with this name too, and either of them could be copied last. -->
+  <Target Name="UseWebsiteLogConfig" AfterTargets="Build">
+    <Copy SourceFiles="..\..\IgniteWebUI\nlog.config" DestinationFolder="$(OutDir)" />
+  </Target>
+
+</Project>
