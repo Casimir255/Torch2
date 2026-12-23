@@ -76,7 +76,7 @@ Stop your servers, then update the website, the manager and the `IgniteSE1` copy
 
 ### Restarts
 
-A server's **Settings** page has a restart schedule: every so many hours, or at fixed times of the day. Players are warned in the chat first. The game's own restart setting is off while the manager runs the server.
+A server's **Settings** page has a restart schedule: after a number of minutes, or at fixed times of the day. Players are warned in the chat first. The game's own restart setting is off while the manager runs the server.
 
 The manager also restarts a server after a crash, and when the game stops responding for 3 minutes. Turn that off for a server, and it only tells you. A server with a debugger attached is never seen as frozen.
 

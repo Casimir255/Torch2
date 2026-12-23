@@ -11,8 +11,9 @@
 }
 <form class="console-box" @onsubmit="RunAsync">
     <MudTextField @bind-Value="_text" Immediate="true" OnKeyDown="Recall" Placeholder="Type a command, or help" aria-label="Command"
-                  Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="_busy" autocomplete="off" spellcheck="false" />
-    <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_busy || string.IsNullOrWhiteSpace(_text))">Run</MudButton>
+                  Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="_busy" autocomplete="off" spellcheck="false" />
+    @* Never disabled while there is no text yet, because Enter does nothing in a form with a disabled button. *@
+    <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Disabled="_busy">Run</MudButton>
 </form>
 
 @code {

@@ -544,7 +544,7 @@ public sealed class ManagedServer(
                     continue;
                 }
 
-                if (++_silentChecks < FreezeChecks || (_frozen != null && !definition.RestartOnCrash))
+                if (++_silentChecks <= FreezeChecks || (_frozen != null && !definition.RestartOnCrash))
                     continue;
                 reason = _frozen = $"The game stopped responding for {RestartCountdown.Describe(options.FrozenAfter)}.";
             }
