@@ -88,7 +88,7 @@ namespace IgniteSE1.Services
             if (!SE1ServerFolder.IsWorld(WorldPath(world)) && !TryCreateFirstWorld(world))
                 return false;
 
-            if (!TryApplyMods(world))
+            if (!TryApplyMods(world) || !TryApplyWorldSettings(world))
                 return false;
 
             settings.ServerName = _configs.GetGameServerName(settings.ServerName);
@@ -179,6 +179,22 @@ namespace IgniteSE1.Services
             catch (Exception ex)
             {
                 _logger.Error(ex, $"The mods chosen for '{world}' couldn't be put into the world, so the server doesn't start: {ex.Message}");
+                return false;
+            }
+        }
+
+        /// <summary>Puts the settings that were changed on the website into the world.</summary>
+        private bool TryApplyWorldSettings(string world)
+        {
+            try
+            {
+                if (new SE1WorldSettings(_configs.Folder).Apply(world) is > 0 and var count)
+                    _logger.Info($"Changed {count} setting(s) of the world '{world}'.");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.Error(ex, $"The changed settings of '{world}' couldn't be put into the world, so the server doesn't start: {ex.Message}");
                 return false;
             }
         }
@@ -373,6 +389,7 @@ namespace IgniteSE1.Services
                 // Delete the directory and all contents
                 Directory.Delete(dir, true);
                 new SE1WorldMods(_configs.Folder).Forget(world.Name);
+                new SE1WorldSettings(_configs.Folder).Forget(world.Name);
 
                 // Remove from in-memory list
                 _worlds.Remove(world);

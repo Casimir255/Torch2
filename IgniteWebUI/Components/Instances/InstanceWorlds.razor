@@ -90,6 +90,10 @@
             </MudTd>
 
             <MudTd Style="text-align: right;">
+                @if (Machines.FindGame(_instance.MachineId, _instance.GameId)?.SupportsWorldSettings == true)
+                {
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" Href="@($"/instances/{InstanceId}/worlds/settings?world={Uri.EscapeDataString(context.Name)}")">Settings</MudButton>
+                }
                 @if (!Is(context, _instance.TargetWorld))
                 {
                     <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="() => UseWorldAsync(context.Name)">Use this world</MudButton>

@@ -1,12 +1,20 @@
 using System.Text.Json;
 using IgniteAPI.Links;
 using IgniteAPI.Machines;
+using IgniteAPI.Models.SE1;
 using IgniteAPI.Plugins;
 
 // Stands in for a game server in the manager's tests. With a link it behaves like IgniteSE1, and without one it is
 // a plain console program that echoes its input.
 if (args.Contains("--crash"))
     return 3;
+
+// Describes the world settings of the game in a folder, which for a fake game is a text file with the answer.
+if (args is [SE1WorldSettings.DescribeArgument, var gameFolder, var output])
+{
+    File.Copy(Path.Combine(gameFolder, "DedicatedServer64", "VRage.Game.dll"), output, overwrite: true);
+    return 0;
+}
 
 if (!LinkClient.IsManaged)
 {

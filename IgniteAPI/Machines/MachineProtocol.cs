@@ -55,6 +55,12 @@ namespace IgniteAPI.Machines
         public const string GetMods = "server.mods.get";
         public const string SetMods = "server.mods.set";
 
+        /// <summary>Takes a <see cref="WorldSettingsRequest"/> and answers with <see cref="WorldSettings"/>.</summary>
+        public const string GetWorldSettings = "server.world.settings.get";
+
+        /// <summary>Takes a <see cref="WorldSettingsChange"/>.</summary>
+        public const string SaveWorldSettings = "server.world.settings.save";
+
         public const string GetPlugins = "plugins.get";
 
         /// <summary>Takes a <see cref="PluginChoice"/>. Adds the plugin to the server, or changes how it is used.</summary>
