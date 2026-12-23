@@ -1,0 +1,6 @@
+<Project>
+  <!-- These projects name the versions of their packages themselves. Old plugins need exactly these. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>

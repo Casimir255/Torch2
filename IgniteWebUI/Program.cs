@@ -8,6 +8,7 @@ using IgniteWebUI.Components;
 using IgniteWebUI.Configs;
 using IgniteWebUI.Logging;
 using IgniteAPI.Machines;
+using IgniteAPI.Plugins;
 using IgniteWebUI.Services;
 using IgniteWebUI.Services.Accounts;
 using IgniteWebUI.Services.InstanceServices;
@@ -87,6 +88,7 @@ namespace IgniteWebUI
             builder.Logging.ClearProviders();
             builder.Logging.AddNLog();
 
+            PluginFormats.Load(AppContext.BaseDirectory, (file, ex) => LogManager.GetCurrentClassLogger().Error(ex, "Couldn't load the plugin format {File}", file));
             var plugins = pluginDirectory == null ? [] : WebPlugins.Load(pluginDirectory, builder.Services);
             var webParts = new WebParts(dataDirectory);
             plugins.ForEach(webParts.AddFromFolder);

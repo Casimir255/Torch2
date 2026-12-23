@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="Torch2.LegacyTorch.Format/Torch2.LegacyTorch.Format.csproj" />
+  <Project Path="Torch2.LegacyTorch.Loader/Torch2.LegacyTorch.Loader.csproj" />
+  <Project Path="Torch2.LegacyTorch.Tests/Torch2.LegacyTorch.Tests.csproj" />
+  <Project Path="Torch/Torch.API/Torch.API.csproj" />
+  <Project Path="Torch/Torch/Torch.csproj" />
+  <Project Path="Torch/Torch.Server/Torch.Server.csproj" />
+</Solution>

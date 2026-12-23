@@ -144,6 +144,7 @@ public sealed class ServerPlugins(PluginStore store, ILogger<ServerPlugins> logg
                 manifest = PluginPackage.ReadUnpacked(folder);
             }
 
+            plugin.Format = manifest.Format;
             plugin.Dependencies = manifest.Dependencies.Select(d => d.Id).ToList();
             if (fromFolder && manifest.Id != choice.Id)
                 plugin.Problem = $"The folder {choice.Folder} now has the plugin {manifest.Id}. Add it again.";

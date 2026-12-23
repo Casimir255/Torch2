@@ -38,6 +38,9 @@ namespace IgniteAPI.Plugins
         public int ApiVersion { get; set; } = 1;
 
         public List<PluginDependency> Dependencies { get; set; } = new();
+
+        /// <summary>The <see cref="IPluginFormat"/> it came in. Empty for packages with a plugin.json.</summary>
+        public string Format { get; set; } = "";
     }
 
     /// <summary>Another plugin that has to load first.</summary>
@@ -58,6 +61,9 @@ namespace IgniteAPI.Plugins
         public const string ManifestFile = "plugin.json";
         public const string ServerFolder = "server";
         public const string WebFolder = "web";
+
+        /// <summary>The zip of a plugin in another <see cref="IPluginFormat"/>, in the folder server.</summary>
+        public const string OriginalFile = "package.zip";
         public const long MaxBytes = 100 * 1024 * 1024;
 
         public const long MaxUnpackedBytes = 500 * 1024 * 1024;
@@ -94,11 +100,14 @@ namespace IgniteAPI.Plugins
                 using var archive = new ZipArchive(package, ZipArchiveMode.Read, leaveOpen: true);
                 CheckFiles(archive);
 
-                var entry = archive.GetEntry(ManifestFile)
-                    ?? throw new GameOperationException($"This isn't a plugin package, because it has no {ManifestFile} at the top.");
+                var entry = archive.GetEntry(ManifestFile);
+                if (entry == null)
+                    return ReadOtherFormat(archive) ?? throw new GameOperationException($"This isn't a plugin package, because it has no {ManifestFile} at the top.");
+
                 using var stream = entry.Open();
                 var manifest = JsonSerializer.Deserialize<PluginManifest>(stream, ManifestOptions)
                     ?? throw new GameOperationException($"The package's {ManifestFile} is empty.");
+                manifest.Format = "";
                 Check(manifest);
                 CheckAssembly(archive, ServerFolder, manifest.Server);
                 CheckAssembly(archive, WebFolder, manifest.Web);
@@ -124,6 +133,14 @@ namespace IgniteAPI.Plugins
         {
             using var archive = ZipFile.OpenRead(file);
             CheckFiles(archive);
+            if (archive.GetEntry(ManifestFile) == null)
+            {
+                var manifest = ReadOtherFormat(archive) ?? throw new GameOperationException("This machine can't use plugins of this kind, because its manager doesn't know them.");
+                WriteOtherFormat(manifest, folder);
+                File.Copy(file, Path.Combine(folder, ServerFolder, OriginalFile));
+                return;
+            }
+
             foreach (var entry in archive.Entries.Where(e => e.Name.Length > 0))
             {
                 var target = Path.Combine(folder, entry.FullName.Replace('\\', '/'));
@@ -137,6 +154,36 @@ namespace IgniteAPI.Plugins
             using var stream = File.OpenRead(file);
             using var sha = SHA256.Create();
             return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
+        }
+
+        /// <summary>Finds the format that knows these files. Returns null when none does.</summary>
+        /// <exception cref="GameOperationException">The plugin can't be used. The message says why.</exception>
+        public static PluginManifest? ReadOtherFormat(IReadOnlyCollection<string> files, Func<string, Stream> open)
+        {
+            foreach (var format in PluginFormats.All)
+            {
+                if (format.Read(files, open) is not { } manifest)
+                    continue;
+                manifest.Format = format.Id;
+                manifest.Server = OriginalFile;
+                Check(manifest);
+                return manifest;
+            }
+
+            return null;
+        }
+
+        /// <summary>Makes the folder that <see cref="Unpack"/> makes for a plugin in another format, without its zip.</summary>
+        public static void WriteOtherFormat(PluginManifest manifest, string folder)
+        {
+            Directory.CreateDirectory(Path.Combine(folder, ServerFolder));
+            File.WriteAllText(Path.Combine(folder, ManifestFile), JsonSerializer.Serialize(manifest));
+        }
+
+        private static PluginManifest? ReadOtherFormat(ZipArchive archive)
+        {
+            var files = archive.Entries.Where(e => e.Name.Length > 0).GroupBy(e => e.FullName.Replace('\\', '/')).ToDictionary(e => e.Key, e => e.First());
+            return ReadOtherFormat(files.Keys, name => files[name].Open());
         }
 
         private static void CheckFiles(ZipArchive archive)
@@ -169,7 +216,7 @@ namespace IgniteAPI.Plugins
             if (manifest.Server.Length == 0 && manifest.Web.Length == 0)
                 throw new GameOperationException($"The {ManifestFile} names neither a server nor a web DLL, so there is nothing to load.");
 
-            foreach (var name in new[] { manifest.Server, manifest.Web }.Where(n => n.Length > 0))
+            foreach (var name in new[] { manifest.Format.Length > 0 ? "" : manifest.Server, manifest.Web }.Where(n => n.Length > 0))
             {
                 if (!SettingValues.IsFolderName(name) || !name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
                     throw new GameOperationException($"'{name}' isn't the name of a DLL.");

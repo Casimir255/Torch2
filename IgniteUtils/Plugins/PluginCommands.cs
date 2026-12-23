@@ -51,7 +51,9 @@ namespace InstanceUtils.Plugins
         public static bool LooksLikeCommand(string text) => text.Length > 0 && char.IsLetter(text[0]);
 
         public bool Knows(string text) => Split(text).FirstOrDefault() is { } first
-            && (_groups.ContainsKey(first) || (_groups.Count > 0 && first.Equals("help", StringComparison.OrdinalIgnoreCase)));
+            && (_groups.ContainsKey(first) || (_groups.Count > 0 && IsHelp(text)));
+
+        public static bool IsHelp(string text) => "help".Equals(Split(text).FirstOrDefault(), StringComparison.OrdinalIgnoreCase);
 
         /// <summary>Runs a command that <see cref="Knows"/> accepted. Has to start on the game's thread.</summary>
         /// <exception cref="PluginException">It can't be run. The message is for the caller.</exception>
