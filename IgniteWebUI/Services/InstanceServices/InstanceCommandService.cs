@@ -2,6 +2,7 @@ using System.Text.Json;
 using IgniteAPI.DTOs.Instances;
 using IgniteAPI.Machines;
 using IgniteWebUI.Services.Machines;
+using Microsoft.AspNetCore.Components.Authorization;
 using MudBlazor;
 
 namespace IgniteWebUI.Services.InstanceServices
@@ -9,7 +10,7 @@ namespace IgniteWebUI.Services.InstanceServices
     /// <summary>
     /// Sends commands from the web UI to the machine that runs an instance, and shows the user what came of it.
     /// </summary>
-    public class InstanceCommandService(MachineRegistry machines, ISnackbar snackbar)
+    public class InstanceCommandService(MachineRegistry machines, ISnackbar snackbar, AuthenticationStateProvider login)
     {
         private static readonly Dictionary<string, string> Lifecycle = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -50,6 +51,9 @@ namespace IgniteWebUI.Services.InstanceServices
         /// <summary>Runs any operation on the instance and shows the reason when it fails.</summary>
         public async Task<OperationResult> RunAsync(TorchInstanceBase? instance, string operation, object? payload = null)
         {
+            if (payload is FeatureRequest request)
+                request.User = (await login.GetAuthenticationStateAsync()).User.Identity?.Name;
+
             var result = instance == null
                 ? OperationResult.Fail("That instance no longer exists.")
                 : await machines.ExecuteAsync(instance.MachineId, operation, instance.InstanceID, payload);

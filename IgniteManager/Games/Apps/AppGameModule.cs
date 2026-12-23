@@ -15,7 +15,7 @@ public class AppGameModule : IGameModule
     private readonly AppDefinition _app;
 
     public GameDescriptor Descriptor { get; }
-    public IReadOnlyList<IGameFeature> Features { get; } = [new ConsoleFeature()];
+    public IReadOnlyList<IGameFeature> Features { get; } = [new ConsoleFeature(WriteAsync)];
 
     public AppGameModule(AppDefinition app)
     {
@@ -60,31 +60,12 @@ public class AppGameModule : IGameModule
         return true;
     }
 
-    private sealed class ConsoleFeature : IGameFeature
+    private static async Task<string?> WriteAsync(ServerContext server, string line, CancellationToken ct)
     {
-        public FeatureDescriptor Descriptor { get; } = new()
-        {
-            Id = "console",
-            Name = "Console",
-            Description = "Send a line to the program's console",
-            Actions =
-            [
-                new()
-                {
-                    Id = "send", Name = "Send",
-                    Inputs = [new() { Key = "text", Label = "Text", Required = true }]
-                }
-            ]
-        };
+        if (server.WriteInput == null)
+            throw new GameOperationException("The program isn't running, or was started before the manager was.");
 
-        public async Task<string?> InvokeAsync(ServerContext server, string action, JsonElement args, CancellationToken ct)
-        {
-            if (server.WriteInput == null)
-                throw new GameOperationException("The program isn't running, or was started before the manager was.");
-
-            var text = args.GetProperty("text").ToString();
-            await server.WriteInput(text.ReplaceLineEndings(" "));
-            return "Sent.";
-        }
+        await server.WriteInput(line);
+        return null; // What the program says about it is in its log.
     }
 }

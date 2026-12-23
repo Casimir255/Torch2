@@ -1,5 +1,5 @@
 using IgniteAPI.DTOs.Logs;
-using IgniteAPI.Constants;
+using IgniteAPI.Machines;
 using System;
 using System.Text.Json;
 using Xunit;
@@ -16,7 +16,7 @@ public class LogLineTests
     public LogLineTests(ITestOutputHelper output) => _output = output;
 
     /// <summary>
-    /// Verifies that LogLine round-trips through JSON using TorchConstants.JsonOptions
+    /// Verifies that LogLine round-trips through JSON using MachineProtocol.JsonOptions
     /// (camelCase on the wire, case-insensitive on read).
     /// </summary>
     [Fact]
@@ -31,10 +31,10 @@ public class LogLineTests
             Timestamp = new DateTime(2025, 6, 15, 12, 30, 0, DateTimeKind.Utc)
         };
 
-        var json = JsonSerializer.Serialize(original, TorchConstants.JsonOptions);
+        var json = JsonSerializer.Serialize(original, MachineProtocol.JsonOptions);
         _output.WriteLine($"Serialized: {json}");
 
-        var result = JsonSerializer.Deserialize<LogLine>(json, TorchConstants.JsonOptions)!;
+        var result = JsonSerializer.Deserialize<LogLine>(json, MachineProtocol.JsonOptions)!;
 
         _output.WriteLine($"Deserialized: Level={result.Level}, Message={result.Message}");
 

@@ -1,5 +1,4 @@
 using IgniteAPI.DTOs.Instances;
-using IgniteAPI.DTOs.WebSockets;
 using IgniteAPI.Links;
 using IgniteAPI.Machines;
 using IgniteAPI.Models;
@@ -174,6 +173,10 @@ namespace IgniteSE1.Services
                 case LinkNames.Command:
                     return await RunCommandAsync(payload.Deserialize<LinkCommand>(MachineProtocol.JsonOptions));
 
+                case LinkNames.ConsoleLine:
+                    var line = payload.Deserialize<LinkConsoleLine>(MachineProtocol.JsonOptions);
+                    return await _commands.RunLineAsync(line.Text, line.User ?? "The website");
+
                 case SE1Requests.CopyWorld:
                     await _copies.CopyAsync(payload.Deserialize<WorldCopyRequest>(MachineProtocol.JsonOptions));
                     return null;
@@ -228,9 +231,8 @@ namespace IgniteSE1.Services
             if (!_commands.TryGetCommand(request.Path, out var command))
                 throw new InvalidOperationException($"IgniteSE1 has no command called '{request.Path}'.");
 
-            _logger.Info($"Running {request.Path} for the website");
-            var context = new WebPanelContext(command, new SocketMsgEnvelope(request.Path) { Args = request.Args });
-            await context.RunCommandAsync(_provider);
+            var context = new WebPanelContext(command, request.Args, request.User ?? "The website");
+            await context.RunAsync(_provider);
             if (context.Failed)
                 throw new InvalidOperationException(context.Response);
             return context.Response;

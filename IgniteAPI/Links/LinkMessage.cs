@@ -49,6 +49,9 @@ namespace IgniteAPI.Links
         /// <summary>A request to run one of the game's own commands. Its payload is a <see cref="LinkCommand"/>.</summary>
         public const string Command = "command";
 
+        /// <summary>A request to run a line that somebody typed. Its payload is a <see cref="LinkConsoleLine"/>, and the answer is text.</summary>
+        public const string ConsoleLine = "console";
+
         /// <summary>A request from the server to be stopped and started again. It doesn't count as a crash.</summary>
         public const string Restart = "restart";
     }
@@ -63,6 +66,17 @@ namespace IgniteAPI.Links
     {
         public string Path { get; set; } = "";
         public JsonElement Args { get; set; }
+
+        /// <summary>The user of the website who asked for it.</summary>
+        public string? User { get; set; }
+    }
+
+    public class LinkConsoleLine
+    {
+        public string Text { get; set; } = "";
+
+        /// <summary>The user of the website who typed it.</summary>
+        public string? User { get; set; }
     }
 
     /// <summary>Environment variables the manager sets on a server process it starts.</summary>

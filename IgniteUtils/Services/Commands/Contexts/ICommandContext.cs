@@ -10,6 +10,9 @@ namespace IgniteAPI.Models.Commands
     {
         CommandTypeEnum CommandTypeContext { get; }   
 
+        /// <summary>Who runs it: a user of the website, or the console.</summary>
+        string Caller { get; }
+
         string CommandName { get; }
 
         CommandDescriptor Command { get; }

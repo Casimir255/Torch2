@@ -286,7 +286,9 @@ public sealed class ServerSupervisor(
 
         if (Hooks != null)
             await Hooks.BeforeActionAsync(server, feature.Descriptor.Id, action.Id, args, ct);
-        return await feature.InvokeAsync(server.CreateContext(), action.Id, args, ct);
+        var context = server.CreateContext();
+        context.User = request.User;
+        return await feature.InvokeAsync(context, action.Id, args, ct);
     }
 
     internal void RaiseEvent(ServerEvent serverEvent) => EventRaised?.Invoke(serverEvent);

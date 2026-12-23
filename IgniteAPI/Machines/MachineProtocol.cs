@@ -235,5 +235,8 @@ namespace IgniteAPI.Machines
         public string Feature { get; set; } = "";
         public string Action { get; set; } = "";
         public JsonElement Args { get; set; }
+
+        /// <summary>Who asked for it. The website fills this in.</summary>
+        public string? User { get; set; }
     }
 }

@@ -1,11 +1,28 @@
 @page "/instances/{InstanceId}/consoleviewer"
 @using IgniteWebUI.Components.Live
+@using IgniteAPI.Games
 @layout InstanceLayout
+@inject InstanceManager Instances
+@inject MachineRegistry Machines
 
 <PageTitle>Console</PageTitle>
 
-<LogView ServerId="@InstanceId" />
+<div class="console">
+    <LogView ServerId="@InstanceId" />
+    @if (_hasCommands)
+    {
+        <CommandBox @key="InstanceId" ServerId="@InstanceId" />
+    }
+</div>
 
 @code {
     [Parameter] public string InstanceId { get; set; } = "";
+
+    private bool _hasCommands;
+
+    protected override void OnParametersSet()
+    {
+        var server = Instances.GetInstanceByID(InstanceId);
+        _hasCommands = Machines.FindGame(server?.MachineId, server?.GameId)?.Features.Any(f => f.Id == WellKnownFeatures.Console) == true;
+    }
 }
