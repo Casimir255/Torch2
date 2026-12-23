@@ -2,10 +2,15 @@
 @inherits RefreshingComponent
 @inject InstanceLogService Logs
 @inject InstanceManager Servers
+@inject IDialogService Dialogs
 
 <LiveList @ref="_list" TItem="LogLine" Title="@Title" Noun="lines" Empty="No log lines yet." ShowServers="@(ServerId == null)"
           Read="Read" TimeOf="l => l.Timestamp" ServerOf="l => l.InstanceName" Matches="Matches" Filters="_ => Levels"
+          AllLabel="All levels" StartFilter="@Levels[0].Label" KindOf="LogSources.Of" Kinds="LogSources.All"
           RowClass="@(l => LogLevels.Of(l.Level).ToString().ToLowerInvariant())">
+    <Actions>
+        <MudButton StartIcon="@Icons.Material.Filled.Download" OnClick="ShowFilesAsync">Files</MudButton>
+    </Actions>
     <Row>
         @{
             var (line, search) = context;
@@ -60,6 +65,10 @@
     }
 
     private LogLine[] Read() => FullId is { } id ? Logs.GetHistory(id) : Logs.GetAllHistory();
+
+    private Task ShowFilesAsync() => Dialogs.ShowAsync<LogFilesDialog>("Log files",
+        new DialogParameters<LogFilesDialog> { { d => d.ServerId, ServerId } },
+        new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true });
 
     private void Toggle(LogLine line)
     {

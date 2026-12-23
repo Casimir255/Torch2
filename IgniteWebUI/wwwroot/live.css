@@ -6,6 +6,7 @@
 .live-bar .live-server { flex: 0 1 220px; margin: 0; }
 .live-actions { display: flex; gap: 4px; margin-left: auto; }
 
+.live-choices { display: flex; flex-wrap: wrap; gap: 8px 28px; }
 .live-filters { display: flex; flex-wrap: wrap; gap: 6px; }
 .live-filters button { padding: 4px 12px; font-size: .8125rem; color: inherit; border: 1px solid var(--mud-palette-lines-inputs); border-radius: 6px; }
 .live-filters button:hover { background: var(--mud-palette-action-default-hover); }
@@ -44,6 +45,19 @@
     .live-text { flex-basis: 100%; }
     .live-bar .live-search { max-width: none; }
 }
+
+/* The list of files to save */
+.log-files + .log-files { margin-top: 20px; }
+.log-files h3 { margin: 0 0 4px; font-size: .875rem; font-weight: 500; }
+.log-files p { margin: 0; font-size: .875rem; color: var(--mud-palette-text-secondary); }
+.log-files p.problem { color: var(--mud-palette-error); }
+.log-files ul { margin: 0; padding: 0; list-style: none; border: 1px solid var(--mud-palette-lines-default); border-radius: 8px; overflow: hidden; }
+.log-files li + li { border-top: 1px solid var(--mud-palette-lines-default); }
+.log-files a { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px; font-size: .875rem; color: inherit; }
+.log-files a:hover { background: var(--mud-palette-action-default-hover); }
+.log-files a:focus-visible { outline: 2px solid var(--mud-palette-primary); outline-offset: -2px; }
+.log-files .name { flex: 1 1 200px; overflow-wrap: anywhere; }
+.log-files .size { min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
 
 /* The console: a box for commands below the log. */
 .console { display: flex; flex-direction: column; gap: 12px; height: calc(100dvh - var(--page-top, 120px)); min-height: 360px; }

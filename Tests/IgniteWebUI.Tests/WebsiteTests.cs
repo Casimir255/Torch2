@@ -11,6 +11,7 @@ using IgniteManager.Configs;
 using IgniteManager.Panel;
 using IgniteManager.Servers;
 using IgniteWebUI.Configs;
+using IgniteWebUI.Logging;
 using IgniteWebUI.Services.Accounts;
 using IgniteWebUI.Services.InstanceServices;
 using IgniteWebUI.Services.Machines;
@@ -430,6 +431,56 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         Assert.Equal(ServerState.Running, manager.Services.GetRequiredService<ServerSupervisor>().Get(ids[1]).State);
 
         await manager.StopAsync();
+    }
+
+    [Fact]
+    public async Task LogFiles_AreSavedFromEveryMachine()
+    {
+        using var manager = await StartManagerAsync();
+        await WaitAsync(() => Get<MachineRegistry>().Machines.Count == 1, "the manager to connect");
+        var server = await manager.Services.GetRequiredService<ServerSupervisor>().CreateAsync(new CreateServerRequest
+        {
+            GameId = "app:echo",
+            Configuration = new() { Name = "Echo: one", Settings = { ["port"] = SettingValues.ToElement(1003) } }
+        });
+        var id = server.Definition.Id;
+        await WaitAsync(() => Get<InstanceManager>().GetInstanceByID(id) != null, "the server");
+
+        var files = Get<LogFileService>();
+        var place = files.FindServer(id)!;
+        Assert.Empty((await files.ListAsync(place)).Files);
+
+        // Big enough to need several parts.
+        var content = new byte[LogFolder.PartSize * 2 + 12345];
+        new Random(1).NextBytes(content);
+        var data = Path.Combine(_folder, "manager", "Servers", id, "data");
+        Directory.CreateDirectory(Path.Combine(data, "Logs"));
+        await File.WriteAllBytesAsync(Path.Combine(data, "Logs", "Keen-2026-01-01.log"), content);
+        await File.WriteAllTextAsync(Path.Combine(data, "secret.log"), "secret");
+        var file = Assert.Single((await files.ListAsync(place)).Files);
+        Assert.Equal(content.Length, file.Size);
+
+        await CreateUserAsync();
+        using var browser = Browser();
+        Assert.Equal(HttpStatusCode.Redirect, (await browser.GetAsync(place.Link(file))).StatusCode);
+
+        await SignInAsync(browser, Password);
+        var response = await browser.GetAsync(place.Link(file));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(content, await response.Content.ReadAsByteArrayAsync());
+        Assert.Equal("attachment", response.Content.Headers.ContentDisposition!.DispositionType);
+
+        foreach (var name in new[] { "secret.log", "../secret.log", "..\\\\secret.log" })
+            Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync(place.Link(new LogFileInfo { Name = name }))).StatusCode);
+
+        // The machine's own files and the website's can be asked for too.
+        Assert.Equal([LogPlaceKind.Server, LogPlaceKind.Machine, LogPlaceKind.Website], files.GetPlaces().Select(p => p.Kind));
+        foreach (var other in files.GetPlaces())
+            Assert.Null((await files.ListAsync(other)).Problem);
+
+        await manager.StopAsync();
+        await WaitAsync(() => Get<MachineRegistry>().Machines.Count == 0, "the manager to go");
+        Assert.Equal("The machine isn't connected.", (await files.ListAsync(place)).Problem);
     }
 
     [Fact]

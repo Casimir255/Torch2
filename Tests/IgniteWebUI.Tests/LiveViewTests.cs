@@ -42,8 +42,8 @@ public sealed class LiveViewTests : IAsyncLifetime
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;
     public ValueTask DisposeAsync() => _browser.DisposeAsync();
 
-    private void Log(string message, string level = "Info", string server = "One") =>
-        _logs.Append(server, new LogLine { LoggerName = "Game.Core", Level = level, Message = message, Timestamp = Start.AddSeconds(_count++) }, server);
+    private void Log(string message, string level = "Info", string server = "One", string logger = "Game.Core") =>
+        _logs.Append(server, new LogLine { LoggerName = logger, Level = level, Message = message, Timestamp = Start.AddSeconds(_count++) }, server);
 
     private static List<string> Rows(IRenderedComponent<LogView> view) => [.. view.FindAll(".live-row .live-text").Select(r => r.TextContent.Trim())];
 
@@ -56,12 +56,43 @@ public sealed class LiveViewTests : IAsyncLifetime
         foreach (var level in new[] { "Trace", "Information", "Warning", "Error", "Critical" })
             Log(level, level);
         var view = _browser.Render<LogView>();
+        Assert.Equal(["Information", "Warning", "Error", "Critical"], Rows(view));
+        await Press(view, "All levels");
         Assert.Equal(5, Rows(view).Count);
 
         await Press(view, "Warnings and errors");
         Assert.Equal(["Warning", "Error", "Critical"], Rows(view));
         await Press(view, "Errors");
         Assert.Equal(["Error", "Critical"], Rows(view));
+    }
+
+    [Fact]
+    public async Task Sources_CanBeChosenTogetherAndCountWithTheLevel()
+    {
+        Log("game", logger: "Keen");
+        Log("game detail", "Debug", logger: "Keen");
+        Log("ignite", logger: "IgniteSE1.Services.GameService");
+        Log("plugin", "Warn", logger: "Welcome");
+        var view = _browser.Render<LogView>();
+        List<string> Sources() => [.. view.FindAll("[aria-label=From] button").Select(b => b.TextContent.Trim())];
+        Assert.Equal(["Ignite 1", "Keen 1", "Plugins 1"], Sources());
+
+        await Press(view, "Keen");
+        Assert.Equal(["game"], Rows(view));
+        await Press(view, "All levels");
+        Assert.Equal(["game", "game detail"], Rows(view));
+        Assert.Equal(["Ignite 1", "Keen 2", "Plugins 1"], Sources());
+
+        await Press(view, "Ignite");
+        Assert.Equal(["game", "game detail", "ignite"], Rows(view));
+        await Press(view, "Keen");
+        Assert.Equal(["ignite"], Rows(view));
+
+        // New lines from elsewhere don't count as new while reading.
+        await view.InvokeAsync(() => view.FindComponent<LiveList<LogLine>>().Instance.Scrolled(false));
+        Log("hidden", logger: "Keen");
+        Log("shown", logger: "IgniteSE1.X");
+        view.WaitForAssertion(() => Assert.Contains("1 new", view.Markup));
     }
 
     [Fact]

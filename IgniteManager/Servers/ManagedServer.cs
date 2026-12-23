@@ -31,7 +31,7 @@ public sealed class ManagedServer(
     // Only one of start, stop and restart works on the server at a time.
     private readonly SemaphoreSlim _lifecycle = new(1, 1);
     private readonly object _sync = new();
-    private readonly Queue<LogLine> _log = new();
+    private readonly LogHistory _log = new(LogHistorySize);
     private readonly Queue<DateTime> _crashes = new();
 
     private ServerState _state = ServerState.Stopped;
@@ -746,11 +746,7 @@ public sealed class ManagedServer(
     private void AddLog(LogLine line)
     {
         lock (_sync)
-        {
-            _log.Enqueue(line);
-            if (_log.Count > LogHistorySize)
-                _log.Dequeue();
-        }
+            _log.Add(line);
 
         EventRaised?.Invoke(new ServerEvent
         {

@@ -85,6 +85,7 @@ namespace IgniteWebUI
             builder.Services.AddSingleton<MachineKeys>();
             builder.Services.AddSingleton<MachineRegistry>();
             builder.Services.AddSingleton<ServerEventDispatcher>();
+            builder.Services.AddSingleton<LogFileService>();
             builder.Services.AddSignalR()
                 .AddHubOptions<MachineHub>(options => options.MaximumReceiveMessageSize = 4 * 1024 * 1024)
                 .AddJsonProtocol(options => MachineProtocol.Configure(options.PayloadSerializerOptions));
@@ -128,6 +129,7 @@ namespace IgniteWebUI
             app.MapControllers();
             app.MapLogin();
             app.MapPluginDownloads();
+            app.MapLogDownloads();
             app.MapHub<MachineHub>(MachineProtocol.HubPath);
 
             app.MapStaticAssets().AllowAnonymous();
