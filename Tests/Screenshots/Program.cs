@@ -138,6 +138,7 @@ await Task.WhenAll(
     OpenAsync("machine-settings", $"/machines/{nova.MachineId}/settings"),
     OpenAsync("add-machine", "/machines", Button("Add machine"), 700),
     OpenAsync("users", "/users", height: 560),
+    OpenAsync("change-roles", "/users", page => page.Locator("tr", new() { HasText = "Robin" }).GetByText("Change roles").ClickAsync(), 700),
     OpenAsync("roles", "/roles?role=3"),
     OpenAsync("server-access", $"{server}/access?role=3"),
     OpenAsync("history", "/history", height: 700),
@@ -145,7 +146,7 @@ await Task.WhenAll(
     {
         await Button("View as this role")(page);
         await page.GetByText("You can look around").WaitForAsync();
-        await page.Locator("nav a[href*='/instances/']").First.ClickAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Frontier Survival" }).First.ClickAsync();
         await page.WaitForTimeoutAsync(1000);
     }),
     OpenAsync("no-role", "/roles?role=1", async page =>
@@ -164,6 +165,8 @@ await orion.Connection.DisposeAsync();
 await app.StopAsync();
 Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
 Directory.Delete(folder, recursive: true);
+if (!MadeUp.Missing.IsEmpty)
+    throw new InvalidOperationException($"Add this to MadeUp.cs, because a page asked for it: {string.Join(", ", MadeUp.Missing.Distinct())}");
 Console.WriteLine($"The pictures are in {output}");
 return;
 

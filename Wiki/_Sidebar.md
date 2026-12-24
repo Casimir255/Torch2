@@ -22,6 +22,7 @@
 - [Dashboards](Dashboards)
 - [Machines and the manager](Machines-and-the-manager)
 - [The website](The-website)
+- [Roles and permissions](Roles-and-permissions)
 - [Troubleshooting](Troubleshooting)
 
 **Developers**

@@ -18,9 +18,9 @@ The website works on a phone too. The pages of a server are in a list there, beh
 
 ## Users
 
-Add people on the **Users** page and give them roles, which say what they can do. The first user is the owner and can do everything. Somebody without a role sees no servers.
+Add people on the **Users** page and give them [roles](Roles-and-permissions), which say what they can do. The first user is the owner and can do everything. Somebody without a role sees no servers.
 
-You can change a password there, or sign somebody out everywhere.
+In the menu of a user, you can change their password or sign them out everywhere. Your own password is also in the menu with your name, at the top of the page.
 
 ![The users of the website](images/users.png)
 

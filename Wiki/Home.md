@@ -21,6 +21,7 @@ Torch2 runs Space Engineers servers from a website. This wiki explains how to se
 | **World** | A save of the game. A server can have several, and runs one of them. |
 | **Mod list** | Mods you choose once and use in any world. |
 | **Plugin** | Adds features to a server. Players don't install anything. |
+| **Role** | Says what somebody can see and do on the website. |
 | **Add-on** | Lets a machine's servers use plugins made for something else, such as the old Torch. |
 
 ## Which games work?
@@ -30,4 +31,4 @@ Space Engineers, on Windows. Space Engineers 2 isn't supported: it has no dedica
 ## Good to know
 
 - This wiki describes the newest code. The latest release can be older and miss some of the pages described here.
-- People can only do what their roles allow. Be careful with the permissions that the **Roles** page marks with a warning.
+- People can only do what their [roles](Roles-and-permissions) allow. Be careful with the permissions that have a warning.
