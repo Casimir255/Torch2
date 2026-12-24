@@ -1,0 +1,103 @@
+@using Torch2.API.DTOs.Logs
+@using Torch2.Web.Logging
+@inherits RefreshingComponent
+@inject InstanceLogService Logs
+@inject InstanceManager Servers
+@inject IDialogService Dialogs
+@inject MyAccess Access
+
+<LiveList @ref="_list" TItem="LogLine" Title="@Title" Noun="lines" Help="@HelpTexts.Log" HelpTitle="Log" Empty="No log lines yet." ShowServers="@(ServerId == null)"
+          Read="Read" TimeOf="l => l.Timestamp" ServerOf="l => l.InstanceName" Matches="Matches" Filters="_ => Levels"
+          AllLabel="All levels" StartFilter="@Levels[0].Label" KindOf="LogSources.Of" Kinds="LogSources.All"
+          RowClass="@(l => LogLevels.Of(l.Level).ToString().ToLowerInvariant())">
+    <Actions>
+        <MudButton StartIcon="@Icons.Material.Filled.Download" OnClick="ShowFilesAsync">Files</MudButton>
+    </Actions>
+    <Row>
+        @{
+            var (line, search) = context;
+            var message = line.Message ?? "";
+            var start = Start(message);
+            var open = _open.Contains(line);
+            // A match further on in the message would be invisible otherwise.
+            var shown = open || (search.Length > 0 && Has(message, search) && !Has(start, search)) ? message : start;
+        }
+        <span class="live-kind">@line.Level</span>
+        <span class="live-source" title="@line.LoggerName">@line.LoggerName?.Split('.')[^1]</span>
+        <span class="live-text">
+            <MudHighlighter Text="@shown" HighlightedText="@search" />
+            @if (start.Length < message.Length && (open || shown == start))
+            {
+                @(" ")<button type="button" data-open aria-expanded="@(open ? "true" : "false")" @onclick="() => Toggle(line)">@(open ? "Show less" : More(message, start))</button>
+            }
+        </span>
+    </Row>
+</LiveList>
+
+@code {
+    private const int LongMessage = 400;
+
+    private static readonly LiveFilter<LogLine>[] Levels =
+    [
+        new("Info and up", l => LogLevels.Of(l.Level) >= LogSeverity.Info),
+        new("Warnings and errors", l => LogLevels.Of(l.Level) >= LogSeverity.Warning),
+        new("Errors", l => LogLevels.Of(l.Level) == LogSeverity.Error)
+    ];
+
+    /// <summary>The server to show, or null for all of them.</summary>
+    [Parameter] public string? ServerId { get; set; }
+    [Parameter] public string? Title { get; set; }
+
+    private LiveList<LogLine>? _list;
+    private readonly HashSet<LogLine> _open = [];
+
+    // The address can have the short id, but logs are kept under the full one.
+    private string? FullId => ServerId == null ? null : Servers.GetInstanceByID(ServerId)?.InstanceID ?? ServerId;
+
+    protected override void OnInitialized()
+    {
+        Logs.OnLog += OnLog;
+        OnRemoved(() => Logs.OnLog -= OnLog);
+    }
+
+    private void OnLog(string serverId, LogLine line)
+    {
+        if ((ServerId == null || serverId == FullId) && MayRead(serverId))
+            _list?.Arrived(line);
+    }
+
+    /// <summary>Of a page about all servers, only what this person may see. The website's own log goes with the machines.</summary>
+    private bool MayRead(string serverId) =>
+        serverId == LogViewerTarget.WebUIInstanceId ? Access.Can(Permissions.ViewMachines) : Access.Can(Permissions.ReadLogs, serverId);
+
+    private LogLine[] Read() => FullId is { } id ? MayRead(id) ? Logs.GetHistory(id) : [] : Logs.GetAllHistory(MayRead);
+
+    private Task ShowFilesAsync() => Dialogs.ShowAsync<LogFilesDialog>("Log files",
+        new DialogParameters<LogFilesDialog> { { d => d.ServerId, ServerId } },
+        new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true });
+
+    private void Toggle(LogLine line)
+    {
+        if (!_open.Remove(line))
+            _open.Add(line);
+    }
+
+    private static bool Has(string? text, string search) => text?.Contains(search, StringComparison.OrdinalIgnoreCase) == true;
+    private static bool Matches(LogLine line, string search) => Has(line.Message, search) || Has(line.LoggerName, search);
+
+    /// <summary>The part of a message to show at first: its first line, or less when that is very long.</summary>
+    private static string Start(string message)
+    {
+        var text = message.TrimEnd();
+        var end = text.AsSpan().IndexOfAny('\r', '\n');
+        if (end < 0)
+            end = text.Length;
+        return end > LongMessage ? message[..LongMessage] : end == text.Length ? message : message[..end];
+    }
+
+    private static string More(string message, string start)
+    {
+        var lines = message.AsSpan().TrimEnd().Count('\n');
+        return lines == 0 ? $"{message.Length - start.Length:N0} more characters" : lines == 1 ? "1 more line" : $"{lines:N0} more lines";
+    }
+}

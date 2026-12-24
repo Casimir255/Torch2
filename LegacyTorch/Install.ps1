@@ -10,9 +10,9 @@
 #>
 param(
     [string]$Configuration = "Release",
-    [string]$Manager = "$PSScriptRoot\..\IgniteManager\bin\$Configuration\net10.0",
-    [string]$Website = "$PSScriptRoot\..\IgniteWebUI\bin\$Configuration\net10.0",
-    # The folder with IgniteSE1.exe. Read from the manager's settings when it isn't given.
+    [string]$Manager = "$PSScriptRoot\..\Torch2.Manager\bin\$Configuration\net10.0",
+    [string]$Website = "$PSScriptRoot\..\Torch2.Web\bin\$Configuration\net10.0",
+    # The folder with Torch2.SE1.exe. Read from the manager's settings when it isn't given.
     [string]$Server,
     # Removes the support again. Worlds, plugins and their settings stay.
     [switch]$Uninstall
@@ -25,11 +25,11 @@ function Find-Folder([string]$Folder, [string]$Program) {
     (Resolve-Path -LiteralPath $Folder).ProviderPath
 }
 
-$Manager = Find-Folder $Manager "IgniteManager.exe"
-$Website = Find-Folder $Website "IgniteWebUI.exe"
+$Manager = Find-Folder $Manager "Torch2.Manager.exe"
+$Website = Find-Folder $Website "Torch2.Web.exe"
 
 if (-not $Server) {
-    $path = "Hosts/SE1/IgniteSE1.exe"
+    $path = "Hosts/SE1/Torch2.SE1.exe"
     $settings = Join-Path $Manager "manager.yml"
     if (Test-Path -LiteralPath $settings) {
         $line = Select-String -LiteralPath $settings -Pattern '^sE1HostPath:\s*(.+?)\s*$' | Select-Object -First 1
@@ -38,9 +38,9 @@ if (-not $Server) {
     if (-not [IO.Path]::IsPathRooted($path)) { $path = Join-Path $Manager $path }
     $Server = Split-Path -Parent $path
 }
-$Server = Find-Folder $Server "IgniteSE1.exe"
+$Server = Find-Folder $Server "Torch2.SE1.exe"
 
-$running = Get-Process IgniteManager, IgniteWebUI, IgniteSE1 -ErrorAction SilentlyContinue |
+$running = Get-Process Torch2.Manager, Torch2.Web, Torch2.SE1 -ErrorAction SilentlyContinue |
     Where-Object { $_.Path -and ($Manager, $Website, $Server) -contains (Split-Path -Parent $_.Path) }
 if ($running) { throw "Close these programs first: $(($running | ForEach-Object { $_.Name } | Sort-Object -Unique) -join ', ')" }
 

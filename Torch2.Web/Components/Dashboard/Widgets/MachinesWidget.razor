@@ -1,0 +1,51 @@
+@using Torch2.Web.Models.Database
+@inherits WidgetBase
+@inject MachineKeys Keys
+@inject MachineRegistry Registry
+@inject InstanceManager Servers
+@inject MyAccess Access
+@attribute [Widget("core.machines", "Machines", Category = WidgetCategories.AllServers, Description = "Which machines are connected, and their servers", Icon = Icons.Material.Filled.Computer, Width = 4, Height = 3, Link = "/machines")]
+
+@if (!Access.Can(Permissions.ViewMachines))
+{
+    <div class="widget-empty">You can't see the machines.</div>
+    return;
+}
+@if (_machines is { Count: 0 })
+{
+    <div class="widget-empty">There are no machines yet.</div>
+}
+@foreach (var machine in _machines ?? [])
+{
+    var connected = Registry.Find(machine.Id);
+    var servers = Servers.ActiveInstances.Values.Count(s => s.MachineId == machine.Id);
+    <div class="server-row" @key="machine.Id">
+        <MudIcon Icon="@Icons.Material.Filled.Circle" Color="@(connected != null ? Color.Success : Color.Default)" Style="font-size: .75rem" />
+        <a href="/machines">@(connected?.Info.MachineName ?? machine.Name)</a>
+        <span>@(connected != null ? "Connected" : "Offline"), @servers @(servers == 1 ? "server" : "servers")</span>
+    </div>
+}
+
+@code {
+    private List<Machine>? _machines;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Registry.Changed += OnMachinesChanged;
+        Servers.OnChange += OnServerChanged;
+        OnRemoved(() =>
+        {
+            Registry.Changed -= OnMachinesChanged;
+            Servers.OnChange -= OnServerChanged;
+        });
+        _machines = await Keys.ListAsync();
+    }
+
+    private void OnMachinesChanged() => _ = InvokeAsync(async () =>
+    {
+        _machines = await Keys.ListAsync();
+        Refresh();
+    });
+
+    private void OnServerChanged(string _) => Refresh();
+}

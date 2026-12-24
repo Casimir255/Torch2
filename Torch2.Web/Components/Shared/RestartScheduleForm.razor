@@ -1,0 +1,54 @@
+@using Torch2.API.Machines
+
+<MudStack Spacing="3">
+    <MudSelect T="Mode" Label="Restart the server" Variant="Variant.Outlined" Value="_mode" ValueChanged="ChooseAsync">
+        <MudSelectItem Value="Mode.Never">Never</MudSelectItem>
+        <MudSelectItem Value="Mode.Interval">After a number of minutes</MudSelectItem>
+        <MudSelectItem Value="Mode.Times">At times of the day</MudSelectItem>
+    </MudSelect>
+
+    @if (_mode == Mode.Interval)
+    {
+        <MudNumericField @bind-Value="Schedule.EveryMinutes" @bind-Value:after="Changed.InvokeAsync" Label="Restart after (minutes)"
+                         Variant="Variant.Outlined" Min="10" Max="43200" HelperText="Counted from the server's start" />
+    }
+    else if (_mode == Mode.Times)
+    {
+        <MudTextField T="string" Label="Restart at" Variant="Variant.Outlined" Value="@string.Join(", ", Schedule.Times)" ValueChanged="SetTimesAsync"
+                      HelperText="For example 04:00, 16:00. In the time zone of the server's machine" />
+    }
+
+    @if (_mode != Mode.Never)
+    {
+        <MudNumericField @bind-Value="Schedule.WarnMinutes" @bind-Value:after="Changed.InvokeAsync" Label="Warn players this long before (minutes)"
+                         Variant="Variant.Outlined" Min="0" Max="60" />
+    }
+</MudStack>
+
+@code {
+    private enum Mode { Never, Interval, Times }
+
+    /// <summary>Changed by the form.</summary>
+    [Parameter, EditorRequired] public RestartSchedule Schedule { get; set; } = default!;
+
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private Mode _mode;
+
+    protected override void OnInitialized() =>
+        _mode = Schedule.EveryMinutes > 0 ? Mode.Interval : Schedule.Times.Count > 0 ? Mode.Times : Mode.Never;
+
+    private Task ChooseAsync(Mode mode)
+    {
+        _mode = mode;
+        Schedule.EveryMinutes = mode == Mode.Interval ? 24 * 60 : 0;
+        Schedule.Times = mode == Mode.Times ? ["04:00"] : [];
+        return Changed.InvokeAsync();
+    }
+
+    private Task SetTimesAsync(string? text)
+    {
+        Schedule.Times = [.. (text ?? "").Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+        return Changed.InvokeAsync();
+    }
+}

@@ -1,0 +1,168 @@
+@page "/users"
+@attribute [Needs(Permissions.ManageUsers, Permissions.ManageRoles)]
+@using Torch2.Web.Components.Access
+@inject AccountService Accounts
+@inject AccessService Store
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+@inject MyAccess Access
+@implements IDisposable
+
+<PageHeader Title="Users" Description="Everyone who can sign in. Their roles say what they may do." Help="@HelpTexts.Users">
+    @if (Access.Can(Permissions.ManageUsers))
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd" OnClick="AddAsync">Add user</MudButton>
+    }
+</PageHeader>
+
+<MudTable Items="People" Elevation="0" Breakpoint="Breakpoint.None" Class="panel" RowsPerPage="int.MaxValue">
+    <RowTemplate>
+        <MudTd>
+            <b>@context.Name</b>
+            @if (context.Id == Access.Caller.UserId)
+            {
+                <span class="muted small ml-1">(you)</span>
+            }
+        </MudTd>
+        <MudTd>
+            <div class="role-chips">
+                @if (context.IsOwner)
+                {
+                    <span title="Everything belongs to the owner. Nobody can take that away.">Owner</span>
+                }
+                @foreach (var role in Store.Rules.Ordered.Where(r => context.Roles.Contains(r.Id)))
+                {
+                    <span @key="role.Id"><RoleDot Color="@role.Color" />@role.Name</span>
+                }
+                @if (!context.IsOwner && context.Roles.Count == 0)
+                {
+                    <span class="none">No role yet</span>
+                }
+            </div>
+        </MudTd>
+        <MudTd Style="text-align: right">
+            <div class="d-inline-flex align-center">
+                @if (MayGiveRoles(context))
+                {
+                    <MudButton Size="Size.Small" Color="Color.Primary" OnClick="() => ChangeRolesAsync(context)">Change roles</MudButton>
+                }
+                @if (HasMenu(context))
+                {
+                    <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" AriaLabel="@($"More for {context.Name}")">
+                        @if (MayViewAs(context))
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.Visibility" OnClick="() => ViewAs(context)">View as @context.Name</MudMenuItem>
+                        }
+                        @if (May(context, withLogin: true))
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.Key" OnClick="() => ChangePasswordAsync(context)">Change password</MudMenuItem>
+                        }
+                        @if (IsSelf(context) || May(context))
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.Logout" OnClick="() => SignOutAsync(context)">Sign out everywhere</MudMenuItem>
+                        }
+                        @if (IAmOwner && !IsSelf(context))
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.VpnKey" OnClick="() => HandOverAsync(context)">Make owner</MudMenuItem>
+                        }
+                        @if (May(context))
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.PersonRemove" IconColor="Color.Error" OnClick="() => RemoveAsync(context)">Remove</MudMenuItem>
+                        }
+                    </MudMenu>
+                }
+            </div>
+        </MudTd>
+    </RowTemplate>
+</MudTable>
+
+@code {
+    private IEnumerable<Person> People => Store.Rules.People.Values.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase);
+
+    private bool IAmOwner => Access.Preview == null && Store.Find(Access.Caller)?.IsOwner == true;
+
+    protected override void OnInitialized() => Store.Changed += Refresh;
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    private bool IsSelf(Person person) => person.Id == Access.Caller.UserId;
+
+    private bool May(Person person, bool withLogin = false) => Store.RefuseAccount(Access.Caller, person.Id, withLogin) == null;
+
+    private bool MayGiveRoles(Person person) =>
+        Access.Refuse(Permissions.ManageRoles) == null && (IsSelf(person) ? !person.IsOwner : Store.IsBelow(Access.Caller, person));
+
+    private bool MayViewAs(Person person) => Access.Refuse(Permissions.ManageRoles) == null && Store.IsBelow(Access.Caller, person);
+
+    private bool HasMenu(Person person) => (IsSelf(person) && Access.Preview == null) || MayViewAs(person) || May(person) || May(person, withLogin: true);
+
+    private async Task AddAsync()
+    {
+        var before = Store.Rules.People;
+        if (!await ShowAsync<UserDialog>("Add user", []))
+            return;
+
+        Snackbar.Add("User added.", Severity.Success);
+        // Without a role they would only see an empty home page.
+        if (People.FirstOrDefault(p => !before.ContainsKey(p.Id)) is { } added && MayGiveRoles(added))
+            await ChangeRolesAsync(added);
+    }
+
+    private async Task ChangeRolesAsync(Person person)
+    {
+        if (await ShowAsync<PersonRolesDialog>($"Roles of {person.Name}", new() { ["Person"] = person }))
+            Snackbar.Add("Saved. It counts at once.", Severity.Success);
+    }
+
+    private async Task ChangePasswordAsync(Person person)
+    {
+        if (!await ShowAsync<UserDialog>($"New password for {person.Name}", new() { ["Person"] = person }))
+            return;
+        if (IsSelf(person))
+            Navigation.NavigateTo("/login", forceLoad: true);
+        else
+            Snackbar.Add("Password changed. The user has to sign in again.", Severity.Success);
+    }
+
+    private async Task<bool> ShowAsync<TDialog>(string title, DialogParameters parameters) where TDialog : IComponent
+    {
+        var dialog = await Dialogs.ShowAsync<TDialog>(title, parameters, new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+        return await dialog.Result is { Canceled: false };
+    }
+
+    private async Task SignOutAsync(Person person)
+    {
+        if (!await Dialogs.ConfirmAsync($"Sign {person.Name} out everywhere?", "Every browser has to sign in again, with the same password.", "Sign out everywhere"))
+            return;
+
+        if (Tell(await Accounts.SignOutEverywhereAsync(Access.Caller, person.Id), $"{person.Name} was signed out everywhere.") && IsSelf(person))
+            Navigation.NavigateTo("/login", forceLoad: true);
+    }
+
+    private async Task HandOverAsync(Person person)
+    {
+        if (await Dialogs.ConfirmAsync($"Make {person.Name} the owner?", $"You become an administrator, and {person.Name} can then remove you. Only they can undo this.", "Make owner", destructive: true))
+            Tell(await Store.HandOverAsync(Access.Caller, person.Id), $"{person.Name} is the owner now.");
+    }
+
+    private async Task RemoveAsync(Person person)
+    {
+        if (await Dialogs.ConfirmAsync($"Remove {person.Name}?", "They are signed out everywhere and can't sign in again.", "Remove user", destructive: true))
+            Tell(await Accounts.DeleteAsync(Access.Caller, person.Id), $"{person.Name} was removed.");
+    }
+
+    private bool Tell(string? problem, string done)
+    {
+        Snackbar.Add(problem ?? done, problem == null ? Severity.Success : Severity.Error);
+        return problem == null;
+    }
+
+    private void ViewAs(Person person)
+    {
+        Navigation.NavigateTo("/");
+        Access.Show(new Preview(person.Name, person.Id, null));
+    }
+
+    public void Dispose() => Store.Changed -= Refresh;
+}

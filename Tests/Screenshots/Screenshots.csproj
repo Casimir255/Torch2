@@ -16,14 +16,14 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\IgniteWebUI\IgniteWebUI.csproj" />
-    <ProjectReference Include="..\..\IgniteManager\IgniteManager.csproj" />
+    <ProjectReference Include="..\..\Torch2.Web\Torch2.Web.csproj" />
+    <ProjectReference Include="..\..\Torch2.Manager\Torch2.Manager.csproj" />
     <None Include="world-settings.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- The manager has a file with this name too, and either of them could be copied last. -->
   <Target Name="UseWebsiteLogConfig" AfterTargets="Build">
-    <Copy SourceFiles="..\..\IgniteWebUI\nlog.config" DestinationFolder="$(OutDir)" />
+    <Copy SourceFiles="..\..\Torch2.Web\nlog.config" DestinationFolder="$(OutDir)" />
   </Target>
 
 </Project>

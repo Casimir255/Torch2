@@ -1,0 +1,76 @@
+@using Torch2.API.Games
+@using Torch2.Web.Models.DTOs
+@using Torch2.Web.Services.ModServices
+@inject IModsService Mods
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            <MudSelect T="string" @bind-Value="_source" Label="From" Variant="Variant.Outlined">
+                <MudSelectItem T="string" Value="@ModSources.SteamWorkshop">Steam Workshop</MudSelectItem>
+                <MudSelectItem T="string" Value="@ModSources.ModIO">mod.io</MudSelectItem>
+            </MudSelect>
+            <MudTextField @bind-Value="_text" Variant="Variant.Outlined" Lines="6" AutoFocus="true" Immediate="true" Disabled="_busy"
+                          Label="@(_source == ModSources.SteamWorkshop ? "Workshop links or IDs" : "mod.io IDs")"
+                          HelperText="@(_source == ModSources.SteamWorkshop ? "Paste as many as you like. A link to a collection adds all its mods." : "Paste as many numeric IDs as you like.")" />
+            @if (_busy)
+            {
+                <MudProgressLinear Indeterminate="true" />
+            }
+            @if (_result != null)
+            {
+                <MudAlert Severity="@(_result.Added > 0 ? Severity.Success : Severity.Info)" Dense="true">
+                    Added @_result.Added mod(s).
+                    @if (_result.Duplicates > 0)
+                    {
+                        <text>@_result.Duplicates already in the list.</text>
+                    }
+                </MudAlert>
+                @foreach (var problem in _result.Problems)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true">@problem</MudAlert>
+                }
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close" Disabled="_busy">@(_added ? "Close" : "Cancel")</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddAsync" Disabled="@(_busy || string.IsNullOrWhiteSpace(_text))">Add</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] public IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter, EditorRequired] public ModListDto List { get; set; } = default!;
+
+    private string _source = ModSources.SteamWorkshop;
+    private string _text = "";
+    private AddModsResult? _result;
+    private bool _added;
+    private bool _busy;
+
+    private void Close() => MudDialog.Close(DialogResult.Ok(_added));
+
+    private async Task AddAsync()
+    {
+        _busy = true;
+        _result = null;
+        try
+        {
+            _result = await Mods.AddFromTextAsync(List.Id, _text, _source);
+        }
+        catch (KeyNotFoundException)
+        {
+            _result = new AddModsResult { Problems = ["This list no longer exists."] };
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        _added |= _result.Added > 0;
+        if (_result.Problems.Count == 0)
+            Close();
+    }
+}

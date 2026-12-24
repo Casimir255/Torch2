@@ -257,7 +257,7 @@ Generated_Code/
 # because we have git ;-)
 _UpgradeReport_Files/
 Backup*/
-!IgniteManager/Backups/
+!Torch2.Manager/Backups/
 UpgradeLog*.XML
 UpgradeLog*.htm
 ServiceFabricBackup/
@@ -363,12 +363,11 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
-/IgniteSE1/GameBinaries
-/IgniteSE2/obj/Debug/net9.0/IgniteSE2.AssemblyInfo.cs
-/Ignite/steamcmd
-/Ignite/installed_games/se1
+/Torch2.SE1/GameBinaries
 
-IgniteSE1/DedicatedServer64/
+Torch2.SE1/DedicatedServer64/
+# The old name of that folder. The link to the game stays there after an update.
+IgniteSE1/DedicatedServer64
 
 # Build.ps1
 /Output/

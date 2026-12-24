@@ -1,6 +1,6 @@
 using System.IO.Compression;
-using IgniteAPI.Games;
-using IgniteAPI.Plugins;
+using Torch2.API.Games;
+using Torch2.API.Plugins;
 using Xunit;
 
 namespace Torch2.LegacyTorch.Tests;

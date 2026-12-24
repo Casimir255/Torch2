@@ -25,7 +25,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\IgniteAPI\IgniteAPI.csproj" />
+    <ProjectReference Include="..\..\Torch2.API\Torch2.API.csproj" />
     <ProjectReference Include="..\Torch2.LegacyTorch.Format\Torch2.LegacyTorch.Format.csproj" />
   </ItemGroup>
 

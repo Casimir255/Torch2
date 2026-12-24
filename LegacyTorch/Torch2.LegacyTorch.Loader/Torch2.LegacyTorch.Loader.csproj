@@ -8,7 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\IgniteAPI\IgniteAPI.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="..\..\Torch2.API\Torch2.API.csproj" Private="false" ExcludeAssets="runtime" />
     <ProjectReference Include="..\Torch\Torch.Server\Torch.Server.csproj" />
     <!-- The server has these itself. -->
     <PackageReference Include="NLog" Version="4.7.15" ExcludeAssets="runtime" />

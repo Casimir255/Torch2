@@ -5,18 +5,18 @@ WORKDIR /src
 COPY . .
 # Shown by the programs, like the version of Build.ps1. Empty means 1.0.0.
 ARG Torch2Version
-RUN dotnet publish IgniteWebUI/IgniteWebUI.csproj -c Release -o /out/website \
- && dotnet publish IgniteManager/IgniteManager.csproj -c Release -o /out/manager
+RUN dotnet publish Torch2.Web/Torch2.Web.csproj -c Release -o /out/website \
+ && dotnet publish Torch2.Manager/Torch2.Manager.csproj -c Release -o /out/manager
 
 FROM mcr.microsoft.com/dotnet/runtime:10.0 AS manager
 RUN install -d -o $APP_UID -g $APP_UID /data
-ENV IGNITE_MANAGER_HOME=/data
+ENV TORCH2_MANAGER_HOME=/data
 WORKDIR /app
 COPY --from=build /out/manager .
 COPY LICENSE THIRD-PARTY-NOTICES.md LGPL-2.1.txt ./
 USER $APP_UID
 VOLUME /data
-ENTRYPOINT ["./IgniteManager"]
+ENTRYPOINT ["./Torch2.Manager"]
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS website
 RUN install -d -o $APP_UID -g $APP_UID /data
@@ -33,4 +33,4 @@ COPY LICENSE THIRD-PARTY-NOTICES.md LGPL-2.1.txt ./
 USER $APP_UID
 VOLUME /data
 EXPOSE 7076
-ENTRYPOINT ["./IgniteWebUI"]
+ENTRYPOINT ["./Torch2.Web"]

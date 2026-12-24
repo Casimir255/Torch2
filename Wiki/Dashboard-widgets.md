@@ -1,6 +1,6 @@
 # Dashboard widgets
 
-A plugin's part for the website can add widgets. It is a Razor class library that references `IgniteWebUI`. Every component that inherits `WidgetBase` and has `[Widget]` can be put on a [dashboard](Dashboards):
+A plugin's part for the website can add widgets. It is a Razor class library that references `Torch2.Web`. Every component that inherits `WidgetBase` and has `[Widget]` can be put on a [dashboard](Dashboards):
 
 ```razor
 @inherits WidgetBase

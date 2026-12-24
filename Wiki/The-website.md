@@ -29,7 +29,7 @@ In the menu of a user, you can change their password or sign them out everywhere
 Run this on the website's computer, in the website's folder. It shows a new password for that user:
 
 ```powershell
-.\IgniteWebUI reset-password <name>
+.\Torch2.Web reset-password <name>
 ```
 
 ## Look
@@ -58,11 +58,11 @@ The website copies its users, machines, mod lists, players, dashboards, plugins 
 To restore one:
 
 1. Close the website.
-2. Unpack the zip file into the folder with `IgniteWebUI.yml`, and replace the files there.
+2. Unpack the zip file into the folder with `website.yml`, and replace the files there.
 3. Start the website. Everyone signs in with the password they had then.
 
 The certificate isn't in the backup, and neither are plugins that you put in the website's own `Plugins` folder.
 
 ## Change the port
 
-Set `port` in `IgniteWebUI.yml` and restart the website. `httpsPort` changes the secure one.
+Set `port` in `website.yml` and restart the website. `httpsPort` changes the secure one.

@@ -1,0 +1,293 @@
+@using Torch2.API.Imports
+@using Torch2.Web.Components.Performance
+@using Torch2.Web.Services.Import
+@inject MachineRegistry Machines
+@inject ServerImports Imports
+@inject MyAccess Access
+@inherits RefreshingComponent
+
+@* Makes a new server from the folder of another program's server: choose the folder, look at what is in it, copy. *@
+<MudDialog>
+    <DialogContent>
+        <div class="import">
+            @if (_run != null)
+            {
+                @Progress(_run)
+            }
+            else if (_preview != null)
+            {
+                @Overview(_preview)
+            }
+            else
+            {
+                <MudText Class="mb-4">Makes a new server with the worlds, settings and plugins of your @_info?.Name server. The old one stays as it is. This is an assistant and can miss things, so check everything on the new server before players join.</MudText>
+                <MudSelect T="ConnectedMachine" Label="Machine" Variant="Variant.Outlined" Value="_machine" ValueChanged="SelectMachine" Class="mb-4"
+                           ToStringFunc="@(m => m?.Info.MachineName ?? "")" Disabled="_busy">
+                    @foreach (var machine in _machines)
+                    {
+                        <MudSelectItem T="ConnectedMachine" Value="machine" @key="machine.Id">@machine.Info.MachineName</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudTextField @bind-Value="_folder" Label="@($"{_info?.Name} folder on {_machine?.Info.MachineName}")" Variant="Variant.Outlined" Immediate="true" AutoFocus="true"
+                              Placeholder="@(@"C:\Torch")" HelperText="@_info?.FolderHint" Disabled="_busy" OnKeyDown="OnKeyAsync" />
+                @if (_folders.Count > 0)
+                {
+                    <MudText Class="mt-4">There are several servers in that folder. Which one do you want to import?</MudText>
+                    <MudList T="string" Dense="true">
+                        @foreach (var folder in _folders)
+                        {
+                            <MudListItem T="string" @key="folder" Icon="@Icons.Material.Outlined.Folder" Text="@System.IO.Path.GetFileName(folder)" Disabled="_busy" OnClick="() => LookAsync(folder)" />
+                        }
+                    </MudList>
+                }
+            }
+
+            @if (_problem != null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true" Class="mt-3" Style="overflow-wrap: anywhere">@_problem</MudAlert>
+            }
+            @if (_busy)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-3" aria-label="Working" />
+            }
+        </div>
+    </DialogContent>
+    <DialogActions>
+        @if (_run is { IsRunning: true })
+        {
+            @if (_run.CanCancel)
+            {
+                <MudButton OnClick="CancelAsync" Disabled="_busy">Cancel import</MudButton>
+            }
+            <MudButton OnClick="() => Dialog.Cancel()">Close</MudButton>
+        }
+        else if (_run != null)
+        {
+            <MudButton OnClick="() => Dialog.Cancel()">Close</MudButton>
+            @if (_run.Problem != null)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => _run = null">Back</MudButton>
+            }
+            else
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => Dialog.Close(DialogResult.Ok(_run.ServerId))">Open server</MudButton>
+            }
+        }
+        else if (_preview != null)
+        {
+            <MudButton OnClick="() => (_preview, _problem) = (null, null)" Disabled="_busy">Back</MudButton>
+            @if (_preview.Problem != null)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => LookAsync(_preview.Folder)" Disabled="_busy">Check again</MudButton>
+            }
+            else
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="StartAsync" Disabled="@(_busy || string.IsNullOrWhiteSpace(_name) || _worlds.Count == 0 || Needed > _preview.FreeSpace)">Import</MudButton>
+            }
+        }
+        else
+        {
+            <MudButton OnClick="() => Dialog.Cancel()">Cancel</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => LookAsync(_folder)" Disabled="@(!CanLook)">Next</MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .import h3 { font-size: .875rem; font-weight: 600; margin: 20px 0 4px; }
+    .import .choice { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .import .choice > :last-child { white-space: nowrap; color: var(--mud-palette-text-secondary); font-size: .8125rem; }
+    .import .remark { margin: 0 0 6px 34px; font-size: .8125rem; color: var(--mud-palette-warning); }
+    .import .checks { margin: 8px 0 0; padding-left: 20px; list-style: disc; }
+    .import .folder { overflow-wrap: anywhere; }
+</style>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+
+    /// <summary>The id of the kind of server.</summary>
+    [Parameter, EditorRequired] public string Importer { get; set; } = "";
+
+    private List<ConnectedMachine> _machines = [];
+    private ConnectedMachine? _machine;
+    private ImporterInfo? _info;
+    private string _folder = "";
+    private List<string> _folders = [];
+    private ImportPreview? _preview;
+    private ImportRun? _run;
+    private string? _problem;
+    private bool _busy;
+
+    private string _name = "";
+    private HashSet<string> _worlds = [];
+    private HashSet<string> _files = [];
+    private HashSet<string> _plugins = [];
+
+    private bool CanLook => !_busy && _machine != null && !string.IsNullOrWhiteSpace(_folder);
+
+    private long Needed => _preview!.Worlds.Where(w => _worlds.Contains(w.Name)).Sum(w => w.Size) + _preview.Files.Where(f => _files.Contains(f.Name)).Sum(f => f.Size);
+
+    protected override void OnInitialized()
+    {
+        _machines = Machines.Machines.Where(m => Find(m) != null).OrderBy(m => m.Info.MachineName).ToList();
+        SelectMachine(_machines.FirstOrDefault(m => Imports.Running(m.Id) != null) ?? _machines.FirstOrDefault());
+        Imports.Changed += Refresh;
+        OnRemoved(() => Imports.Changed -= Refresh);
+    }
+
+    private ImporterInfo? Find(ConnectedMachine machine) => machine.Info.Games.SelectMany(g => g.Imports).FirstOrDefault(i => i.Id == Importer);
+
+    private void SelectMachine(ConnectedMachine? machine)
+    {
+        _machine = machine;
+        _info = machine == null ? null : Find(machine);
+        _run = machine == null ? null : Imports.Running(machine.Id); // Somebody closed the window meanwhile.
+        (_folders, _problem) = ([], null);
+    }
+
+    private Task OnKeyAsync(KeyboardEventArgs key) => key.Key == "Enter" && CanLook ? LookAsync(_folder) : Task.CompletedTask;
+
+    private async Task LookAsync(string folder)
+    {
+        (_busy, _problem) = (true, null);
+        var (look, problem) = await Imports.LookAsync(Access.Caller, _machine!.Id, new ImportRequest { Importer = Importer, Folder = folder });
+        (_busy, _problem) = (false, problem);
+        if (look == null)
+            return;
+
+        _folders = look.Folders;
+        if (look.Preview is not { } preview)
+            return;
+
+        // Looking again keeps what was chosen.
+        if (_preview?.Folder != preview.Folder)
+        {
+            _name = preview.Name.Length > 100 ? preview.Name[..100] : preview.Name;
+            _worlds = [.. preview.Worlds.Select(w => w.Name)];
+            _files = [.. preview.Files.Select(f => f.Name)];
+            _plugins = [.. preview.Plugins.Where(p => p.IsActive && p.CanImport && p.Problem == null).Select(p => p.Id)];
+        }
+
+        _preview = preview;
+    }
+
+    private async Task StartAsync()
+    {
+        (_busy, _problem) = (true, null);
+        var request = new StartImportRequest { Importer = Importer, Folder = _preview!.Folder, Name = _name.Trim(), Worlds = [.. _worlds], Files = [.. _files] };
+        (_run, _problem) = await Imports.StartAsync(Access.Caller, _machine!.Id, request, _preview, [.. _preview.Plugins.Where(p => p.CanImport && _plugins.Contains(p.Id))]);
+        _busy = false;
+    }
+
+    private async Task CancelAsync()
+    {
+        _busy = true;
+        await Imports.CancelAsync(Access.Caller, _machine!.Id);
+        _busy = false;
+    }
+
+    private static void Choose(HashSet<string> chosen, string name, bool isChosen)
+    {
+        if (isChosen)
+            chosen.Add(name);
+        else
+            chosen.Remove(name);
+    }
+
+    private RenderFragment Choice(HashSet<string> chosen, string id, string label, string? detail, bool disabled = false) =>
+        @<div class="choice">
+            <MudCheckBox T="bool" Dense="true" Color="Color.Primary" Label="@label" Disabled="@(disabled || _busy)" Value="chosen.Contains(id)" ValueChanged="v => Choose(chosen, id, v)" />
+            <span>@detail</span>
+        </div>;
+
+    private RenderFragment Overview(ImportPreview preview) =>
+        @<div>
+            @if (preview.Problem != null)
+            {
+                <MudAlert Severity="Severity.Warning" Class="mb-4">@preview.Problem</MudAlert>
+            }
+            <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4 folder">From @preview.Folder</MudText>
+            <MudTextField @bind-Value="_name" Label="Name of the new server" Variant="Variant.Outlined" MaxLength="100" Immediate="true" Disabled="_busy" />
+
+            <h3>Worlds</h3>
+            @if (preview.Worlds.Count == 0)
+            {
+                <MudText Typo="Typo.body2">There are no worlds in this folder, so there is nothing to import.</MudText>
+            }
+            @foreach (var world in preview.Worlds)
+            {
+                @Choice(_worlds, world.Name, world.IsActive ? $"{world.Name} (current world)" : world.Name, PerformanceText.PartSize(world.Size))
+            }
+
+            @if (preview.Settings.Count > 0)
+            {
+                <h3>Settings that come along</h3>
+                <MudText Typo="Typo.body2">@string.Join(", ", preview.Settings)</MudText>
+            }
+
+            @if (preview.Plugins.Count > 0)
+            {
+                <h3>Plugins</h3>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">A plugin can do anything that the server itself can do on its machine. Only take along plugins from people you trust.</MudText>
+                @foreach (var plugin in preview.Plugins)
+                {
+                    @Choice(_plugins, plugin.Id, plugin.Name, plugin.IsActive || !plugin.CanImport ? plugin.Version : $"{plugin.Version}, not in use", !plugin.CanImport)
+                    @if (plugin.Problem != null)
+                    {
+                        <p class="remark">@plugin.Problem</p>
+                    }
+                }
+            }
+
+            @if (preview.Files.Count > 0)
+            {
+                <h3>Files of plugins and mods</h3>
+                @foreach (var file in preview.Files)
+                {
+                    @Choice(_files, file.Name, file.Name, PerformanceText.PartSize(file.Size))
+                    @if (file.NamesOldFolder)
+                    {
+                        <p class="remark">Has a path in the old folder that isn't copied. Change that on the Files page before the first start.</p>
+                    }
+                }
+            }
+
+            @foreach (var note in preview.Notes.Where(n => !n.OnlyWithoutPlugins || _plugins.Count == 0))
+            {
+                <MudAlert Severity="Severity.Info" Dense="true" Class="mt-3 folder">@note.Text</MudAlert>
+            }
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mt-4">The import can miss things. Compare this list with your old server, and check everything again afterwards.</MudAlert>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary mt-4">Copies @PerformanceText.Size(Needed). @PerformanceText.Size(preview.FreeSpace) is free.</MudText>
+        </div>;
+
+    private RenderFragment Progress(ImportRun run) =>
+        @<div>
+            @if (run.IsRunning)
+            {
+                <MudText Class="mb-3">@run.Step</MudText>
+                <MudProgressLinear Color="Color.Primary" Value="@(run.Total == 0 ? 0 : 100.0 * run.Copied / run.Total)" Size="Size.Medium" Rounded="true" aria-label="Import" />
+                <MudText Typo="Typo.body2" Class="mud-text-secondary mt-2">@PerformanceText.Size(run.Copied) of @PerformanceText.Size(run.Total)</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary mt-3">Leave the old server off until this is done. You can close this window meanwhile.</MudText>
+            }
+            else if (run.Problem != null)
+            {
+                <MudAlert Severity="Severity.Error" Class="folder">@run.Problem</MudAlert>
+            }
+            else
+            {
+                <MudAlert Severity="Severity.Success">@run.Name was imported.</MudAlert>
+                <MudText Class="mt-4">The import can miss things, so check these before players join:</MudText>
+                <ul class="checks">
+                    <li>Worlds: the right one is chosen, with its mods and world settings</li>
+                    <li>Settings: name, port, password, administrators and bans</li>
+                    <li>Plugins: each one is there, loads, and has its settings</li>
+                    <li>In the game: join, and look at your ships, factions and ranks</li>
+                </ul>
+                @foreach (var note in run.Notes)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-3 folder">@note</MudAlert>
+                }
+                <MudText Typo="Typo.body2" Class="mud-text-secondary mt-4">Don't run the old server and this one at the same time. Players would find two of them, and plugins of both would use the same Discord bots, databases and other connections.</MudText>
+            }
+        </div>;
+}

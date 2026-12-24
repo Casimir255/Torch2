@@ -1,13 +1,13 @@
 using System.Text.RegularExpressions;
-using IgniteAPI.Machines;
-using IgniteManager.Panel;
-using IgniteWebUI.Configs;
-using IgniteWebUI.Models.Database;
-using IgniteWebUI.Services.Accounts;
-using IgniteWebUI.Services.InstanceServices;
-using IgniteWebUI.Services.Machines;
-using IgniteWebUI.Services.Plugins;
-using IgniteWebUI.Services.SQL;
+using Torch2.API.Machines;
+using Torch2.Manager.Panel;
+using Torch2.Web.Configs;
+using Torch2.Web.Models.Database;
+using Torch2.Web.Services.Accounts;
+using Torch2.Web.Services.InstanceServices;
+using Torch2.Web.Services.Machines;
+using Torch2.Web.Services.Plugins;
+using Torch2.Web.Services.SQL;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
@@ -26,9 +26,9 @@ var folder = Directory.CreateTempSubdirectory("torch2-pictures-").FullName;
 var output = Path.Combine(FindRepository(), "Wiki", "images");
 Directory.CreateDirectory(output);
 
-var config = new IgniteWebUICfg { PanelName = "Torch2" };
+var config = new WebsiteConfig { PanelName = "Torch2" };
 config.Network.UseHttpsRedirection = false;
-await using var app = await IgniteWebUI.Program.CreateAppAsync(["--urls=http://127.0.0.1:0", "--applicationName=IgniteWebUI", "--environment=Development"], config, folder);
+await using var app = await Torch2.Web.Program.CreateAppAsync(["--urls=http://127.0.0.1:0", "--applicationName=Torch2.Web", "--environment=Development"], config, folder);
 await app.StartAsync();
 var url = app.Urls.Single();
 
@@ -333,7 +333,7 @@ static string FindRepository()
 {
     for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder != null; folder = folder.Parent)
     {
-        if (File.Exists(Path.Combine(folder.FullName, "IgniteSE1.slnx")))
+        if (File.Exists(Path.Combine(folder.FullName, "Torch2.slnx")))
             return folder.FullName;
     }
 

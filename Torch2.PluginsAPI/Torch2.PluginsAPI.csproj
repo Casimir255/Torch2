@@ -10,7 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="IgniteSE1" />
+    <InternalsVisibleTo Include="Torch2.SE1" />
   </ItemGroup>
 
 </Project>

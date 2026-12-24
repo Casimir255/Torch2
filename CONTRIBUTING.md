@@ -1,6 +1,6 @@
-# Contributing to Ignite
+# Contributing to Torch2
 
-Thanks for contributing to **Ignite** — a next-generation server framework and web control panel for Space Engineers.
+Thanks for contributing to **Torch2** — a next-generation server framework and web control panel for Space Engineers.
 
 This project is focused on performance, extensibility, and long-term maintainability. Please follow the guidelines below to keep contributions consistent and high quality.
 
@@ -12,7 +12,7 @@ This project is focused on performance, extensibility, and long-term maintainabi
 2. Clone your fork:
 
    ```bash
-   git clone https://github.com/<your-username>/ignite.git
+   git clone https://github.com/<your-username>/torch2.git
    ```
 3. Create a branch:
 
@@ -24,9 +24,9 @@ This project is focused on performance, extensibility, and long-term maintainabi
 
 ## 🧱 Project Overview
 
-Ignite is structured into multiple components:
+Torch2 is structured into multiple components:
 
-* `IgniteSE1/` – Core server framework (runtime + orchestration)
+* `Torch2.SE1/` – Core server framework (runtime + orchestration)
 * `Torch2API/` – Shared contracts and abstractions
 * `Torch2WebUI/` – Web-based control panel
 * *(Planned)* Plugin system for extensibility
@@ -113,7 +113,7 @@ When reporting issues, include:
 
 ## 🧩 Plugin System (Upcoming)
 
-Ignite is being designed for extensibility.
+Torch2 is being designed for extensibility.
 Plugin development guidelines will be added as the system stabilizes.
 
 Until then:
@@ -141,7 +141,7 @@ This is a long-term project — collaboration quality matters.
 
 ## 🧠 Final Notes
 
-Ignite is still evolving. Some areas may change rapidly.
+Torch2 is still evolving. Some areas may change rapidly.
 
 If you're unsure about an approach, open a discussion before implementing.
 

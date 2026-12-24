@@ -1,0 +1,82 @@
+@using Torch2.Web.Services.ModServices
+@inject IModsService Mods
+@inject WorldModsService Worlds
+@inject MyAccess Access
+
+@* Makes a mod list from the mods that a world already has. *@
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            @if (_worlds == null)
+            {
+                <MudProgressLinear Indeterminate="true" />
+            }
+            else if (_worlds.Count == 0)
+            {
+                <MudText>None of your worlds has mods.</MudText>
+            }
+            else
+            {
+                <MudSelect T="ServerWorld" Value="_world" ValueChanged="Choose" Label="World" Variant="Variant.Outlined" ToStringFunc="@(w => w?.Title ?? "")">
+                    @foreach (var world in _worlds)
+                    {
+                        <MudSelectItem T="ServerWorld" Value="world">@world.Title (@world.Mods.Installed!.Count mods)</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudTextField @bind-Value="_name" Label="Name of the new list" Variant="Variant.Outlined" Immediate="true" MaxLength="255"
+                              Error="@(_error != null)" ErrorText="@_error" HelperText="The world itself doesn't change" />
+            }
+            @if (_unreachable.Count > 0)
+            {
+                <MudText Class="mud-text-secondary" Typo="Typo.caption">Not shown because they can't be reached: @string.Join(", ", _unreachable)</MudText>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="MudDialog.Cancel">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateAsync" Disabled="@(_busy || _world == null || string.IsNullOrWhiteSpace(_name))">Create</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] public IMudDialogInstance MudDialog { get; set; } = default!;
+
+    private List<ServerWorld>? _worlds;
+    private List<string> _unreachable = [];
+    private ServerWorld? _world;
+    private string _name = "";
+    private string? _error;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var all = await Worlds.LoadAllAsync(Access.Caller);
+        _unreachable = all.Unreachable;
+        _worlds = all.Worlds.Where(w => w.Mods.Installed is { Count: > 0 }).ToList();
+    }
+
+    private void Choose(ServerWorld world)
+    {
+        _world = world;
+        if (_name.Length == 0)
+            _name = $"{world.Mods.World} mods";
+    }
+
+    private async Task CreateAsync()
+    {
+        _busy = true;
+        try
+        {
+            var list = await Mods.CreateFromModsAsync(_name, _world!.Mods.Installed!);
+            MudDialog.Close(DialogResult.Ok(list.Id));
+        }
+        catch (InvalidOperationException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

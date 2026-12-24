@@ -1,0 +1,272 @@
+@page "/instances/{InstanceId}/worlds"
+@attribute [Needs()]
+@using System.Text.Json
+@using Torch2.API.Games
+@using Torch2.API.Machines
+@using Torch2.API.Models.Configs
+@using Torch2.Web.Components.Dialogs
+@using Torch2.Web.Components.Mods
+@using Torch2.Web.Models
+@using Torch2.Web.Models.DTOs
+@using Torch2.Web.Services.ModServices
+@layout InstanceLayout
+@implements IDisposable
+
+@inject InstanceManager InstanceManager
+@inject InstanceCommandService CommandService
+@inject IDialogService DialogService
+@inject MachineRegistry Machines
+@inject ISnackbar Snackbar
+@inject IModsService ModLists
+@inject WorldModsService Worlds
+@inject VisitorTime Times
+@inject MyAccess Access
+
+
+<PageHeader Title="Worlds" Description="The worlds saved on this server. One of them loads when it starts." Help="@HelpTexts.Worlds">
+    @if (MayManage)
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateWorldDialog">New world</MudButton>
+    }
+</PageHeader>
+
+@if (_instance is null || _instance.WorldInfos is null)
+{
+    <Loading Text="Loading the worlds..." />
+    return;
+}
+
+<MudTable T="WorldInfo" Items="@_instance.WorldInfos" Elevation="0" Class="panel" Breakpoint="Breakpoint.Sm">
+        <HeaderContent>
+            <MudTh>World</MudTh>
+            <MudTh>Status</MudTh>
+            <MudTh>Mods <Hint About="Mods of a world" Text="@HelpTexts.WorldMods" /></MudTh>
+            <MudTh>Created</MudTh>
+            <MudTh>Last changed</MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+
+        <RowTemplate>
+            <MudTd DataLabel="World">
+                <MudText>@context.Name</MudText>
+            </MudTd>
+
+            <MudTd DataLabel="Status">
+                @if (Is(context, _instance.LoadedWorld))
+                {
+                    <StatusBadge Color="Color.Success" Text="Running" />
+                }
+                @if (Is(context, _instance.TargetWorld) && !Is(context, _instance.LoadedWorld))
+                {
+                    <StatusBadge Color="Color.Info" Text="@(_instance.LoadedWorld.Length > 0 ? "Loads after a restart" : "Active")" />
+                }
+            </MudTd>
+
+            <MudTd DataLabel="Mods">
+                <MudStack Row Spacing="1" AlignItems="AlignItems.Center">
+                    @if (Mods(context) is { } world)
+                    {
+                        var list = WorldModsService.FindList(world.Mods, _lists);
+                        @if (list != null && Access.MayOpen(typeof(Pages.Mods)))
+                        {
+                            <MudLink Href="@($"/mods/{list.Id}")">@list.Name</MudLink>
+                        }
+                        else
+                        {
+                            <MudText Class="mud-text-secondary" Typo="Typo.body2">
+                                @(list != null ? list.Name : world.Mods.ModListName.Length > 0 ? world.Mods.ModListName : world.Mods.Installed is { Count: > 0 } mods ? $"{mods.Count} mods, no list" : "None")
+                            </MudText>
+                        }
+                        <WorldModStateChip State="WorldModsService.GetState(world.Mods, list)" Server="_instance" />
+                        @if (Access.Can(Permissions.ChooseMods, _instance))
+                        {
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => ChooseModsAsync(world)">Change</MudButton>
+                        }
+                    }
+                </MudStack>
+            </MudTd>
+
+            <MudTd DataLabel="Created">
+                <MudText Typo="Typo.body2">
+                    @Times.Exact(context.CreatedUtc)
+                </MudText>
+            </MudTd>
+
+            <MudTd DataLabel="Last changed">
+                <MudText Typo="Typo.body2">
+                    @Times.Exact(context.LastUpdatedUtc)
+                </MudText>
+            </MudTd>
+
+            <MudTd Style="text-align: right;">
+                @if (HasSettings)
+                {
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" Href="@SettingsPage(context.Name)">Settings</MudButton>
+                }
+                @if (MayManage && !Is(context, _instance.TargetWorld))
+                {
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="() => UseWorldAsync(context.Name)">Use this world</MudButton>
+                }
+                @if (MayManage)
+                {
+                    <MudButton Variant="Variant.Text"
+                               Color="Color.Error"
+                               Disabled="@(Is(context, _instance.TargetWorld) || Is(context, _instance.LoadedWorld))"
+                               OnClick="() => DeleteWorld(context.Name)">
+                        Delete
+                    </MudButton>
+                }
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            @if (HasSettings && _mods.Count > 0)
+            {
+                @* Only a running server sends the list above, but the machine knows the names and settings without it. *@
+                <MudText Typo="Typo.body2" Class="mb-2">@(IsOn ? "The server hasn't sent its list of worlds yet." : "The server is off. Press Start or Open for setup to manage its worlds.") You can already change their settings.</MudText>
+                @foreach (var world in _mods)
+                {
+                    <MudButton @key="world.Mods.World" Variant="Variant.Outlined" Class="ma-1" StartIcon="@Icons.Material.Filled.Tune" Href="@SettingsPage(world.Mods.World)">@world.Mods.World</MudButton>
+                }
+            }
+            else if (IsOn)
+            {
+                @(MayManage ? "No worlds yet. Choose \"New world\" to make one." : "No worlds to show. A stopped server doesn't list them.")
+            }
+            else
+            {
+                @:No worlds to show while the server is off. A new server makes its first world when it starts for the first time.
+            }
+        </NoRecordsContent>
+</MudTable>
+
+@code {
+
+    [Parameter] public string InstanceId { get; set; } = default!;
+    private TorchInstance? _instance;
+    private List<ServerWorld> _mods = [];
+    private List<ModListDto> _lists = [];
+    private ServerStatusEnum _status;
+    private int _worldCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _instance = InstanceManager.GetInstanceByID(InstanceId);
+        InstanceManager.OnChange += OnInstanceUpdated;
+
+        await LoadModsAsync();
+        if (_instance is { ServerStatus: not (ServerStatusEnum.Stopped or ServerStatusEnum.Offline) })
+            await CommandService.SendCommand(_instance, "Config/Worlds/List");
+    }
+
+    private void OnInstanceUpdated(string updatedId)
+    {
+        if (_instance is null || updatedId != _instance.InstanceID)
+            return;
+
+        InvokeAsync(async () =>
+        {
+            _instance = InstanceManager.GetInstanceByID(InstanceId);
+            StateHasChanged();
+
+            // Status arrives every second. Mods only change when the server starts, or together with the worlds.
+            if (_instance == null || (_status == _instance.ServerStatus && _worldCount == _instance.WorldInfos.Count))
+                return;
+
+            (_status, _worldCount) = (_instance.ServerStatus, _instance.WorldInfos.Count);
+            await LoadModsAsync();
+        });
+    }
+
+    public void Dispose() => InstanceManager.OnChange -= OnInstanceUpdated;
+
+    private static bool Is(WorldInfo world, string? name) => string.Equals(world.Name, name, StringComparison.OrdinalIgnoreCase);
+
+    private async Task UseWorldAsync(string world)
+    {
+        var saved = await CommandService.RunAsync(_instance, MachineOperations.ChooseWorld, new WorldChoice { World = world });
+        if (saved.Success)
+            Snackbar.Add(saved.Message ?? "Saved.", Severity.Success);
+    }
+
+    private bool MayManage => Access.Can(Permissions.ManageWorlds, _instance);
+
+    private bool HasSettings => Access.Can(Permissions.ChangeWorldSettings, _instance) && Machines.FindGame(_instance!.MachineId, _instance.GameId)?.SupportsWorldSettings == true;
+
+    private bool IsOn => _instance!.ServerStatus is ServerStatusEnum.Running or ServerStatusEnum.Idle;
+
+    private string SettingsPage(string world) => $"/instances/{InstanceId}/worlds/settings?world={Uri.EscapeDataString(world)}";
+
+    private ServerWorld? Mods(WorldInfo world) => _mods.FirstOrDefault(m => Is(world, m.Mods.World));
+
+    private async Task LoadModsAsync()
+    {
+        if (_instance is null || !Worlds.IsSupported(_instance))
+            return;
+
+        _lists = await ModLists.GetAllModListsAsync();
+        _mods = (await Worlds.LoadAsync(Access.Caller, _instance)).Worlds;
+        StateHasChanged();
+    }
+
+    private async Task ChooseModsAsync(ServerWorld world)
+    {
+        var dialog = await DialogService.ShowAsync<WorldModsDialog>(
+            $"Mods of '{world.Mods.World}'",
+            new DialogParameters { ["World"] = world },
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        if (await dialog.Result is { Canceled: false })
+            await LoadModsAsync();
+    }
+
+    private async Task OpenCreateWorldDialog()
+    {
+        if (_instance is null)
+            return;
+
+        var dialogRef = await DialogService.ShowAsync<CreateWorldDialog>(
+            "New world",
+            new DialogParameters
+            {
+                ["Instance"] = _instance
+            },
+            new DialogOptions
+            {
+                MaxWidth = MaxWidth.Medium,
+                FullWidth = true
+            });
+
+        var result = await dialogRef.Result;
+        if (result is null or { Canceled: true } || result.Data is null)
+            return;
+
+        if (result.Data is not CreateWorldDialog.CreateWorldDialogResult payload)
+            return;
+
+        var created = await CommandService.SendCommand(
+            _instance,
+            "Config/Worlds/Create",
+            new
+            {
+                worldname = payload.WorldName,
+                template = payload.TemplateName
+            });
+
+        // A server whose chosen world doesn't exist can't start, so the new one takes its place.
+        if (created && !_instance.WorldInfos.Any(w => Is(w, _instance.TargetWorld)))
+            await UseWorldAsync(payload.WorldName);
+    }
+
+    private async Task DeleteWorld(string worldName)
+    {
+        if (_instance is null)
+            return;
+
+        if (await DialogService.ConfirmAsync($"Delete the world '{worldName}'?", "It is backed up first, so you can bring it back from the Backups page.", "Delete world", destructive: true))
+        {
+            await CommandService.SendCommand(
+                _instance,
+                "Config/Worlds/Delete",
+                new { worldname = worldName });
+        }
+    }
+}

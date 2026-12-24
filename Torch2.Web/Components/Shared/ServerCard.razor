@@ -1,0 +1,59 @@
+@using Torch2.Web.Widgets
+@inject MachineRegistry Machines
+@inject VisitorTime Times
+
+@* One server on the page with all servers: its state, how it is doing, and its buttons. *@
+<article class="panel server-card">
+    <header>
+        <h3>
+            <a href="/instances/@Server.GetShortId()">@Server.Name</a>
+            <small>@(Machines.FindGame(Server.MachineId, Server.GameId)?.Name ?? Server.GameId)</small>
+        </h3>
+        <ServerStatusBadge Status="Server.ServerStatus" />
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Server.StateMessage))
+    {
+        <p class="message">@Server.StateMessage</p>
+    }
+
+    @if (Server.ServerStatus == ServerStatusEnum.Running)
+    {
+        <dl class="numbers">
+            <div><dt>Players</dt><dd>@Display.Players(Server)</dd></div>
+            <div><dt>Sim speed</dt><dd class="@Display.SimSpeedLevel(Server)">@ServerMetric.SimSpeed.Text(Server.SimSpeed)</dd></div>
+            <div><dt>Grids</dt><dd>@Server.TotalGrids</dd></div>
+            <div><dt>Running for</dt><dd><Uptime Server="Server" /></dd></div>
+        </dl>
+    }
+
+    <dl class="details">
+        @foreach (var (label, value) in Details().Where(d => !string.IsNullOrWhiteSpace(d.Value)))
+        {
+            <div><dt>@label</dt><dd>@value</dd></div>
+        }
+    </dl>
+
+    <footer>
+        <ServerActions Server="Server" />
+        <MudButton Size="Size.Small" Href="@($"/instances/{Server.GetShortId()}")" aria-label="@($"Details of {Server.Name}")">Details</MudButton>
+    </footer>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public TorchInstance Server { get; set; } = default!;
+
+    /// <summary>A newly chosen world only loads at the next start.</summary>
+    private bool WorldWaits => Server.LoadedWorld.Length > 0 && !string.IsNullOrWhiteSpace(Server.TargetWorld)
+        && !string.Equals(Server.LoadedWorld, Server.TargetWorld, StringComparison.OrdinalIgnoreCase);
+
+    private IEnumerable<(string Label, string? Value)> Details() =>
+    [
+        ("Since", Server.ServerStatus != ServerStatusEnum.Running && Server.StateSince is { } since ? Times.Ago(since) : null),
+        ("World", WorldWaits ? Server.LoadedWorld : Server.TargetWorld),
+        ("World after a restart", WorldWaits ? Server.TargetWorld : null),
+        ("Address", Server.GamePort > 0 ? $"{Server.IPAddress}:{Server.GamePort}" : Server.IPAddress),
+        ("Plugins", Server.Plugins.Count > 0 ? Server.Plugins.Count.ToString() : null),
+        ("Torch version", Server.TorchVersion)
+    ];
+}

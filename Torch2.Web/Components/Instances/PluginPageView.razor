@@ -1,0 +1,221 @@
+@using System.Text.Json
+@using Torch2.API.Machines
+@using Torch2.API.Plugins
+@implements IDisposable
+@inject MachineRegistry Machines
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject MyAccess Access
+
+@* Draws a page that a plugin on a server described. The plugin has no code here. *@
+@if (_page == null)
+{
+    @if (_problem == null)
+    {
+        <Loading Text="Loading the page..." />
+    }
+    else
+    {
+        <EmptyState Title="This page can't be shown" Description="@_problem" IsProblem="true">
+            <MudButton Variant="Variant.Outlined" OnClick="LoadAsync">Try again</MudButton>
+        </EmptyState>
+    }
+}
+else
+{
+    <MudStack Spacing="3" Style="max-width: 1000px">
+        @if (_problem != null)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true">This may be out of date. @_problem</MudAlert>
+        }
+
+        @foreach (var block in _page.Blocks)
+        {
+            @switch (block.Kind)
+            {
+                case PageBlockKind.Heading:
+                    <MudText Typo="Typo.h6" HtmlTag="h2">@block.Text</MudText>
+                    break;
+
+                case PageBlockKind.Text:
+                    <MudText Typo="Typo.body2" Style="white-space: pre-line">@block.Text</MudText>
+                    break;
+
+                case PageBlockKind.Info or PageBlockKind.Success or PageBlockKind.Warning or PageBlockKind.Error:
+                    <MudAlert Severity="@Severities[block.Kind]" Dense="true">@block.Text</MudAlert>
+                    break;
+
+                case PageBlockKind.Values:
+                    <MudPaper Class="panel pa-4" Elevation="0">
+                        <dl class="ma-0" style="display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 6px 24px">
+                            @foreach (var row in block.Rows)
+                            {
+                                <dt class="muted">@row.Cells[0]</dt>
+                                <dd class="ma-0" style="overflow-wrap: anywhere">@row.Cells[1]</dd>
+                            }
+                        </dl>
+                    </MudPaper>
+                    break;
+
+                case PageBlockKind.Buttons:
+                    <div class="d-flex flex-wrap" style="gap: 8px">
+                        @foreach (var button in block.Buttons)
+                        {
+                            <MudButton @key="button.Id" Variant="Variant.Outlined" Color="@(button.Destructive ? Color.Error : Color.Primary)" Disabled="_busy" OnClick="() => PressAsync(button)">@button.Label</MudButton>
+                        }
+                    </div>
+                    break;
+
+                case PageBlockKind.Table when block.Rows.Count == 0:
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">@block.Text</MudText>
+                    break;
+
+                case PageBlockKind.Table:
+                    var hasButtons = block.Rows.Any(r => r.Buttons.Count > 0);
+                    <MudPaper Class="panel" Elevation="0">
+                        <MudTable Items="block.Rows" Elevation="0" Dense="true" Hover="true" RowsPerPage="25">
+                            <HeaderContent>
+                                @foreach (var column in block.Columns)
+                                {
+                                    <MudTh>@column</MudTh>
+                                }
+                                @if (hasButtons)
+                                {
+                                    <MudTh></MudTh>
+                                }
+                            </HeaderContent>
+                            <RowTemplate Context="row">
+                                @* Not a for loop, because the cells are drawn after it has ended. *@
+                                @foreach (var (column, cell) in block.Columns.Zip(row.Cells))
+                                {
+                                    <MudTd DataLabel="@column">@cell</MudTd>
+                                }
+                                @if (hasButtons)
+                                {
+                                    <MudTd Style="text-align: right">
+                                        @foreach (var button in row.Buttons)
+                                        {
+                                            <MudButton @key="button.Id" Size="Size.Small" Color="@(button.Destructive ? Color.Error : Color.Primary)" Disabled="_busy" OnClick="() => PressAsync(button)" aria-label="@($"{button.Label} {row.Cells.FirstOrDefault()}")">@button.Label</MudButton>
+                                        }
+                                    </MudTd>
+                                }
+                            </RowTemplate>
+                            <PagerContent>
+                                @if (block.Rows.Count > 25)
+                                {
+                                    <MudTablePager PageSizeOptions="[25, 100]" />
+                                }
+                            </PagerContent>
+                        </MudTable>
+                    </MudPaper>
+                    break;
+
+                case PageBlockKind.Form:
+                    var values = FormValues(block);
+                    <MudPaper Class="panel pa-4" Elevation="0" Style="max-width: 640px">
+                        <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-3">@block.Text</MudText>
+                        <SettingsForm @key="values" Fields="block.Fields" Values="values" Changed="StateHasChanged" />
+                        <MudButton Class="mt-3" Variant="Variant.Filled" Color="Color.Primary" Disabled="_busy" OnClick="() => PressAsync(block.Buttons[0], block)">@block.Buttons[0].Label</MudButton>
+                    </MudPaper>
+                    break;
+            }
+        }
+    </MudStack>
+}
+
+@code {
+    [Parameter, EditorRequired] public TorchInstance Server { get; set; } = default!;
+    [Parameter, EditorRequired] public string PluginId { get; set; } = default!;
+    [Parameter, EditorRequired] public string PageId { get; set; } = default!;
+
+    private static readonly Dictionary<PageBlockKind, Severity> Severities = new()
+    {
+        [PageBlockKind.Info] = Severity.Info,
+        [PageBlockKind.Success] = Severity.Success,
+        [PageBlockKind.Warning] = Severity.Warning,
+        [PageBlockKind.Error] = Severity.Error
+    };
+
+    // Kept apart from the page, so a refresh doesn't undo what someone is typing.
+    private readonly Dictionary<string, Dictionary<string, JsonElement>> _forms = [];
+    private readonly CancellationTokenSource _closed = new();
+    private PageModel? _page;
+    private string? _problem;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        _ = RefreshAsync();
+    }
+
+    private Dictionary<string, JsonElement> FormValues(PageBlock form)
+    {
+        if (!_forms.TryGetValue(form.Text, out var values))
+            _forms[form.Text] = values = new(form.Values);
+        return values;
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await Machines.ExecuteAsync(Access.Caller, Server.MachineId, MachineOperations.OpenPluginPage, Server.InstanceID, new PageRequest { PluginId = PluginId, PageId = PageId });
+        _problem = result.Success ? null : result.Message ?? "The plugin didn't answer.";
+        if (result.Success)
+            _page = result.Data!.Value.Deserialize<PageModel>(MachineProtocol.JsonOptions);
+    }
+
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            while (!_closed.IsCancellationRequested)
+            {
+                // Without a page it keeps trying, because the game may still be starting.
+                await Task.Delay(TimeSpan.FromSeconds(_page is { RefreshSeconds: > 0 } page ? Math.Max(2, page.RefreshSeconds) : 5), _closed.Token);
+                if (_page is { RefreshSeconds: <= 0 } || _busy)
+                    continue;
+                await InvokeAsync(async () =>
+                {
+                    await LoadAsync();
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // The page closed.
+        }
+    }
+
+    private async Task PressAsync(PageButton button, PageBlock? form = null)
+    {
+        if (button.Confirm != null && !await Dialogs.ConfirmAsync($"{button.Label}?", button.Confirm, button.Label, destructive: button.Destructive))
+            return;
+
+        _busy = true;
+        var result = await Machines.ExecuteAsync(Access.Caller, Server.MachineId, MachineOperations.RunPluginPageAction, Server.InstanceID, new PageActionRequest
+        {
+            PluginId = PluginId, PageId = PageId, ButtonId = button.Id, Values = form == null ? [] : FormValues(form)
+        });
+        _busy = false;
+        if (!result.Success)
+        {
+            Snackbar.Add(result.Message ?? "The plugin didn't answer.", Severity.Error);
+            return;
+        }
+
+        var answer = result.Data!.Value.Deserialize<PageActionResult>(MachineProtocol.JsonOptions)!;
+        _page = answer.Page;
+        _problem = null;
+        if (form != null)
+            _forms.Remove(form.Text);
+        if (answer.Message is { Length: > 0 } message)
+            Snackbar.Add(message, Severity.Success);
+    }
+
+    public void Dispose()
+    {
+        _closed.Cancel();
+        _closed.Dispose();
+    }
+}

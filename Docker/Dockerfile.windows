@@ -1,5 +1,5 @@
 # escape=`
-# The manager with Space Engineers servers. Needs Windows containers, and the output of Build.ps1, because IgniteSE1 can
+# The manager with Space Engineers servers. Needs Windows containers, and the output of Build.ps1, because Torch2.SE1 can
 # only be built with the game's files. In the repository's main folder:
 #   docker build -f Docker/Dockerfile.windows -t torch2-manager-windows .
 # Without -m and --cpus, Windows gives the container 1 GB and 2 processors.
@@ -17,8 +17,8 @@ RUN curl.exe -fsSLo C:\vc2013.exe https://aka.ms/highdpimfc2013x64enu `
 
 COPY --from=mcr.microsoft.com/dotnet/runtime:10.0-nanoserver-ltsc2025 ["C:/Program Files/dotnet", "C:/Program Files/dotnet"]
 
-ENV IGNITE_MANAGER_HOME=C:\data
+ENV TORCH2_MANAGER_HOME=C:\data
 WORKDIR C:\app
 COPY obj/package/Manager-win-x64 .
 VOLUME C:\data
-ENTRYPOINT ["C:\\app\\IgniteManager.exe"]
+ENTRYPOINT ["C:\\app\\Torch2.Manager.exe"]

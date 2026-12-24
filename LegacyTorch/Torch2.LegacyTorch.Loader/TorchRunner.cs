@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using IgniteAPI.Plugins;
+using Torch2.API.Plugins;
 using NLog;
 using Torch;
 using Torch.API;

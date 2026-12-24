@@ -4,7 +4,7 @@
     <TargetFramework>net481</TargetFramework>
     <LangVersion>12.0</LangVersion>
     <Nullable>enable</Nullable>
-    <!-- The folder that has Torch2.PluginsAPI.dll. It is the one with IgniteSE1.exe: Hosts\SE1 in the manager's folder. -->
+    <!-- The folder that has Torch2.PluginsAPI.dll. It is the one with Torch2.SE1.exe: Hosts\SE1 in the manager's folder. -->
     <Torch2Folder Condition="'$(Torch2Folder)' == ''">C:\Torch2\Manager\Hosts\SE1</Torch2Folder>
   </PropertyGroup>
 

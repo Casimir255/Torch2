@@ -9,7 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\IgniteAPI\IgniteAPI.csproj" Private="false" />
+    <ProjectReference Include="..\..\Torch2.API\Torch2.API.csproj" Private="false" />
   </ItemGroup>
 
   <Target Name="CopyToInstallFolder" AfterTargets="Build">
