@@ -32,14 +32,14 @@ namespace IgniteWebUI.Services.Accounts
             }
 
             var password = RandomNumberGenerator.GetString(Characters, 16);
-            if (await accounts.ChangePasswordAsync(user.Id, password) is { } problem)
+            if (await accounts.ChangePasswordAsync(Caller.Website, user.Id, password) is { } problem)
             {
                 await output.WriteLineAsync(problem);
                 return 1;
             }
 
             await output.WriteLineAsync($"New password for {user.Name}: {password}");
-            await output.WriteLineAsync("Sign in with it and then choose your own on the Users page.");
+            await output.WriteLineAsync("Sign in with it and then choose your own in the menu with your name.");
             return 0;
         }
     }

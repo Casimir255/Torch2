@@ -1,4 +1,5 @@
 @page "/Settings"
+@attribute [Needs(Permissions.WebsiteSettings, Permissions.WebsiteBackups)]
 @using IgniteWebUI.Services
 @using IgniteWebUI.Configs
 @using IgniteWebUI.Components.Settings
@@ -6,10 +7,13 @@
 @inject IgniteWebUICfg Config
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
+@inject MyAccess Access
 
 <PageHeader Title="Website settings" Description="These settings are for everyone who uses this website." />
 
 <MudStack Spacing="3" Style="max-width: 640px">
+    @if (Access.Can(Permissions.WebsiteSettings))
+    {
     <MudPaper Class="panel pa-4" Elevation="0">
         <MudText Typo="Typo.h6" HtmlTag="h2">Colours</MudText>
         <MudText Typo="Typo.body2" Class="muted mb-3">Used as soon as you choose. Everyone picks light or dark for themselves, at the top of the page.</MudText>
@@ -60,11 +64,15 @@
     </MudPaper>
 
     <div>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">Save</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">Save</MudButton>
     </div>
 
     <HttpsPanel />
-    <WebsiteBackupPanel />
+    }
+    @if (Access.Can(Permissions.WebsiteBackups))
+    {
+        <WebsiteBackupPanel />
+    }
 </MudStack>
 
 @code {
@@ -99,15 +107,20 @@
 
         if (_theme == null && !await Dialogs.ConfirmAsync("Replace your own colours?", "The colours you chose before are lost.", $"Use {theme.Name}", destructive: true))
             return;
+        if (!Access.Check(Permissions.WebsiteSettings))
+            return;
 
         (Config.DarkPalette, Config.LightPalette) = (theme.Dark, theme.Light);
         _theme = theme;
         ThemeService.UpdateTheme();
         TrySave();
+        await Access.RememberAsync($"changed the website's colours to {theme.Name}");
     }
 
-    private void Save()
+    private async Task SaveAsync()
     {
+        if (!Access.Check(Permissions.WebsiteSettings))
+            return;
         if (string.IsNullOrWhiteSpace(_name))
         {
             Snackbar.Add("The website needs a name.", Severity.Error);
@@ -122,6 +135,7 @@
         Config.Logging.LogLevel = _level;
         if (TrySave())
             Snackbar.Add("Saved.", Severity.Success);
+        await Access.RememberAsync("changed the website settings");
     }
 
     private bool TrySave()

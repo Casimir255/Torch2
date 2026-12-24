@@ -1,4 +1,5 @@
 @page "/instances/{InstanceId}/worlds/settings"
+@attribute [Needs(Permissions.ChangeWorldSettings)]
 @using System.Text.Json
 @using IgniteAPI.Games
 @using IgniteAPI.Machines
@@ -14,6 +15,7 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject NavigationManager Navigation
+@inject MyAccess Access
 
 <NavigationLock ConfirmExternalNavigation="HasChanges" OnBeforeInternalNavigation="ConfirmLeavingAsync" />
 
@@ -97,7 +99,7 @@ else
             return;
         }
 
-        var result = await Machines.ExecuteAsync(_instance.MachineId, MachineOperations.GetWorldSettings, _instance.InstanceID, new WorldSettingsRequest { World = World });
+        var result = await Machines.ExecuteAsync(Access.Caller, _instance.MachineId, MachineOperations.GetWorldSettings, _instance.InstanceID, new WorldSettingsRequest { World = World });
         if (result.Success)
             _world = result.Data!.Value.Deserialize<WorldValues>(MachineProtocol.JsonOptions);
         else

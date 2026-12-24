@@ -104,7 +104,8 @@ public sealed class ServerPlugins(PluginStore store, ILogger<ServerPlugins> logg
                 NeedsRestart = report?.NeedsRestart == true,
                 IsKnown = description != null,
                 HasSettings = description?.Settings.Count > 0,
-                Pages = description?.Pages ?? []
+                Pages = description?.Pages ?? [],
+                Permissions = description?.Permissions ?? []
             };
         }).ToList();
 
@@ -157,6 +158,7 @@ public sealed class ServerPlugins(PluginStore store, ILogger<ServerPlugins> logg
             }
 
             plugin.Format = manifest.Format;
+            plugin.Permissions = manifest.Permissions;
             plugin.Dependencies = manifest.Dependencies.Select(d => d.Id).ToList();
             if (fromFolder && manifest.Id != choice.Id)
                 plugin.Problem = $"The folder {choice.Folder} now has the plugin {manifest.Id}. Add it again.";

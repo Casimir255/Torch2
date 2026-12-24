@@ -35,7 +35,7 @@ public sealed class PluginsPageTests : IAsyncLifetime
 
         _browser.JSInterop.Mode = JSRuntimeMode.Loose;
         _browser.Services.AddMudServices();
-        _browser.AddAuthorization().SetAuthorized("Garrison");
+        await _browser.SignInAsync(_app);
         _browser.Services.AddFallbackServiceProvider(_app.Services);
 
         var identity = await PanelIdentity.EnrollAsync(_app.Urls.Single(), _app.Services.GetRequiredService<MachineKeys>().CreateCode(), "Box", null, allowHttp: false);

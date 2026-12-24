@@ -29,6 +29,7 @@ public sealed class ServerCardTests : IAsyncLifetime
         _browser.Services.AddSingleton(_app.Services.GetRequiredService<IgniteWebUI.Services.Machines.MachineRegistry>());
         _browser.Services.AddScoped<InstanceCommandService>();
         _browser.Services.AddScoped<ServerControl>();
+        await _browser.SignInAsync(_app);
         _browser.Services.AddFallbackServiceProvider(_app.Services);
         _browser.Render<MudBlazor.MudPopoverProvider>();
     }

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using IgniteAPI.Machines;
+using IgniteWebUI.Services.Accounts;
 using IgniteWebUI.Services.Machines;
 using Microsoft.AspNetCore.Components;
 
@@ -14,6 +15,7 @@ public abstract class PerformancePage : ComponentBase, IDisposable
     private readonly CancellationTokenSource _closed = new();
     private int _asked;
 
+    [Inject] protected MyAccess Access { get; set; } = default!;
     [Inject] private MachineRegistry Registry { get; set; } = default!;
 
     protected int Minutes { get; private set; } = 60;
@@ -53,7 +55,7 @@ public abstract class PerformancePage : ComponentBase, IDisposable
     {
         var question = ++_asked;
         var (machine, server) = Target;
-        var result = await Registry.ExecuteAsync(machine, MachineOperations.GetPerformance, server, new PerformanceRequest { Minutes = Minutes });
+        var result = await Registry.ExecuteAsync(Access.Caller, machine, MachineOperations.GetPerformance, server, new PerformanceRequest { Minutes = Minutes });
 
         // Another range was chosen in the meantime, or the page was closed.
         if (question != _asked || _closed.IsCancellationRequested)

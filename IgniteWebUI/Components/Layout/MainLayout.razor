@@ -4,6 +4,7 @@
 @inject IgniteWebUICfg Config
 @inherits LayoutComponentBase
 @inject IJSRuntime JS
+@inject MyAccess Access
 @implements IDisposable
 
 <MudThemeProvider Theme="@Theme.CurrentTheme" IsDarkMode="@Mode.IsDark" />
@@ -23,7 +24,9 @@
         <NavMenu />
     </MudDrawer>
     <MudMainContent Class="page pt-20 pa-8">
-        @Body
+        <PreviewBanner />
+        @* The page starts anew when this person gets other rights, so it never keeps showing what they may no longer see. *@
+        <PageGate @key="Access.Version">@Body</PageGate>
     </MudMainContent>
 </MudLayout>
 
@@ -42,13 +45,17 @@
     protected override void OnInitialized()
     {
         Theme.OnThemeChanged += OnThemeChanged;
+        Access.Changed += OnAccessChanged;
         base.OnInitialized();
     }
 
     public void Dispose()
     {
         Theme.OnThemeChanged -= OnThemeChanged;
+        Access.Changed -= OnAccessChanged;
     }
+
+    private void OnAccessChanged() => InvokeAsync(StateHasChanged);
 
     private async Task OnThemeChanged()
     {

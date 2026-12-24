@@ -11,7 +11,8 @@
   "author": "You",
   "game": "se1",
   "server": "BankPlugin.dll",
-  "apiVersion": 1,
+  "apiVersion": 2,
+  "permissions": [ { "id": "reset", "name": "Reset accounts", "description": "Take all money from a player", "careful": "Can't be undone" } ],
   "dependencies": [ { "id": "economy", "minVersion": "2.0.0" } ]
 }
 ```
@@ -19,7 +20,9 @@
 - `id`: starts with a letter, then letters, digits, `-`, `_` and dots, at most 64 characters. It never changes.
 - `version`: two to four numbers, such as `1.2.0`. No `v`, and nothing like `-beta`. Raise it for each package you give to others.
 - `server`: the name of the plugin's DLL, without a folder.
-- `game` and `apiVersion`: leave them at `se1` and `1`. A higher `apiVersion` needs a newer Torch2.
+- `game`: leave it at `se1`.
+- `apiVersion`: 2 when the plugin has `permissions`, and otherwise 1. A higher one needs a newer Torch2.
+- `permissions`: what roles on the website can allow in this plugin, at most 50. `id` and `name` are needed. `careful` is a short warning next to it. See "Permissions" in [SKILL.md](../SKILL.md).
 - `web`: only for a website part.
 
 ## The zip file

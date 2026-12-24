@@ -1,4 +1,5 @@
 @page "/instances/{InstanceId}/plugins/{PluginId}"
+@attribute [Needs()]
 @page "/instances/{InstanceId}/plugins/{PluginId}/{Kind}/{PageId}"
 @using System.Text.Json
 @using IgniteAPI.Machines
@@ -14,6 +15,7 @@
 @inject WebParts WebParts
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
+@inject MyAccess Access
 
 <NavigationLock ConfirmExternalNavigation="HasChanges" OnBeforeInternalNavigation="ConfirmLeavingAsync" />
 
@@ -65,6 +67,10 @@ else if (Current is { Kind: WebKind } custom && WebParts.Pages(PluginId).FirstOr
             <EmptyState Title="The page had an error" Description="@(context is PluginCallException ? context.Message : "It comes from the plugin. Reload the page to try again.")" IsProblem="true" />
         </ErrorContent>
     </ErrorBoundary>
+}
+else if (!MaySet)
+{
+    <NotAllowed />
 }
 else if (_settings == null)
 {
@@ -121,15 +127,25 @@ else
         get
         {
             var address = $"/instances/{InstanceId}/plugins/{PluginId}";
-            var pages = (_plugin?.Pages ?? []).Select(p => new Tab(PageKind, p.Id, p.Title, $"{address}/{PageKind}/{p.Id}"))
-                .Concat(WebParts.Pages(PluginId).Select(p => new Tab(WebKind, p.Id, p.Title, $"{address}/{WebKind}/{p.Id}")));
-            return _plugin?.HasSettings == true ? [new Tab(SettingsKind, "", "Settings", address), .. pages] : pages.ToList();
+            if (_plugin == null || _instance == null)
+                return [];
+            var pages = _plugin.Pages.Where(p => Access.CanInPlugin(PluginId, p.Permission, _instance)).Select(p => new Tab(PageKind, p.Id, p.Title, $"{address}/{PageKind}/{p.Id}"))
+                .Concat(WebParts.Pages(PluginId).Where(p => Access.CanInPlugin(PluginId, p.Permission, _instance)).Select(p => new Tab(WebKind, p.Id, p.Title, $"{address}/{WebKind}/{p.Id}")));
+            return _plugin.HasSettings && MaySet ? [new Tab(SettingsKind, "", "Settings", address), .. pages] : pages.ToList();
         }
     }
 
     private Tab? Current => Tabs.FirstOrDefault(t => Kind == null || (t.Kind == Kind && t.Id == PageId));
 
     private bool HasChanges => Changes.Count > 0;
+
+    private bool MaySet => Access.Can(Permissions.ChangePluginSettings, _instance);
+
+    /// <summary>Whether the page of a plugin has anything for this person.</summary>
+    public static bool HasSomething(PluginStatus plugin, WebParts parts, MyAccess access, TorchInstance server) =>
+        (plugin.HasSettings || !plugin.IsKnown) && access.Can(Permissions.ChangePluginSettings, server)
+        || plugin.Pages.Select(p => p.Permission).Concat(parts.Pages(plugin.Choice.Id).Select(p => p.Permission))
+            .Any(p => access.CanInPlugin(plugin.Choice.Id, p, server));
 
     protected override void OnInitialized()
     {
@@ -166,7 +182,7 @@ else
         }
         else
         {
-            var (plugins, _) = await ServerPlugins.LoadAsync(_instance!);
+            var (plugins, _) = await ServerPlugins.LoadAsync(Access.Caller, _instance!);
             _plugin = plugins?.FirstOrDefault(p => p.Choice.Id == PluginId) ?? _plugin;
         }
 
@@ -193,7 +209,7 @@ else
             return;
         }
 
-        (var plugins, _problem) = await ServerPlugins.LoadAsync(_instance);
+        (var plugins, _problem) = await ServerPlugins.LoadAsync(Access.Caller, _instance);
         _plugin = plugins?.FirstOrDefault(p => p.Choice.Id == PluginId);
         if (_plugin == null)
         {
@@ -201,10 +217,10 @@ else
             return;
         }
 
-        if (!_plugin.HasSettings)
+        if (!_plugin.HasSettings || !MaySet)
             return;
 
-        var result = await Machines.ExecuteAsync(_instance.MachineId, MachineOperations.GetPluginSettings, _instance.InstanceID, new PluginRequest { PluginId = PluginId });
+        var result = await Machines.ExecuteAsync(Access.Caller, _instance.MachineId, MachineOperations.GetPluginSettings, _instance.InstanceID, new PluginRequest { PluginId = PluginId });
         if (result.Success)
             _settings = result.Data!.Value.Deserialize<PluginSettings>(MachineProtocol.JsonOptions);
         else

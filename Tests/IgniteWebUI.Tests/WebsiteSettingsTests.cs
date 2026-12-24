@@ -72,7 +72,7 @@ public sealed partial class WebsiteSettingsTests : IAsyncLifetime
 
     private static async Task<bool> IsSignedInAsync(HttpClient browser) => (await browser.GetAsync("/settings", Ct)).StatusCode == HttpStatusCode.OK;
 
-    private static async Task<int> CreateUserAsync(WebApplication app) => (await app.Services.GetRequiredService<AccountService>().CreateAsync("Garrison", Password)).User!.Id;
+    private static async Task<int> CreateUserAsync(WebApplication app) => (await app.Services.GetRequiredService<AccountService>().CreateAsync(Caller.Website, "Garrison", Password)).User!.Id;
 
     // Backups
 
@@ -273,6 +273,7 @@ public sealed partial class WebsiteSettingsTests : IAsyncLifetime
         config.Network.UseHttpsRedirection = true; // Old settings files have it on, without an address to send people to.
         var store = new WebsiteCertificate(Data, NullLogger.Instance);
         using var good = Certificate();
+        var app = await StartAsync(Config());
 
         await UseAsync(store, "http://panel.example.com/", async page =>
         {
@@ -305,6 +306,7 @@ public sealed partial class WebsiteSettingsTests : IAsyncLifetime
             browser.JSInterop.Mode = JSRuntimeMode.Loose;
             browser.Services.AddMudServices();
             browser.Services.AddSingleton(certificate).AddSingleton(config);
+            await browser.SignInAsync(app);
             browser.Services.GetRequiredService<Bunit.TestDoubles.BunitNavigationManager>().NavigateTo(address);
             browser.Render<MudPopoverProvider>();
             await use(browser.Render<HttpsPanel>());
@@ -335,7 +337,7 @@ public sealed partial class WebsiteSettingsTests : IAsyncLifetime
         await SignInAsync(second);
         Assert.True(await IsSignedInAsync(first) && await IsSignedInAsync(second));
 
-        await app.Services.GetRequiredService<AccountService>().SignOutEverywhereAsync(id);
+        await app.Services.GetRequiredService<AccountService>().SignOutEverywhereAsync(Caller.Website, id);
         Assert.False(await IsSignedInAsync(first) || await IsSignedInAsync(second));
         await SignInAsync(first);
         Assert.True(await IsSignedInAsync(first));

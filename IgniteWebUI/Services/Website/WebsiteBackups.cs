@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Net.Mime;
 using IgniteWebUI.Configs;
+using IgniteWebUI.Services.Accounts;
 using IgniteWebUI.Services.Machines;
 using Microsoft.Data.Sqlite;
 
@@ -202,11 +203,14 @@ public static class WebsiteBackupDownloads
     /// <summary>Lets signed-in people save a backup of the website.</summary>
     public static void MapWebsiteBackupDownloads(this WebApplication app)
     {
-        app.MapGet(NewLink, async (WebsiteBackups backups, HttpContext http) =>
+        app.MapGet(NewLink, async (WebsiteBackups backups, AccessService access, HistoryService history, HttpContext http) =>
         {
+            if (access.Refuse(http, Permissions.WebsiteBackups) is { } refused)
+                return refused;
             try
             {
                 var (file, name) = await backups.CreateDownloadAsync(http.RequestAborted);
+                await history.AddAsync(AccessService.CallerOf(http.User), "downloaded a backup of the website");
                 return Send(http, file, name);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)
@@ -215,8 +219,15 @@ public static class WebsiteBackupDownloads
             }
         });
 
-        app.MapGet("/settings/backups/{name}", (string name, WebsiteBackups backups, HttpContext http) =>
-            backups.Open(name) is { } file ? Send(http, file, name) : Results.NotFound());
+        app.MapGet("/settings/backups/{name}", async (string name, WebsiteBackups backups, AccessService access, HistoryService history, HttpContext http) =>
+        {
+            if (access.Refuse(http, Permissions.WebsiteBackups) is { } refused)
+                return refused;
+            if (backups.Open(name) is not { } file)
+                return Results.NotFound();
+            await history.AddAsync(AccessService.CallerOf(http.User), "downloaded a backup of the website");
+            return Send(http, file, name);
+        });
     }
 
     private static IResult Send(HttpContext http, FileStream file, string name)

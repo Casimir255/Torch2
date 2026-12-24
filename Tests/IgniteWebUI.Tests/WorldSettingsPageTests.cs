@@ -7,6 +7,7 @@ using IgniteManager.Panel;
 using IgniteWebUI.Components.Instances;
 using IgniteWebUI.Components.WorldSettings;
 using IgniteWebUI.Configs;
+using IgniteWebUI.Services.Accounts;
 using IgniteWebUI.Services.InstanceServices;
 using IgniteWebUI.Services.Machines;
 using IgniteWebUI.Services.Worlds;
@@ -58,7 +59,7 @@ public sealed class WorldSettingsPageTests : IAsyncLifetime
         _browser.Services.AddSingleton(Get<MachineRegistry>());
         _browser.Services.AddScoped<InstanceCommandService>();
         _browser.Services.AddSingleton(Get<WorldSettingsCopier>());
-        _browser.AddAuthorization().SetAuthorized("Garrison");
+        await _browser.SignInAsync(_app);
         _browser.Services.AddFallbackServiceProvider(_app.Services);
 
         _machine = PanelConnection.Build(await PanelIdentity.EnrollAsync(_app.Urls.Single(), Get<MachineKeys>().CreateCode(), "Box", null, allowHttp: false));
@@ -74,7 +75,7 @@ public sealed class WorldSettingsPageTests : IAsyncLifetime
 
             var result = OperationResult.Ok(request.Operation switch
             {
-                MachineOperations.GetSettings => new ServerConfiguration { Options = { ["world"] = ["Earth & Moon", "Mars"] } },
+                MachineOperations.GetWorlds => new List<string> { "Earth & Moon", "Mars" },
                 MachineOperations.ExportWorldSettings => new WorldSettingsFile { Name = "Earth & Moon settings.sbc", Data = [1, 2] },
                 MachineOperations.ReadWorldSettingsFile => new WorldSettings { Values = { ["Oxygen"] = SettingValues.ToElement(false), ["Seed"] = SettingValues.ToElement(5) } },
                 MachineOperations.GetWorldSettings when request.Payload.Deserialize<WorldSettingsRequest>(MachineProtocol.JsonOptions)!.World == "Mars" =>
@@ -167,11 +168,11 @@ public sealed class WorldSettingsPageTests : IAsyncLifetime
     {
         Open();
         var copier = Get<WorldSettingsCopier>();
-        var (places, problems) = await copier.FindOthersAsync(Get<InstanceManager>().GetInstanceByID(Id)!, "earth & moon");
+        var (places, problems) = await copier.FindOthersAsync(Caller.Website, Get<InstanceManager>().GetInstanceByID(Id)!, "earth & moon");
         Assert.Empty(problems);
         Assert.Equal("Mars", Assert.Single(places).World);
 
-        var result = Assert.Single(await copier.CopyAsync(_world, places));
+        var result = Assert.Single(await copier.CopyAsync(Caller.Website, _world, places));
         Assert.Equal((true, "2 settings changed."), (result.Success, result.Message));
         var change = Assert.Single(_saved);
         Assert.Equal(("Mars", """{"MaxPlayers":16,"Oxygen":true}"""), (change.World, JsonSerializer.Serialize(change.Settings)));

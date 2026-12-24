@@ -35,11 +35,13 @@ namespace IgniteWebUI
             IgniteWebUICfg config = IgniteWebUICfg.LoadYaml(Path.Combine(home, "IgniteWebUI.yml"));
 
             var dataDirectory = Path.Combine(home, "Data");
-            if (args is [PasswordReset.Command, ..])
+            if (args is [PasswordReset.Command or OwnerChange.Command, ..])
             {
                 LogManager.GlobalThreshold = NLog.LogLevel.Off; // Only the answer should show.
                 await using var website = await CreateAppAsync([], config, dataDirectory);
-                Environment.ExitCode = await PasswordReset.RunAsync(website.Services.GetRequiredService<AccountService>(), args[1..], Console.Out);
+                Environment.ExitCode = args[0] == OwnerChange.Command
+                    ? await OwnerChange.RunAsync(website.Services.GetRequiredService<AccessService>(), args[1..], Console.Out)
+                    : await PasswordReset.RunAsync(website.Services.GetRequiredService<AccountService>(), args[1..], Console.Out);
                 return;
             }
 
@@ -136,6 +138,7 @@ namespace IgniteWebUI
                 pages => pages.UseHttpsRedirection());
 
             await app.Services.MigrateDatabase();
+            await app.Services.GetRequiredService<AccessService>().LoadAsync();
 
             // People get a page of this website for a wrong address. Programs only need the status.
             app.UseWhen(

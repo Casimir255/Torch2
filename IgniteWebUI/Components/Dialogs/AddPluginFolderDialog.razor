@@ -1,5 +1,6 @@
 @using IgniteWebUI.Services.Plugins
 @inject ServerPluginService ServerPlugins
+@inject MyAccess Access
 
 <MudDialog>
     <DialogContent>
@@ -48,7 +49,7 @@
     private async Task AddAsync()
     {
         _busy = true;
-        var result = await ServerPlugins.UseFolderAsync(_server!, _folder);
+        var result = await ServerPlugins.UseFolderAsync(Access.Caller, _server!, _folder);
         _busy = false;
         if (result.Success)
             MudDialog.Close(DialogResult.Ok(_server));

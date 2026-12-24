@@ -1,0 +1,20 @@
+@page "/instances/{InstanceId}/history"
+@attribute [Needs(Permissions.ViewHistory)]
+@using IgniteWebUI.Components.Access
+@layout InstanceLayout
+@inject InstanceManager Instances
+
+<PageHeader Title="History" Description="Who did what on this server in the last three months." />
+
+@if (_servers != null)
+{
+    <HistoryList ServerIds="_servers" />
+}
+
+@code {
+    [Parameter] public string InstanceId { get; set; } = default!;
+
+    private string[]? _servers;
+
+    protected override void OnParametersSet() => _servers = Instances.GetInstanceByID(InstanceId) is { } server ? [server.InstanceID] : null;
+}

@@ -363,6 +363,12 @@ internal static class MadeUp
     }
 
     /// <summary>Plugins for the website's list. There is nothing in their libraries, because no server ever loads them.</summary>
+    private static readonly PluginPermission[] MarketPermissions =
+    [
+        new() { Id = "view", Name = "See the market", Description = "Open the page with all offers" },
+        new() { Id = "remove", Name = "Remove offers", Description = "Take a ship off the market", Careful = "The seller has to offer it again" }
+    ];
+
     public static IEnumerable<Stream> PluginPackages()
     {
         (string Id, string Name, string Version, string Description)[] plugins =
@@ -379,7 +385,7 @@ internal static class MadeUp
             using (var zip = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true))
             {
                 using (var manifest = zip.CreateEntry(PluginPackage.ManifestFile).Open())
-                    JsonSerializer.Serialize(manifest, new { id = plugin.Id, name = plugin.Name, version = plugin.Version, description = plugin.Description, author = "Alex", game = "se1", server = "Plugin.dll", apiVersion = 1 });
+                    JsonSerializer.Serialize(manifest, new { id = plugin.Id, name = plugin.Name, version = plugin.Version, description = plugin.Description, author = "Alex", game = "se1", server = "Plugin.dll", apiVersion = 1, permissions = plugin.Id == "ship-market" ? MarketPermissions : [] });
                 zip.CreateEntry($"{PluginPackage.ServerFolder}/Plugin.dll");
             }
 

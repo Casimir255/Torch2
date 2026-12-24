@@ -1,4 +1,5 @@
 @page "/plugins"
+@attribute [Needs(Permissions.ManagePlugins)]
 @using IgniteAPI.Games
 @using IgniteAPI.Plugins
 @using IgniteWebUI.Services.Plugins
@@ -11,6 +12,7 @@
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject VisitorTime Times
+@inject MyAccess Access
 
 <PageHeader Title="Plugins" Description="Add a plugin once and use it on as many servers as you like." Help="@HelpTexts.Plugins">
     @if (Library.All.Count > 0)
@@ -38,7 +40,7 @@ else
         @foreach (var versions in Library.All.GroupBy(p => p.Id))
         {
             var newest = versions.First();
-            var used = Instances.ActiveInstances.Values
+            var used = Access.Servers
                 .SelectMany(s => s.Plugins.Where(p => p.Id == versions.Key).Select(p => (Server: s, Choice: p)))
                 .OrderBy(u => u.Server.Name, StringComparer.OrdinalIgnoreCase)
                 .ToList();
@@ -77,7 +79,7 @@ else
                         }
                         @if (approved != null)
                         {
-                            <MudButton Size="Size.Small" Disabled="_busy" OnClick="() => WebParts.TurnOff(newest.Id)">Turn off</MudButton>
+                            <MudButton Size="Size.Small" Disabled="_busy" OnClick="() => TurnOffAsync(newest)">Turn off</MudButton>
                         }
                     </div>
                 }
@@ -140,7 +142,7 @@ else
     {
         // Plugins can do anything on the machine, so this is the moment to say so.
         if (files is not { Count: > 0 } || !await Dialogs.ConfirmAsync(files.Count == 1 ? $"Add {files[0].Name}?" : $"Add {files.Count} plugins?",
-                "A plugin can do anything that the server itself can do on its machine. Only add plugins from people you trust.", "Add"))
+                "A plugin can do anything that the server itself can do on its machine. Only add plugins from people you trust.", "Add") || !Access.Check(Permissions.ManagePlugins))
             return;
 
         _busy = true;
@@ -151,6 +153,7 @@ else
                 await using var stream = file.OpenReadStream(PluginPackage.MaxBytes);
                 var plugin = await Library.AddAsync(stream);
                 Snackbar.Add($"Added {plugin.Name} {plugin.Version}.", Severity.Success);
+                await Access.RememberAsync($"added the plugin {plugin.Name} {plugin.Version} to the website");
             }
             catch (Exception ex) when (ex is GameOperationException or IOException)
             {
@@ -164,7 +167,7 @@ else
     // A folder is on one machine, so it belongs to a server and isn't kept on the website.
     private async Task AddFolderAsync()
     {
-        var servers = Instances.ActiveInstances.Values.Where(s => s.IsOnline).OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        var servers = Access.Servers.Where(s => s.IsOnline && Access.Can(Permissions.ChoosePlugins, s)).OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).ToList();
         if (servers.Count == 0)
         {
             Snackbar.Add("A plugin from a folder needs a server on a connected machine.", Severity.Warning);
@@ -194,17 +197,27 @@ else
     private async Task TurnOnAsync(StoredPlugin plugin)
     {
         if (!await Dialogs.ConfirmAsync($"Turn on the website part of {plugin.Name} {plugin.Version}?",
-                "It can do anything that this website can do, on every server and every machine. Only turn it on when you trust whoever made it. It starts working when the website restarts.", "Turn on"))
+                "It can do anything that this website can do, on every server and every machine. Only turn it on when you trust whoever made it. It starts working when the website restarts.", "Turn on") || !Access.Check(Permissions.ManagePlugins))
             return;
 
         try
         {
             WebParts.TurnOn(plugin, Library.FindFile(plugin.Id, plugin.Version) ?? throw new GameOperationException("The version was deleted."));
+            await Access.RememberAsync($"turned on the website part of {plugin.Name} {plugin.Version}");
         }
         catch (Exception ex) when (ex is GameOperationException or IOException)
         {
             Snackbar.Add(ex.Message, Severity.Error);
         }
+    }
+
+    private async Task TurnOffAsync(StoredPlugin plugin)
+    {
+        if (!Access.Check(Permissions.ManagePlugins))
+            return;
+
+        WebParts.TurnOff(plugin.Id);
+        await Access.RememberAsync($"turned off the website part of {plugin.Name}");
     }
 
     private async Task UpdateAsync(StoredPlugin newest, List<(TorchInstance Server, PluginChoice Choice)> servers)
@@ -213,7 +226,7 @@ else
         var updated = 0;
         foreach (var (server, choice) in servers)
         {
-            var result = await ServerPlugins.UpdateAsync(server, choice, newest);
+            var result = await ServerPlugins.UpdateAsync(Access.Caller, server, choice, newest);
             if (result.Success)
                 updated++;
             else
@@ -230,8 +243,11 @@ else
         var servers = Instances.ActiveInstances.Values.Count(s => s.Plugins.Any(p => p.Id == plugin.Id && p.Version == plugin.Version));
         var message = servers == 0 ? "Servers can't be set to use it any more."
             : $"{(servers == 1 ? "1 server uses" : $"{servers} servers use")} this version. Machines that already have it keep working, but it can't be downloaded again.";
-        if (await Dialogs.ConfirmAsync($"Delete {plugin.Name} {plugin.Version}?", message, "Delete version", destructive: true))
-            await Library.DeleteAsync(plugin);
+        if (!await Dialogs.ConfirmAsync($"Delete {plugin.Name} {plugin.Version}?", message, "Delete version", destructive: true) || !Access.Check(Permissions.ManagePlugins))
+            return;
+
+        await Library.DeleteAsync(plugin);
+        await Access.RememberAsync($"deleted the plugin {plugin.Name} {plugin.Version} from the website");
     }
 
     public void Dispose()

@@ -321,6 +321,9 @@ public sealed class PluginTests : IAsyncDisposable
     [InlineData("""{"id":"Votes","version":"1.0.0"}""")]
     [InlineData("""{"id":"Votes","version":"1.0.0","server":"Other.dll"}""")]
     [InlineData("""{"id":"Votes","version":"1.0.0","server":"Votes.dll","apiVersion":99}""")]
+    [InlineData("""{"id":"Votes","version":"1.0.0","server":"Votes.dll","permissions":[{"id":"a/b","name":"Reset"}]}""")]
+    [InlineData("""{"id":"Votes","version":"1.0.0","server":"Votes.dll","permissions":[{"id":"reset"}]}""")]
+    [InlineData("""{"id":"Votes","version":"1.0.0","server":"Votes.dll","permissions":[{"id":"reset","name":"Reset"},{"id":"reset","name":"Again"}]}""")]
     [InlineData("""not json""")]
     public void PackageWithABadManifest_IsRefused(string manifest)
     {

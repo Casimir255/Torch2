@@ -1,8 +1,9 @@
 @inherits WidgetBase
 @inject InstanceManager Servers
+@inject MyAccess Access
 @attribute [Widget("core.totals", "Totals", Category = WidgetCategories.AllServers, Description = "Counts over all servers", Icon = Icons.Material.Filled.BarChart, Width = 6, Height = 2, Link = "/instances")]
 
-@{ var all = Servers.ActiveInstances.Values; }
+@{ var all = Access.Servers.ToList(); }
 <div class="totals">
     <div><strong>@all.Count</strong>Servers</div>
     <div><strong>@all.Count(s => s.ServerStatus == ServerStatusEnum.Running)</strong>Running</div>

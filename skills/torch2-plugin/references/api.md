@@ -15,7 +15,7 @@ The class that inherits `ServerPlugin`, `[PluginService]` classes, `[Commands]` 
 | `ILog` | `Debug`, `Info`, `Warn(message, exception)`, `Error(message, exception)` |
 | `IPluginInfo` | `Id`, `Name`, `Version`, `DataFolder`, `PackageFolder` |
 | `ISettings<T>` | `Value`, `Save()`, event `Changed` |
-| `IWebsite` | `Publish(name, payload)`, `OnCall<TRequest, TAnswer>(name, answer)`. Only for plugins with a website part |
+| `IWebsite` | `Publish(name, payload)`, `OnCall<TRequest, TAnswer>(name, answer)`, `OnCall<TRequest, TAnswer>(name, permission, answer)`. Only for plugins with a website part |
 
 - `IPlayers.Online`, `IChat.Send` and `ILog` work from any thread. Messages sent before the world has loaded are lost.
 - `RunOnGameThreadAsync` fails with an `InvalidOperationException` while no world is loaded. On the game's thread it runs at once.
@@ -49,11 +49,14 @@ string Text;  ICommandCaller Caller;  string? Refusal { get; set; }  bool Handle
 // ICommandCaller
 Player? Player;  void Respond(string message);
 // PageBuilder
+IWebsiteUser User;
 void Heading(string text);  void Text(string text);  void Message(string text, MessageKind kind = MessageKind.Info);  // Info, Success, Warning, Error
 void Value(string label, object? value);
 void Button(string label, Func<string?> press, string? confirm = null, bool destructive = false);
 void Table<T>(IEnumerable<T> rows, Func<T, object> key, Action<TableBuilder<T>> describe, string empty = "Nothing here yet.");
 void Form<T>(string title, T values, Func<T, string?> submit, string button = "Save");
+// IWebsiteUser
+string Name;  bool Can(string permission);  // An id from plugin.json
 // TableBuilder<T>
 TableBuilder<T> Column(string title, Func<T, object?> value);
 TableBuilder<T> Button(string label, Func<T, string?> press, Func<T, string>? confirm = null, bool destructive = false);
@@ -210,5 +213,6 @@ public sealed class BankPage(IBank bank) : ServerPage
 - `Value` and `Column` take any object. `bool` becomes Yes or No, `DateTime` a short date and time, numbers have a point for decimals, and `null` is empty. Turn a `TimeSpan` into text yourself.
 - A form's class follows the rules for settings, but needs no `ISettings<T>`.
 - Order several pages with `Order` in `[Page]`.
+- `Permission` in `[Page]` and `page.User.Can("id")` use the permissions in `plugin.json`. See "Permissions" in [SKILL.md](../SKILL.md). `page.User.Name` is who looks at the page.
 
-A page can't have pictures, charts or its own layout. For those, a plugin can have a website part, a Razor class library for .NET 10. It needs a clone of the Torch2 repository to build, someone has to turn it on on the website, and it can do everything the website can. Offer it only when a page like the one above isn't enough. `Examples/WelcomePlugin/Web` in the repository is an example.
+A page can't have pictures, charts or its own layout. For those, a plugin can have a website part, a Razor class library for .NET 10. It needs a clone of the Torch2 repository to build, someone has to turn it on on the website, and it can do everything the website can. Offer it only when a page like the one above isn't enough. `Examples/WelcomePlugin/Web` in the repository is an example. There, `[PluginPage]` has a `Permission` too, and `Can("id")` says what the visitor may do. That only hides things, so the server's side checks again: `OnCall` without a permission needs "Use plugin pages", and the one with a permission needs that one and gets the user.

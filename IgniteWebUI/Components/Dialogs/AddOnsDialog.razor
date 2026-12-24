@@ -5,6 +5,7 @@
 @inject InstanceManager Instances
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
+@inject MyAccess Access
 @implements IDisposable
 
 @* Installs, updates and uninstalls what a machine's games can have besides plugins. *@
@@ -100,7 +101,7 @@
 
     private async Task LoadAsync()
     {
-        var result = await Machines.ExecuteAsync(MachineId, MachineOperations.GetAddOns);
+        var result = await Machines.ExecuteAsync(Access.Caller, MachineId, MachineOperations.GetAddOns);
         _problem = result.Success ? null : result.Message;
         if (result.Success)
             _addOns = result.Data?.Deserialize<List<AddOnStatus>>(MachineProtocol.JsonOptions) ?? [];
@@ -119,7 +120,7 @@
     private async Task RunAsync(string operation, AddOnStatus addOn, string done)
     {
         _busy = true;
-        var result = await Machines.ExecuteAsync(MachineId, operation, payload: new AddOnRequest { GameId = addOn.GameId, Id = addOn.Id });
+        var result = await Machines.ExecuteAsync(Access.Caller, MachineId, operation, payload: new AddOnRequest { GameId = addOn.GameId, Id = addOn.Id });
         Snackbar.Add(result.Success ? done : result.Message, result.Success ? Severity.Success : Severity.Error);
         await LoadAsync();
         _busy = false;

@@ -1,8 +1,10 @@
 @using IgniteAPI.DTOs.Logs
+@using IgniteWebUI.Logging
 @inherits RefreshingComponent
 @inject InstanceLogService Logs
 @inject InstanceManager Servers
 @inject IDialogService Dialogs
+@inject MyAccess Access
 
 <LiveList @ref="_list" TItem="LogLine" Title="@Title" Noun="lines" Help="@HelpTexts.Log" HelpTitle="Log" Empty="No log lines yet." ShowServers="@(ServerId == null)"
           Read="Read" TimeOf="l => l.Timestamp" ServerOf="l => l.InstanceName" Matches="Matches" Filters="_ => Levels"
@@ -60,11 +62,15 @@
 
     private void OnLog(string serverId, LogLine line)
     {
-        if (ServerId == null || serverId == FullId)
+        if ((ServerId == null || serverId == FullId) && MayRead(serverId))
             _list?.Arrived(line);
     }
 
-    private LogLine[] Read() => FullId is { } id ? Logs.GetHistory(id) : Logs.GetAllHistory();
+    /// <summary>Of a page about all servers, only what this person may see. The website's own log goes with the machines.</summary>
+    private bool MayRead(string serverId) =>
+        serverId == LogViewerTarget.WebUIInstanceId ? Access.Can(Permissions.ViewMachines) : Access.Can(Permissions.ReadLogs, serverId);
+
+    private LogLine[] Read() => FullId is { } id ? MayRead(id) ? Logs.GetHistory(id) : [] : Logs.GetAllHistory(MayRead);
 
     private Task ShowFilesAsync() => Dialogs.ShowAsync<LogFilesDialog>("Log files",
         new DialogParameters<LogFilesDialog> { { d => d.ServerId, ServerId } },

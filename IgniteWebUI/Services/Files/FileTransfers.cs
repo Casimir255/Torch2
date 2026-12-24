@@ -2,6 +2,7 @@ using System.Net.Mime;
 using System.Text.Json;
 using IgniteAPI.DTOs.Instances;
 using IgniteAPI.Machines;
+using IgniteWebUI.Services.Accounts;
 using IgniteWebUI.Services.InstanceServices;
 using IgniteWebUI.Services.Machines;
 
@@ -17,14 +18,17 @@ namespace IgniteWebUI.Services.Files
         public static void MapFileDownloads(this WebApplication app)
         {
             app.MapGet("/instances/{serverId}/files/download", async (
-                string serverId, string path, InstanceManager servers, MachineRegistry machines, HttpContext http) =>
+                string serverId, string path, InstanceManager servers, MachineRegistry machines, AccessService access, HttpContext http) =>
             {
                 if (servers.GetInstanceByID(serverId) is not { } server)
                     return Results.NotFound();
+                if (access.Refuse(http, Permissions.ReadFiles, server.InstanceID) is { } refused)
+                    return refused;
+                var caller = AccessService.CallerOf(http.User);
 
                 async Task<(FilePart? Part, string? Problem)> ReadAsync(long offset)
                 {
-                    var result = await machines.ExecuteAsync(server.MachineId, MachineOperations.ReadFile, server.InstanceID, new FileRequest { Path = path, Offset = offset });
+                    var result = await machines.ExecuteAsync(caller, server.MachineId, MachineOperations.ReadFile, server.InstanceID, new FileRequest { Path = path, Offset = offset });
                     var part = result.Success ? result.Data?.Deserialize<FilePart>(MachineProtocol.JsonOptions) : null;
                     return (part, part == null ? result.Message ?? "The machine sent no answer." : null);
                 }
@@ -43,7 +47,7 @@ namespace IgniteWebUI.Services.Files
 
         /// <summary>Sends a file piece by piece and then puts it in its place. Returns why it didn't work, or null.</summary>
         public static async Task<string?> UploadAsync(
-            this MachineRegistry machines, TorchInstanceBase server, Stream content, PlaceFileRequest request, Action<long>? progress = null)
+            this MachineRegistry machines, Caller caller, TorchInstanceBase server, Stream content, PlaceFileRequest request, Action<long>? progress = null)
         {
             var buffer = new byte[FilePart.MaxSize];
             request.UploadId = "";
@@ -54,7 +58,7 @@ namespace IgniteWebUI.Services.Files
                 if (count == 0 && request.Size > 0)
                     break;
 
-                var sent = await machines.ExecuteAsync(server.MachineId, MachineOperations.UploadFile, server.InstanceID,
+                var sent = await machines.ExecuteAsync(caller, server.MachineId, MachineOperations.UploadFile, server.InstanceID,
                     new UploadPart { UploadId = request.UploadId, Path = request.Path, Data = buffer[..count] });
                 if (!sent.Success)
                     return sent.Message ?? "The machine sent no answer.";
@@ -67,7 +71,7 @@ namespace IgniteWebUI.Services.Files
             }
             while (true);
 
-            var placed = await machines.ExecuteAsync(server.MachineId, MachineOperations.PlaceFile, server.InstanceID, request);
+            var placed = await machines.ExecuteAsync(caller, server.MachineId, MachineOperations.PlaceFile, server.InstanceID, request);
             return placed.Success ? null : placed.Message ?? "The machine sent no answer.";
         }
     }

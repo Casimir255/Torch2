@@ -3,15 +3,16 @@
 @inject InstanceChatService Chat
 @inject InstanceManager Servers
 @inject VisitorTime Times
+@inject MyAccess Access
 @attribute [Widget("core.chat", "Chat", Category = WidgetCategories.LogsAndChat, Description = "The newest chat messages of one or all servers", Icon = Icons.Material.Filled.Chat, Width = 6, Height = 4, MinWidth = 3, Link = "/GameChat")]
 
 @{
     var serverId = Servers.GetInstanceByID(ServerOrPage(Server))?.InstanceID ?? ServerOrPage(Server);
-    var messages = (serverId.Length > 0 ? Chat.GetHistory(serverId) : Chat.GetAllHistory()).TakeLast(MaxMessages).Reverse().ToList();
+    var messages = (serverId.Length > 0 ? MayRead(serverId) ? Chat.GetHistory(serverId) : [] : Chat.GetAllHistory(MayRead)).TakeLast(MaxMessages).Reverse().ToList();
 }
 @if (messages.Count == 0)
 {
-    <div class="widget-empty">Nobody has said anything yet.</div>
+    <div class="widget-empty">@(serverId.Length > 0 && !MayRead(serverId) ? "You can't read this server's chat." : "Nobody has said anything yet.")</div>
 }
 <div class="log-lines">
     @foreach (var message in messages)
@@ -37,6 +38,9 @@
         Chat.OnChat += OnChat;
         OnRemoved(() => Chat.OnChat -= OnChat);
     }
+
+    /// <summary>Of a page about all servers, only what this person may see.</summary>
+    private bool MayRead(string serverId) => Access.Can(Permissions.ReadChat, serverId);
 
     private void OnChat(string serverId, ChatMessage message) => Refresh();
 }

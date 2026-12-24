@@ -1,5 +1,6 @@
 @inherits WidgetBase
 @inject InstanceManager Servers
+@inject MyAccess Access
 @attribute [Widget("core.servers", "Servers", Category = WidgetCategories.AllServers, Description = "State, players and sim speed of the servers, with buttons to start and stop them", Icon = Icons.Material.Filled.Dns, Width = 6, Height = 4, MinWidth = 3, Link = "/instances")]
 
 @if (Shown.Count == 0)
@@ -42,7 +43,7 @@
 
     private List<TorchInstance> Shown => ServerOrPage(Server) is { Length: > 0 } id
         ? Servers.GetInstanceByID(id) is { } one ? [one] : []
-        : [.. Servers.ActiveInstances.Values.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)];
+        : [.. Access.Servers.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)];
 
     protected override void OnInitialized()
     {

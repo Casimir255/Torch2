@@ -1,0 +1,206 @@
+@page "/instances/{InstanceId}/access"
+@attribute [Needs(Permissions.ManageRoles)]
+@using IgniteWebUI.Components.Access
+@using IgniteWebUI.Services.Plugins
+@layout InstanceLayout
+@inject AccessService Store
+@inject PermissionCatalog Catalog
+@inject ServerPluginService ServerPlugins
+@inject InstanceManager Instances
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject MyAccess Access
+@implements IDisposable
+
+<NavigationLock ConfirmExternalNavigation="HasChanges" OnBeforeInternalNavigation="ConfirmLeavingAsync" />
+
+<PageHeader Title="Access" Description="What each role may do on this server. An exception changes a role only here." Help="@HelpTexts.Access">
+    <MudButton Href="@($"/roles?role={_role?.Id}")">Edit roles</MudButton>
+</PageHeader>
+
+@if (_instance != null)
+{
+    <div class="roles-page">
+        <RoleList Rules="Store.Rules" Address="@($"/instances/{InstanceId}/access")" Chosen="_role?.Id" />
+
+        @if (_role == null)
+        {
+            <EmptyState Title="That role was deleted" Description="Choose another one in the list." />
+        }
+        else if (Store.Rules.Allows([_role], Permissions.Administrator))
+        {
+            <EmptyState Title="@($"{_role.Name} may do everything")" Description="This role has Administrator, so exceptions on a server don't change it." Icon="@Icons.Material.Outlined.Shield" />
+        }
+        else if (!_role.CountsOn(_instance.InstanceID))
+        {
+            <EmptyState Title="@($"{_role.Name} doesn't count on this server")" Description="It is only for chosen servers, and this isn't one of them." Icon="@Icons.Material.Outlined.Lock">
+                <MudButton Variant="Variant.Outlined" Href="@($"/roles?role={_role.Id}")">Change where it counts</MudButton>
+            </EmptyState>
+        }
+        else
+        {
+            var rules = Draft;
+            <div class="role-editor">
+                @if (!MayChange)
+                {
+                    <MudAlert Severity="Severity.Info" Dense="true">You can look at this role, but only change roles below your own highest one.</MudAlert>
+                }
+                @foreach (var group in Shown.GroupBy(p => p.Group))
+                {
+                    <section class="panel" @key="group.Key">
+                        <h3 class="pa-4 pb-2">@group.Key</h3>
+                        @foreach (var permission in group)
+                        {
+                            var (allowed, why) = rules.Explain(_role, permission.Id, _instance.InstanceID);
+                            <div class="permission-row with-result" @key="permission.Id">
+                                <PermissionText Permission="permission" />
+                                <div class="result @(allowed ? "yes" : "no")">
+                                    <b>@(allowed ? "Allowed" : "Not allowed")</b>
+                                    <span class="muted small">@why</span>
+                                </div>
+                                <div class="exception" role="group" aria-label="@permission.Name">
+                                    @foreach (var (choice, icon, label) in Choices)
+                                    {
+                                        <button type="button" class="@choice" title="@label" aria-label="@label" aria-pressed="@(ChoiceOf(permission.Id) == choice ? "true" : "false")"
+                                                disabled="@(!MayChange)" @onclick="() => Choose(permission.Id, choice)">
+                                            <MudIcon Icon="@icon" Size="Size.Small" />
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </section>
+                }
+
+                @if (MayChange)
+                {
+                    <MudPaper Class="panel pa-3 save" Elevation="4">
+                        <MudStack Row="true" AlignItems="AlignItems.Center">
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(_busy || !HasChanges)">Save</MudButton>
+                            @if (HasChanges)
+                            {
+                                <MudButton OnClick="Load" Disabled="_busy">Discard</MudButton>
+                                <MudText Typo="Typo.body2" Color="Color.Warning">You have unsaved changes.</MudText>
+                            }
+                            <MudSpacer />
+                            <MudButton OnClick="Clear" Disabled="@(_busy || _allow.Count + _deny.Count == 0)">Clear exceptions</MudButton>
+                        </MudStack>
+                    </MudPaper>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private const string Deny = "deny";
+    private const string Same = "same";
+    private const string Allow = "allow";
+
+    private static readonly (string Choice, string Icon, string Label)[] Choices =
+        [(Deny, Icons.Material.Filled.Close, "Never here"), (Same, Icons.Material.Filled.Remove, "Same as the role"), (Allow, Icons.Material.Filled.Check, "Always here")];
+
+    [Parameter] public string InstanceId { get; set; } = default!;
+    [SupplyParameterFromQuery(Name = "role")] public int? RoleId { get; set; }
+
+    private readonly HashSet<string> _allow = [];
+    private readonly HashSet<string> _deny = [];
+    private TorchInstance? _instance;
+    private Role? _role;
+    private bool _busy;
+    private (string, int?) _loaded;
+
+    private bool MayChange => _role != null && Access.Preview == null && Store.IsBelow(Access.Caller, _role);
+
+    private RoleException? Saved => Store.Rules.FindException(_role!.Id, _instance!.InstanceID);
+
+    private bool HasChanges => _role != null && _instance != null && (!_allow.SetEquals(Saved?.Allow ?? []) || !_deny.SetEquals(Saved?.Deny ?? []));
+
+    private RoleException Changed => new(_role!.Id, _instance!.InstanceID, [.. _allow], [.. _deny]);
+
+    /// <summary>The rules as they would be after saving.</summary>
+    private AccessRules Draft => Store.Rules with
+    {
+        Exceptions = Store.Rules.Exceptions.RemoveAll(e => e.RoleId == _role!.Id && e.ServerId == _instance!.InstanceID).Add(Changed)
+    };
+
+    /// <summary>Of plugins, only those that this server uses.</summary>
+    private IEnumerable<Permission> Shown => Catalog.All.Where(p => p.OnServers
+        && (Permissions.All.Contains(p) || _instance!.Plugins.Any(used => p.Id.StartsWith(PermissionCatalog.PrefixOf(used.Id), StringComparison.Ordinal))));
+
+    protected override void OnInitialized() => Store.Changed += OnRulesChanged;
+
+    protected override async Task OnInitializedAsync() => await ServerPlugins.LearnPermissionsAsync();
+
+    protected override void OnParametersSet()
+    {
+        if (_loaded == (InstanceId, RoleId) && _role != null)
+            return;
+        _loaded = (InstanceId, RoleId);
+        _instance = Instances.GetInstanceByID(InstanceId);
+        Load();
+    }
+
+    private void Load()
+    {
+        _role = RoleId is { } id ? Store.Rules.Find(id) : Store.Rules.Ordered.FirstOrDefault(r => Store.IsBelow(Access.Caller, r) && !Store.Rules.Allows([r], Permissions.Administrator)) ?? Store.Rules.Ordered.Last();
+        _allow.Clear();
+        _deny.Clear();
+        if (_role == null || _instance == null)
+            return;
+        _allow.UnionWith(Saved?.Allow ?? []);
+        _deny.UnionWith(Saved?.Deny ?? []);
+    }
+
+    private void OnRulesChanged() => InvokeAsync(() =>
+    {
+        // What this person is changing stays.
+        if (!_edited)
+            Load();
+        StateHasChanged();
+    });
+
+    private bool _edited;
+
+    private string ChoiceOf(string permission) => _allow.Contains(permission) ? Allow : _deny.Contains(permission) ? Deny : Same;
+
+    private void Choose(string permission, string choice)
+    {
+        _allow.Remove(permission);
+        _deny.Remove(permission);
+        if (choice != Same)
+            (choice == Allow ? _allow : _deny).Add(permission);
+        _edited = HasChanges;
+    }
+
+    private void Clear()
+    {
+        _allow.Clear();
+        _deny.Clear();
+        _edited = HasChanges;
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        var problem = await Store.SaveExceptionAsync(Access.Caller, Changed);
+        _busy = false;
+        if (problem != null)
+        {
+            Snackbar.Add(problem, Severity.Error);
+            return;
+        }
+
+        _edited = false;
+        Load();
+        Snackbar.Add("Saved. It counts at once.", Severity.Success);
+    }
+
+    private async Task ConfirmLeavingAsync(LocationChangingContext context)
+    {
+        if (HasChanges && !await Dialogs.ConfirmAsync("Leave without saving?", "Your changes to this role on this server are lost.", "Leave", cancelText: "Stay"))
+            context.PreventNavigation();
+    }
+
+    public void Dispose() => Store.Changed -= OnRulesChanged;
+}

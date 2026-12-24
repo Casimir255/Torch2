@@ -1,4 +1,10 @@
 @inject ServerControl Control
+@inject MyAccess Access
+
+@if (!Access.Can(Permissions.StartStop, Server))
+{
+    return;
+}
 
 <MudIconButton Icon="@Icons.Material.Filled.PlayArrow" Size="Size.Small" Color="Color.Success" Disabled="@(!ServerControl.CanStart(Server.ServerStatus))"
                title="Start" aria-label="@($"Start {Server.Name}")" OnClick="@(() => Control.StartAsync(Server))" />

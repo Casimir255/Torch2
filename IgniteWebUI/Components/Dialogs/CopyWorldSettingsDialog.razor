@@ -4,6 +4,7 @@
 @using IgniteWebUI.Services.Worlds
 @using WorldValues = IgniteAPI.Games.WorldSettings
 @inject WorldSettingsCopier Copier
+@inject MyAccess Access
 
 @* Copies the saved settings of one world to other worlds of the same game, on any server. *@
 <MudDialog>
@@ -74,12 +75,12 @@
     private List<WorldCopyResult>? _results;
     private bool _busy;
 
-    protected override async Task OnInitializedAsync() => (_places, _problems) = await Copier.FindOthersAsync(Server, Source.World);
+    protected override async Task OnInitializedAsync() => (_places, _problems) = await Copier.FindOthersAsync(Access.Caller, Server, Source.World);
 
     private async Task CopyAsync()
     {
         _busy = true;
-        _results = await Copier.CopyAsync(Source, [.. _places!.Where(_chosen.Contains)]);
+        _results = await Copier.CopyAsync(Access.Caller, Source, [.. _places!.Where(_chosen.Contains)]);
         _busy = false;
     }
 }

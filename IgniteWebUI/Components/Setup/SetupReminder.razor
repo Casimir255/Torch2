@@ -1,4 +1,5 @@
 @inject SetupGuide Guide
+@inject MyAccess Access
 @inherits RefreshingComponent
 
 @* On the home page of a new website, until the guide is finished or skipped. *@
@@ -9,12 +10,18 @@
             <h2>Set up your first server</h2>
             <p>The guide takes you there step by step.</p>
         </div>
-        <MudButton Size="Size.Small" OnClick="Guide.Skip">Skip</MudButton>
+        <MudButton Size="Size.Small" OnClick="Skip">Skip</MudButton>
         <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" Href="/setup-guide">Continue</MudButton>
     </aside>
 }
 
 @code {
+    private void Skip()
+    {
+        if (Access.Check(Permissions.Administrator))
+            Guide.Skip();
+    }
+
     protected override void OnInitialized()
     {
         Guide.Changed += Refresh;

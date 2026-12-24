@@ -5,12 +5,13 @@
 @inject InstanceManager InstanceManager
 @inject MachineRegistry Machines
 @inject SetupGuide Guide
+@inject MyAccess Access
 @inject NavigationManager Navigation
 @inherits RefreshingComponent
 
 @{
     var currentPage = ServerPages.CurrentPage(Navigation.ToBaseRelativePath(Navigation.Uri));
-    var machines = InstanceManager.ActiveInstances.Values
+    var machines = Access.Servers
         .GroupBy(i => i.MachineId)
         .OrderBy(g => g.First().MachineName, StringComparer.OrdinalIgnoreCase)
         .ToList();
@@ -18,13 +19,16 @@
 
 <MudNavMenu>
     <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Home">Home</MudNavLink>
-    @if (Guide.IsUnfinished)
+    @if (Guide.IsUnfinished && Access.MayOpen(typeof(Pages.SetupGuidePage)))
     {
         <MudNavLink Href="/setup-guide" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Checklist">Setup guide</MudNavLink>
     }
 
-    <div class="nav-heading">Servers</div>
-    <MudNavLink Href="/instances" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dns">All servers</MudNavLink>
+    @if (Access.MayOpen(SitePages.AllServers.Page))
+    {
+        <div class="nav-heading">Servers</div>
+        <MudNavLink Href="@SitePages.AllServers.Path" Match="NavLinkMatch.All" Icon="@SitePages.AllServers.Icon">@SitePages.AllServers.Title</MudNavLink>
+    }
     @foreach (var machine in machines)
     {
         @* With one machine its name would only be noise. *@
@@ -35,7 +39,7 @@
         @foreach (var server in machine.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase))
         {
             <MudNavLink @key="server.InstanceID"
-                        Href="@ServerPages.Link(server.GetShortId(), Machines.FindGame(server.MachineId, server.GameId), currentPage)"
+                        Href="@ServerPages.Link(server.GetShortId(), Machines.FindGame(server.MachineId, server.GameId), currentPage, Access, server)"
                         Match="NavLinkMatch.Prefix"
                         Icon="@Icons.Material.Filled.Circle"
                         IconColor="@ServerStatusColors.Of(server.ServerStatus)"
@@ -45,17 +49,8 @@
         }
     }
 
-    <div class="nav-heading">Across servers</div>
-    <MudNavLink Href="/gamechat" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Chat">Chat</MudNavLink>
-    <MudNavLink Href="/players" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.People">Players</MudNavLink>
-    <MudNavLink Href="/logs" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Terminal">Logs</MudNavLink>
-    <MudNavLink Href="/mods" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Extension">Mod lists</MudNavLink>
-    <MudNavLink Href="/plugins" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Power">Plugins</MudNavLink>
-
-    <div class="nav-heading">Administration</div>
-    <MudNavLink Href="/machines" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Computer">Machines</MudNavLink>
-    <MudNavLink Href="/users" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Group">Users</MudNavLink>
-    <MudNavLink Href="/settings" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Settings">Website settings</MudNavLink>
+    @Section("Across servers", SitePages.AcrossServers)
+    @Section("Administration", SitePages.Administration)
 
     <div class="nav-version">Torch2 @ProgramVersion.Of(typeof(NavMenu).Assembly)</div>
 </MudNavMenu>
@@ -100,17 +95,31 @@
 </style>
 
 @code {
+    /// <summary>The pages that this person may open, under a heading.</summary>
+    private RenderFragment Section(string heading, IReadOnlyList<SitePage> pages) => @<text>
+        @if (pages.Where(p => Access.MayOpen(p.Page)).ToList() is { Count: > 0 } shown)
+        {
+            <div class="nav-heading">@heading</div>
+            @foreach (var page in shown)
+            {
+                <MudNavLink @key="page.Path" Href="@(page.Path)" Match="NavLinkMatch.Prefix" Icon="@(page.Icon)">@(page.Title)</MudNavLink>
+            }
+        }
+    </text>;
+
     protected override void OnInitialized()
     {
         InstanceManager.OnChange += OnServerChanged;
         Machines.Changed += Refresh;
         Guide.Changed += Refresh;
+        Access.Changed += Refresh;
         Navigation.LocationChanged += OnLocationChanged;
         OnRemoved(() =>
         {
             InstanceManager.OnChange -= OnServerChanged;
             Machines.Changed -= Refresh;
             Guide.Changed -= Refresh;
+            Access.Changed -= Refresh;
             Navigation.LocationChanged -= OnLocationChanged;
         });
     }

@@ -6,6 +6,7 @@ using IgniteAPI.Machines;
 using IgniteAPI.Models;
 using IgniteWebUI.Models;
 using IgniteWebUI.Models.Database;
+using IgniteWebUI.Services.Accounts;
 using IgniteWebUI.Services.Machines;
 using IgniteWebUI.Services.SQL;
 using Microsoft.EntityFrameworkCore;
@@ -34,15 +35,15 @@ namespace IgniteWebUI.Services.InstanceServices
         /// <summary>Asks a server again soon, because something was done with one of its players.</summary>
         public void AskAgain(string serverId) => _asked.TryRemove(serverId, out _);
 
-        /// <summary>Everyone who was ever seen, with the servers they were on. The latest server comes first.</summary>
-        public async Task<List<PlayerOverview>> GetAsync()
+        /// <summary>Everyone who was ever seen on these servers, with the ones they were on. The latest server comes first.</summary>
+        public async Task<List<PlayerOverview>> GetAsync(Func<string, bool> includes)
         {
             using var scope = scopes.CreateScope();
             var rows = await scope.ServiceProvider.GetRequiredService<AppDbContext>().KnownPlayers.AsNoTracking().ToListAsync();
             var online = _online.Where(o => IsRunning(o.Key)).ToDictionary(o => o.Key, o => o.Value);
 
             return rows
-                .Where(r => instances.ActiveInstances.ContainsKey(r.ServerId))
+                .Where(r => instances.ActiveInstances.ContainsKey(r.ServerId) && includes(r.ServerId))
                 .Select(r => new PlayerOnServer(r, instances.ActiveInstances.GetValueOrDefault(r.ServerId)?.Name ?? "", online.TryGetValue(r.ServerId, out var ids) && ids.Contains(r.PlayerId)))
                 // The same person can play different games. Only a shared profile says that it is the same person.
                 .GroupBy(p => p.Player.ProfileUrl ?? $"{p.Player.GameId}/{p.Player.PlayerId}")
@@ -148,7 +149,7 @@ namespace IgniteWebUI.Services.InstanceServices
         private async Task AskAsync(TorchInstance server)
         {
             var asked = new Asked(DateTime.UtcNow, server.PlayersOnline);
-            var result = await machines.ExecuteAsync(server.MachineId, MachineOperations.GetPlayers, server.InstanceID);
+            var result = await machines.ExecuteAsync(Caller.Website, server.MachineId, MachineOperations.GetPlayers, server.InstanceID);
             if (!result.Success)
             {
                 // Such as a world that is still loading. The next check asks again.

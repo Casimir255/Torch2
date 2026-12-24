@@ -159,7 +159,7 @@ public class InstanceLogServiceTests
             Timestamp = new DateTime(2025, 1, 1, 0, 0, 1, DateTimeKind.Utc)
         });
 
-        var all = _sut.GetAllHistory();
+        var all = _sut.GetAllHistory(_ => true);
 
         _output.WriteLine($"All history count: {all.Length}");
 

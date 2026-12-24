@@ -164,9 +164,17 @@ public static class HelpTexts
         "Check that the computer is on and has a network connection, and that IgniteManager.exe runs on it. It connects again by itself.";
 
     public const string Users =
-        "Every user can do everything on this website, so only add people you trust with all of it.\n" +
+        "Somebody without a role sees almost nothing. Give them one with Change roles. View as shows the website the way they see it.\n" +
+        "You can only change people below you, so nobody can take rights from the ones who gave them. The owner is above everyone.\n" +
         "A new password signs that user out everywhere.";
 
+    public const string Roles =
+        "Roles work like in Discord. The ones higher in the list are more powerful: people can only change roles and people below their own highest role, and can't give what they don't have.\n" +
+        "Everyone is the role that everybody has. To make a difference on one server, use the Access tab of that server.";
+    public const string Access =
+        "Each line first follows the role. The cross means never on this server, and the check mark means always on this server.\n" +
+        "When somebody has several roles with different exceptions, always wins over never. Exceptions of other roles win over those of Everyone.\n" +
+        "Without View server, nothing else counts, and the server doesn't show at all.";
     public const string Certificate =
         "A certificate proves to browsers that this website is really yours, so that the connection can be encrypted. You get one for a domain name you own, for example for free from Let's Encrypt.\n" +
         "You don't need this when you only use the website on its own computer. When you open it to the internet, you do.";

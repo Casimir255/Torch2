@@ -83,7 +83,7 @@ public sealed partial class WebsiteTests : IAsyncLifetime
 
     private async Task<int> CreateUserAsync()
     {
-        var (user, error) = await Get<AccountService>().CreateAsync("Garrison", Password);
+        var (user, error) = await Get<AccountService>().CreateAsync(Caller.Website, "Garrison", Password);
         Assert.Null(error);
         return user!.Id;
     }
@@ -205,7 +205,7 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         Assert.Contains("Create server", await browser.GetStringAsync("/setup-guide"));
 
         var machine = Get<MachineRegistry>().Machines.Single();
-        var result = await Get<MachineRegistry>().ExecuteAsync(machine.Id, MachineOperations.CreateServer, payload: new CreateServerRequest
+        var result = await Get<MachineRegistry>().ExecuteAsync(Caller.Website, machine.Id, MachineOperations.CreateServer, payload: new CreateServerRequest
         {
             GameId = "app:echo",
             Configuration = new() { Name = "First", Settings = new() { ["port"] = JsonSerializer.SerializeToElement(27016) } }
@@ -215,7 +215,7 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         Assert.Contains("Start server", await browser.GetStringAsync("/setup-guide"));
 
         var server = Get<InstanceManager>().ActiveInstances.Values.Single();
-        await Get<MachineRegistry>().ExecuteAsync(machine.Id, MachineOperations.StartServer, server.InstanceID);
+        await Get<MachineRegistry>().ExecuteAsync(Caller.Website, machine.Id, MachineOperations.StartServer, server.InstanceID);
         await WaitAsync(() => !Get<SetupGuide>().IsUnfinished, "the guide to end");
         Assert.Contains("Your server is running", await browser.GetStringAsync("/setup-guide"));
         Assert.DoesNotContain("href=\"/setup-guide\"", await browser.GetStringAsync("/"));
@@ -244,7 +244,7 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         await SignInAsync(browser, Password);
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/instances")).StatusCode);
 
-        await Get<AccountService>().ChangePasswordAsync(id, "another long password");
+        await Get<AccountService>().ChangePasswordAsync(Caller.Website, id, "another long password");
         Assert.Equal(HttpStatusCode.Redirect, (await browser.GetAsync("/instances")).StatusCode);
     }
 
@@ -291,12 +291,16 @@ public sealed partial class WebsiteTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task LastUser_CannotBeRemoved()
+    public async Task Owner_CannotBeRemoved()
     {
         var id = await CreateUserAsync();
-        Assert.NotNull(await Get<AccountService>().DeleteAsync(id));
-        await Get<AccountService>().CreateAsync("Second", Password);
-        Assert.Null(await Get<AccountService>().DeleteAsync(id));
+        Assert.NotNull(await Get<AccountService>().DeleteAsync(Caller.Website, id));
+        var second = (await Get<AccountService>().CreateAsync(Caller.Website, "Second", Password)).User!.Id;
+        Assert.NotNull(await Get<AccountService>().DeleteAsync(Caller.Website, id));
+
+        // Once somebody else is the owner, it is an account like any other.
+        Assert.Null(await Get<AccessService>().HandOverAsync(Caller.Website, second));
+        Assert.Null(await Get<AccountService>().DeleteAsync(Caller.Website, id));
     }
 
     [Fact]
@@ -428,7 +432,7 @@ public sealed partial class WebsiteTests : IAsyncLifetime
 
         async Task<OperationResult> Run(string operation, string server = "", object? payload = null)
         {
-            var result = await registry.ExecuteAsync(machine.Id, operation, server, payload);
+            var result = await registry.ExecuteAsync(Caller.Website, machine.Id, operation, server, payload);
             Assert.True(result.Success, result.Message);
             return result;
         }
@@ -466,7 +470,7 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         await WaitAsync(() => instances.GetInstanceByID(ids[0]) == null, "the first server to go");
 
         // Failures come back as text for the user.
-        var refused = await registry.ExecuteAsync(machine.Id, MachineOperations.DeleteServer, ids[1]);
+        var refused = await registry.ExecuteAsync(Caller.Website, machine.Id, MachineOperations.DeleteServer, ids[1]);
         Assert.False(refused.Success);
         Assert.Contains("Stop the server", refused.Message);
 
@@ -497,7 +501,7 @@ public sealed partial class WebsiteTests : IAsyncLifetime
 
         // No drive has this much space, so this also turns the warning on.
         var changed = new MachineSettings { Name = "Basement", KeepServersRunning = false, StopTimeoutSeconds = 300, LowDiskGigabytes = 100_000 };
-        var result = await registry.ExecuteAsync(machine, MachineOperations.SaveMachineSettings, payload: changed);
+        var result = await registry.ExecuteAsync(Caller.Website, machine, MachineOperations.SaveMachineSettings, payload: changed);
         Assert.True(result.Success, result.Message);
         await WaitAsync(() => registry.Find(machine)!.Info is { MachineName: "Basement", LowDiskFree: > 0 }, "the new name and the warning");
         await WaitAsync(() => Get<InstanceManager>().GetInstanceByID(server.Definition.Id)?.MachineName == "Basement", "the server's machine");
@@ -512,7 +516,7 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         Assert.Contains("Settings of Basement", settings);
         Assert.Contains("Manager version", settings);
 
-        await registry.ExecuteAsync(machine, MachineOperations.SaveMachineSettings, payload: new MachineSettings { LowDiskGigabytes = 0 });
+        await registry.ExecuteAsync(Caller.Website, machine, MachineOperations.SaveMachineSettings, payload: new MachineSettings { LowDiskGigabytes = 0 });
         await WaitAsync(() => registry.Find(machine)!.Info is { LowDiskFree: null } info && info.MachineName == Environment.MachineName, "the warning to end");
         await manager.StopAsync();
     }
@@ -531,8 +535,8 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         await WaitAsync(() => Get<InstanceManager>().GetInstanceByID(id) != null, "the server");
 
         var files = Get<LogFileService>();
-        var place = files.FindServer(id)!;
-        Assert.Empty((await files.ListAsync(place)).Files);
+        var place = files.FindServer(Caller.Website, id)!;
+        Assert.Empty((await files.ListAsync(Caller.Website, place)).Files);
 
         // Big enough to need several parts.
         var content = new byte[FilePart.MaxSize * 2 + 12345];
@@ -541,7 +545,7 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         Directory.CreateDirectory(Path.Combine(data, "Logs"));
         await File.WriteAllBytesAsync(Path.Combine(data, "Logs", "Keen-2026-01-01.log"), content);
         await File.WriteAllTextAsync(Path.Combine(data, "secret.log"), "secret");
-        var file = Assert.Single((await files.ListAsync(place)).Files);
+        var file = Assert.Single((await files.ListAsync(Caller.Website, place)).Files);
         Assert.Equal(content.Length, file.Size);
 
         await CreateUserAsync();
@@ -576,13 +580,13 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync(LogDownloads.DayLink(day.AddDays(5), id))).StatusCode);
 
         // The machine's own files and the website's can be asked for too.
-        Assert.Equal([LogPlaceKind.Server, LogPlaceKind.Machine, LogPlaceKind.Website], files.GetPlaces().Select(p => p.Kind));
-        foreach (var other in files.GetPlaces())
-            Assert.Null((await files.ListAsync(other)).Problem);
+        Assert.Equal([LogPlaceKind.Server, LogPlaceKind.Machine, LogPlaceKind.Website], files.GetPlaces(Caller.Website).Select(p => p.Kind));
+        foreach (var other in files.GetPlaces(Caller.Website))
+            Assert.Null((await files.ListAsync(Caller.Website, other)).Problem);
 
         await manager.StopAsync();
         await WaitAsync(() => Get<MachineRegistry>().Machines.Count == 0, "the manager to go");
-        Assert.StartsWith("The machine isn't connected.", (await files.ListAsync(place)).Problem);
+        Assert.StartsWith("The machine isn't connected.", (await files.ListAsync(Caller.Website, place)).Problem);
     }
 
     [Fact]
@@ -658,18 +662,18 @@ public sealed partial class WebsiteTests : IAsyncLifetime
             var content = new byte[size];
             new Random(1).NextBytes(content);
             var request = new PlaceFileRequest { Path = $"my file & {size}.dat" };
-            Assert.Null(await Get<MachineRegistry>().UploadAsync(server, new MemoryStream(content), request));
+            Assert.Null(await Get<MachineRegistry>().UploadAsync(Caller.Website, server, new MemoryStream(content), request));
             Assert.Equal(content, await File.ReadAllBytesAsync(Path.Combine(data, request.Path)));
         }
 
-        Assert.Contains("Programs", await Get<MachineRegistry>().UploadAsync(server, new MemoryStream([1]), new PlaceFileRequest { Path = "bad.dll" }));
+        Assert.Contains("Programs", await Get<MachineRegistry>().UploadAsync(Caller.Website, server, new MemoryStream([1]), new PlaceFileRequest { Path = "bad.dll" }));
 
         // The most text that can be edited, with letters that need more room on the way.
         var text = new string('é', FileText.MaxBytes / 2);
         await File.WriteAllTextAsync(Path.Combine(data, "big.txt"), "x");
-        var saved = await Get<MachineRegistry>().ExecuteAsync(server.MachineId, MachineOperations.SaveFile, id, new SaveFileRequest { Path = "big.txt", Text = text });
+        var saved = await Get<MachineRegistry>().ExecuteAsync(Caller.Website, server.MachineId, MachineOperations.SaveFile, id, new SaveFileRequest { Path = "big.txt", Text = text });
         Assert.True(saved.Success, saved.Message);
-        var opened = await Get<MachineRegistry>().ExecuteAsync(server.MachineId, MachineOperations.OpenFile, id, new FileRequest { Path = "big.txt" });
+        var opened = await Get<MachineRegistry>().ExecuteAsync(Caller.Website, server.MachineId, MachineOperations.OpenFile, id, new FileRequest { Path = "big.txt" });
         Assert.Equal(text, opened.Data!.Value.Deserialize<FileText>(MachineProtocol.JsonOptions)!.Text);
 
         await CreateUserAsync();
@@ -711,7 +715,7 @@ public sealed partial class WebsiteTests : IAsyncLifetime
     public async Task ModLists_WorkOnTheRealDatabase()
     {
         using var scope = _app.Services.CreateScope();
-        var lists = scope.ServiceProvider.GetRequiredService<IModsService>();
+        var lists = scope.ServiceProvider.GetRequiredService<ModsService>();
         var list = await lists.CreateFromModsAsync("With & mods", [new() { Id = "abc", Source = ModSources.ModIO }, new() { Id = "7", Source = ModSources.ModIO }]);
         Assert.Equal("7", Assert.Single(list.Mods).ModId);
 
@@ -740,13 +744,13 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         });
         await WaitAsync(() => instances.ActiveInstances.Count == 1, "the server");
 
-        var world = Assert.Single((await worlds.LoadAllAsync()).Worlds);
+        var world = Assert.Single((await worlds.LoadAllAsync(Caller.Website)).Worlds);
         Assert.Equal(("Earth", false, WorldModState.None), (world.Mods.World, world.Mods.Exists, WorldModsService.GetState(world.Mods, null)));
 
         var list = new ModListDto { Id = 4, Name = "Shared", Mods = [new() { ModId = "5", Source = ModSources.SteamWorkshop, Name = "Five" }] };
-        var result = await worlds.UseListAsync(world, list);
+        var result = await worlds.UseListAsync(Caller.Website, world, list);
         Assert.True(result.Success, result.Message);
-        world = Assert.Single((await worlds.LoadAllAsync()).Worlds);
+        world = Assert.Single((await worlds.LoadAllAsync(Caller.Website)).Worlds);
         Assert.True(world.Uses(list));
         Assert.Equal(WorldModState.Waiting, WorldModsService.GetState(world.Mods, list));
 
@@ -754,8 +758,8 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         Assert.Equal(WorldModState.ListChanged, WorldModsService.GetState(world.Mods, list));
         Assert.Equal(WorldModState.ListDeleted, WorldModsService.GetState(world.Mods, null));
 
-        Assert.True((await worlds.UseNoListAsync(world, removeMods: false)).Success);
-        Assert.False(Assert.Single((await worlds.LoadAllAsync()).Worlds).Uses(list));
+        Assert.True((await worlds.UseNoListAsync(Caller.Website, world, removeMods: false)).Success);
+        Assert.False(Assert.Single((await worlds.LoadAllAsync(Caller.Website)).Worlds).Uses(list));
         await manager.StopAsync();
     }
 
@@ -780,7 +784,7 @@ public sealed partial class WebsiteTests : IAsyncLifetime
 
         // What it depends on comes along, and the machine has both packages now.
         var plugins = Get<ServerPluginService>();
-        var result = await plugins.UseAsync(server, votes, required: true, autoUpdate: true);
+        var result = await plugins.UseAsync(Caller.Website, server, votes, required: true, autoUpdate: true);
         Assert.True(result.Success, result.Message);
         Assert.Equal(["Base", "Votes"], created.Definition.Plugins.Select(p => p.Id));
         Assert.Equal(2, Directory.GetFiles(Path.Combine(_folder, "manager", "Plugins"), "*.dll", SearchOption.AllDirectories).Length);
@@ -791,7 +795,7 @@ public sealed partial class WebsiteTests : IAsyncLifetime
         await WaitAsync(() => created.Definition.Plugins.Any(p => p is { Id: "Votes", Version: "1.10.0", Required: true }), "the automatic update");
 
         await WaitAsync(() => server.Plugins.Any(p => p.Version == "1.10.0"), "the report of the update");
-        Assert.True((await plugins.ChangeAsync(server, new() { Id = "Votes", Name = "Votes", Version = "1.10.0", Hash = library.Newest("Votes")!.Hash })).Success);
+        Assert.True((await plugins.ChangeAsync(Caller.Website, server, new() { Id = "Votes", Name = "Votes", Version = "1.10.0", Hash = library.Newest("Votes")!.Hash })).Success);
         await WaitAsync(() => !server.Plugins.Single(p => p.Id == "Votes").AutoUpdate, "the change");
         await library.AddAsync(PluginZip("Votes", "2.0.0", "Base"));
         await plugins.UpdateAutomaticallyAsync();

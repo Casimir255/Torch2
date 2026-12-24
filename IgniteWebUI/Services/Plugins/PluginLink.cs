@@ -2,6 +2,7 @@ using System.Text.Json;
 using IgniteAPI.Machines;
 using IgniteAPI.Plugins;
 using IgniteWebUI.Models;
+using IgniteWebUI.Services.Accounts;
 using IgniteWebUI.Services.Machines;
 
 namespace IgniteWebUI.Services.Plugins
@@ -14,9 +15,9 @@ namespace IgniteWebUI.Services.Plugins
         /// <summary>A server's id and what one of its plugins sent.</summary>
         public event Action<string, PluginMessage>? Received;
 
-        public async Task<JsonElement?> CallAsync(TorchInstance server, string pluginId, string name, object? payload)
+        public async Task<JsonElement?> CallAsync(Caller caller, TorchInstance server, string pluginId, string name, object? payload)
         {
-            var result = await machines.ExecuteAsync(server.MachineId, MachineOperations.CallPlugin, server.InstanceID, new PluginCall
+            var result = await machines.ExecuteAsync(caller, server.MachineId, MachineOperations.CallPlugin, server.InstanceID, new PluginCall
             {
                 PluginId = pluginId, Name = name, Payload = JsonSerializer.SerializeToElement(payload, MachineProtocol.JsonOptions)
             });

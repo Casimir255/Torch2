@@ -9,6 +9,9 @@ namespace IgniteWebUI.Models.Database
         /// <summary>Changes with the password. Logins made with an older stamp stop working.</summary>
         public string SecurityStamp { get; set; } = "";
 
+        /// <summary>One user may always do everything, so nobody can lock everybody out.</summary>
+        public bool IsOwner { get; set; }
+
         public DateTime CreatedAt { get; set; }
     }
 }
