@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using AngleSharp.Dom;
 using Bunit;
 using IgniteAPI.Games;
 using IgniteAPI.Machines;
@@ -118,35 +119,39 @@ public sealed class WorldSettingsPageTests : IAsyncLifetime
     private static string[] Labels(IRenderedComponent<InstanceWorldSettings> page) =>
         [.. page.FindComponents<SettingRow>().Select(r => r.Instance.Field.Label)];
 
-    private static void Group(IRenderedComponent<InstanceWorldSettings> page, string name) =>
-        page.FindAll(".groups button").Single(b => b.TextContent.Trim().StartsWith(name)).Click();
+    private static Task Group(IRenderedComponent<InstanceWorldSettings> page, string name) =>
+        Click(page, () => page.FindAll(".groups button").Single(b => b.TextContent.Trim().StartsWith(name)));
+
+    /// <summary>Finds and clicks in one go, so the page can't redraw in between, and returns once the click was handled.</summary>
+    private static Task Click(IRenderedComponent<InstanceWorldSettings> page, Func<IElement> button) =>
+        page.InvokeAsync(() => button().Click());
 
     [Fact]
     public async Task Page_ShowsGroupsSearchesAndSavesOnlyChanges()
     {
         var page = Open();
-        Assert.Equal(["Enable Oxygen", "Block limits", "Seed"], Labels(page));
+        page.WaitForAssertion(() => Assert.Equal(["Enable Oxygen", "Block limits", "Seed"], Labels(page)));
 
-        Group(page, "Changed from default");
-        Assert.Equal(["Max Players"], Labels(page));
-        Assert.Contains("Default: 4", page.Markup);
-        Assert.Contains("2 to 64", page.Markup);
+        await Group(page, "Changed from default");
+        page.WaitForAssertion(() => Assert.Equal(["Max Players"], Labels(page)));
+        page.WaitForAssertion(() => Assert.Contains("Default: 4", page.Markup));
+        page.WaitForAssertion(() => Assert.Contains("2 to 64", page.Markup));
 
         var search = page.FindComponents<MudTextField<string>>()[0];
         await page.InvokeAsync(() => search.Instance.ValueChanged.InvokeAsync("OXY enable"));
-        Assert.Equal(["Enable Oxygen"], Labels(page));
+        page.WaitForAssertion(() => Assert.Equal(["Enable Oxygen"], Labels(page)));
 
         // Choosing the old value again isn't a change.
         var row = page.FindComponent<SettingRow>().Instance;
         await page.InvokeAsync(() => row.ValueChanged.InvokeAsync(SettingValues.ToElement(false)));
-        Assert.Contains("1 unsaved change", page.Markup);
+        page.WaitForAssertion(() => Assert.Contains("1 unsaved change", page.Markup));
         await page.InvokeAsync(() => row.ValueChanged.InvokeAsync(SettingValues.ToElement(true)));
-        Assert.DoesNotContain("unsaved change", page.Markup);
+        page.WaitForAssertion(() => Assert.DoesNotContain("unsaved change", page.Markup));
 
-        Group(page, "Changed from default");
-        page.Find(".default button").Click();
-        Assert.Equal(["Max Players"], Labels(page));
-        page.FindAll(".save button").First(b => b.TextContent.Contains("Save")).Click();
+        await Group(page, "Changed from default");
+        await Click(page, () => page.Find(".default button"));
+        page.WaitForAssertion(() => Assert.Equal(["Max Players"], Labels(page)));
+        await Click(page, () => page.FindAll(".save button").First(b => b.TextContent.Contains("Save")));
         page.WaitForAssertion(() => Assert.DoesNotContain("unsaved change", page.Markup));
         var change = Assert.Single(_saved);
         Assert.Equal(("Earth & Moon", """{"MaxPlayers":4}"""), (change.World, JsonSerializer.Serialize(change.Settings)));
@@ -159,7 +164,7 @@ public sealed class WorldSettingsPageTests : IAsyncLifetime
         var upload = page.FindComponent<MudFileUpload<IBrowserFile>>();
         await page.InvokeAsync(() => upload.Instance.FilesChanged.InvokeAsync(new TextFile()));
         page.WaitForAssertion(() => Assert.Equal(["Enable Oxygen"], Labels(page)));
-        Assert.Contains("1 unsaved change", page.Markup);
+        page.WaitForAssertion(() => Assert.Contains("1 unsaved change", page.Markup));
         Assert.Empty(_saved);
     }
 
@@ -192,14 +197,14 @@ public sealed class WorldSettingsPageTests : IAsyncLifetime
     {
         var page = Open();
         var editor = page.FindComponent<NumberMapEditor>();
-        editor.FindAll("button").Last().Click();
-        Assert.Equal(2, editor.FindComponents<MudTextField<string>>().Count);
-        Assert.DoesNotContain("unsaved change", page.Markup);
+        await Click(page, () => editor.FindAll("button").Last());
+        page.WaitForAssertion(() => Assert.Equal(2, editor.FindComponents<MudTextField<string>>().Count));
+        page.WaitForAssertion(() => Assert.DoesNotContain("unsaved change", page.Markup));
 
         await page.InvokeAsync(() => editor.FindComponents<MudTextField<string>>()[1].Instance.ValueChanged.InvokeAsync("Welder"));
         await page.InvokeAsync(() => editor.FindComponents<MudNumericField<int?>>()[1].Instance.ValueChanged.InvokeAsync(9));
-        Assert.Contains("1 unsaved change", page.Markup);
-        Assert.Equal("""{"Drill":30,"Welder":9}""", editor.Instance.Value.ToString());
+        page.WaitForAssertion(() => Assert.Contains("1 unsaved change", page.Markup));
+        page.WaitForAssertion(() => Assert.Equal("""{"Drill":30,"Welder":9}""", editor.Instance.Value.ToString()));
     }
 
     [Theory]
