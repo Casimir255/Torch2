@@ -29,6 +29,7 @@ public sealed partial class WebsiteSettingsTests : IAsyncLifetime
     private const string Password = "correct horse battery";
 
     private readonly string _folder = Directory.CreateTempSubdirectory("ignite-website-").FullName;
+    private readonly List<string> _signers = [];
     private readonly List<WebApplication> _apps = [];
 
     private string Data => Path.Combine(_folder, "Data");
@@ -43,6 +44,17 @@ public sealed partial class WebsiteSettingsTests : IAsyncLifetime
             await app.DisposeAsync();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolder.Delete(_folder);
+        ForgetSigners();
+    }
+
+    private void ForgetSigners()
+    {
+        if (_signers.Count == 0)
+            return;
+        using var store = new X509Store(StoreName.CertificateAuthority, StoreLocation.CurrentUser);
+        store.Open(OpenFlags.ReadWrite);
+        foreach (var found in _signers.SelectMany(s => store.Certificates.Find(X509FindType.FindByThumbprint, s, false)))
+            store.Remove(found);
     }
 
     private IgniteWebUICfg Config(string? folder = null) => new() { filePath = Path.Combine(folder ?? _folder, "IgniteWebUI.yml"), Network = { UseHttpsRedirection = false } };
@@ -161,7 +173,7 @@ public sealed partial class WebsiteSettingsTests : IAsyncLifetime
         var request = new CertificateRequest($"CN={name}", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         var from = DateTimeOffset.UtcNow.AddDays(-100);
         var until = DateTimeOffset.UtcNow.AddDays(days);
-        if (name == "Signer")
+        if (name.StartsWith("Signer"))
         {
             request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
             return request.CreateSelfSigned(from, until.AddDays(1));
@@ -208,7 +220,9 @@ public sealed partial class WebsiteSettingsTests : IAsyncLifetime
     [Fact]
     public void Certificate_CanBeTextFilesInAnyOrder()
     {
-        using var signer = Certificate("Signer");
+        // Windows keeps signers in the user's certificates, and can't choose anymore after many with the same name.
+        using var signer = Certificate($"Signer {Guid.NewGuid():N}");
+        _signers.Add(signer.Thumbprint);
         using var own = Certificate(signer: signer);
         var chain = Text(own.ExportCertificatePem() + "\n" + signer.ExportCertificatePem());
         var store = new WebsiteCertificate(Data, NullLogger.Instance);
