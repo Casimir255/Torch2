@@ -60,10 +60,10 @@ await SaveAsync(page, "setup-other-computer");
 // Two machines with servers.
 await AddModListsAsync();
 await AddPluginsAsync();
-await app.Services.GetRequiredService<AccountService>().CreateAsync(Caller.Website, "Sam", Password);
 var nova = await ConnectAsync("Nova", MadeUp.Nova);
 var orion = await ConnectAsync("Orion", MadeUp.Orion);
 RecordHistory();
+await AddPeopleAsync();
 
 var server = $"/instances/{MadeUp.Main}";
 // Several at a time, because each page needs a moment.
@@ -137,7 +137,22 @@ await Task.WhenAll(
     OpenAsync("performance-disk", $"{server}/performance", Button("What makes up: Disk"), 700),
     OpenAsync("machine-settings", $"/machines/{nova.MachineId}/settings"),
     OpenAsync("add-machine", "/machines", Button("Add machine"), 700),
-    OpenAsync("users", "/users", height: 480),
+    OpenAsync("users", "/users", height: 560),
+    OpenAsync("roles", "/roles?role=3"),
+    OpenAsync("server-access", $"{server}/access?role=3"),
+    OpenAsync("history", "/history", height: 700),
+    OpenAsync("view-as-role", "/roles?role=2", async page =>
+    {
+        await Button("View as this role")(page);
+        await page.GetByText("You can look around").WaitForAsync();
+        await page.Locator("nav a[href*='/instances/']").First.ClickAsync();
+        await page.WaitForTimeoutAsync(1000);
+    }),
+    OpenAsync("no-role", "/roles?role=1", async page =>
+    {
+        await Button("View as this role")(page);
+        await page.GetByText("You can look around").WaitForAsync();
+    }, 560),
     OpenAsync("website-https-backup", "/settings", page => page.EvaluateAsync("scrollTo(0, document.body.scrollHeight)")),
     OpenAsync("home-light", "/", Button("Use light colours")));
 
@@ -229,6 +244,29 @@ async Task AddPluginsAsync()
 {
     foreach (var package in MadeUp.PluginPackages())
         await app.Services.GetRequiredService<PluginLibrary>().AddAsync(package);
+}
+
+// Some people with roles, and what they did.
+async Task AddPeopleAsync()
+{
+    var accounts = app.Services.GetRequiredService<AccountService>();
+    var access = app.Services.GetRequiredService<AccessService>();
+    var alex = access.Rules.People.Values.Single();
+    var owner = Caller.User(alex.Id, alex.Name);
+    var builder = new Role(0, "Builder", "#9b86ec", 1, false, false, [MadeUp.Snapshot(MadeUp.Nova[0]).Id], [Permissions.ViewServer, Permissions.ChangeWorldSettings, Permissions.ChooseMods]);
+    await access.SaveRoleAsync(owner, builder);
+    foreach (var (name, role) in new[] { ("Sam", "Administrator"), ("Robin", "Moderator"), ("Jules", "Builder"), ("Kim", "") })
+    {
+        var user = (await accounts.CreateAsync(owner, name, Password)).User!;
+        if (role.Length > 0)
+            await access.SetRolesAsync(owner, user.Id, [access.Rules.Roles.Single(r => r.Name == role).Id]);
+    }
+
+    var id = MadeUp.Snapshot(MadeUp.Nova[0]).Id;
+    await access.SaveExceptionAsync(owner, new RoleException(3, id, [Permissions.StartStop, PermissionCatalog.IdOf("ship-market", "remove")], [Permissions.BanPlayers]));
+    var history = app.Services.GetRequiredService<HistoryService>();
+    foreach (var (name, action) in new[] { ("Robin", "kicked the player Juniper"), ("Sam", "started a backup"), ("Jules", "changed the settings of the world Star System"), ("Robin", "restarted the server") })
+        await history.AddAsync(Caller.User(access.Rules.People.Values.Single(p => p.Name == name).Id, name), action, id);
 }
 
 async Task AddModListsAsync()

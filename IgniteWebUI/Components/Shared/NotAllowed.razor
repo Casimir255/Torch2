@@ -1,6 +1,6 @@
 @inject MyAccess Access
 
 <PageTitle>No access</PageTitle>
-<EmptyState Title="You can't open this page" Description="@($"Your roles don't include it. {Access.WhoCanHelp} can change that.")" Icon="@Icons.Material.Outlined.Lock">
+<EmptyState Title="You can't open this page" Description="@($"Your roles don't include it. Ask {Access.WhoCanHelp} if you need it.")" Icon="@Icons.Material.Outlined.Lock">
     <MudButton Variant="Variant.Outlined" Href="/">Go to the home page</MudButton>
 </EmptyState>

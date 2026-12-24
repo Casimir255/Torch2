@@ -1,4 +1,5 @@
 @inject MyAccess Access
+@implements IDisposable
 
 @* On every page while somebody looks at the website the way somebody else sees it. *@
 @if (Access.Preview is { } preview)
@@ -27,3 +28,11 @@
         flex: 1 1 240px;
     }
 </style>
+
+@code {
+    protected override void OnInitialized() => Access.Changed += Refresh;
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Access.Changed -= Refresh;
+}

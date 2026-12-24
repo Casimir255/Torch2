@@ -72,7 +72,7 @@ public sealed class MyAccess : IDisposable
     public bool HasRole => _access.HasRole(Caller);
 
     /// <summary>Who to ask for a role, for use in a sentence.</summary>
-    public string WhoCanHelp => _access.Rules.People.Values.FirstOrDefault(p => p.IsOwner) is { } owner && owner.Id != Caller.UserId ? owner.Name : "The owner";
+    public string WhoCanHelp => _access.Rules.People.Values.FirstOrDefault(p => p.IsOwner) is { } owner && owner.Id != Caller.UserId ? owner.Name : "the owner";
 
     /// <summary>Why this person can't change something, or null.</summary>
     public string? Refuse(string permission, string? serverId = null) => _access.Refuse(Caller, permission, serverId);

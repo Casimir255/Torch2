@@ -185,7 +185,10 @@ public sealed class AccessPagesTests : IAsyncLifetime
     public async Task Preview_ShowsWhatARoleAllowsAndChangesNothing()
     {
         await SignInAsOwnerAsync();
+        var banner = _browser.Render<IgniteWebUI.Components.Shared.PreviewBanner>();
+        Assert.DoesNotContain("Viewer", banner.Markup);
         Mine.Show(new Preview("Viewer", null, Viewer));
+        banner.WaitForAssertion(() => Assert.Contains("This is what <b>Viewer</b> allows", banner.Markup));
         Assert.False(Mine.MayOpen(typeof(Users)));
         Assert.True(Mine.CanView(Mine.Servers.Single()));
         Assert.Equal(AccessService.OnlyLooking, await Store.DeleteRoleAsync(Mine.Caller, Moderator));

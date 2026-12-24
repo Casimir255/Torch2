@@ -52,8 +52,10 @@
                 else
                 {
                     <div class="d-flex flex-wrap align-center" style="gap: 12px 24px">
-                        <MudTextField Value="_role.Name" ValueChanged="@((string v) => Change(_role with { Name = v ?? "" }))" Label="Name" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                      MaxLength="50" Immediate="true" Disabled="!MayChange" Style="flex: 1 1 220px" />
+                        <div style="flex: 1 1 220px">
+                            <MudTextField Value="_role.Name" ValueChanged="@((string v) => Change(_role with { Name = v ?? "" }))" Label="Name" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                          MaxLength="50" Immediate="true" Disabled="!MayChange" />
+                        </div>
                         <div class="role-colors" role="group" aria-label="Colour">
                             @foreach (var (color, name) in Colors)
                             {
