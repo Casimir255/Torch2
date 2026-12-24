@@ -47,6 +47,7 @@ Passwords and tokens are copied, but never shown.
 ## What doesn't
 
 - The automatic saves that the game keeps in each world's `Backup` folder. Torch2 makes [its own backups](Backups).
+- Folders in `Saves` without a `Sandbox.sbc`, because the game can't load those. The window names each one that isn't empty and says why.
 - Logs, downloaded mods and Torch's windows. The game downloads the mods again.
 - Extra DLLs that the game's own settings load. The window tells you when there are any.
 

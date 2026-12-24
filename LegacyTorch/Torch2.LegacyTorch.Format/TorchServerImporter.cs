@@ -105,7 +105,13 @@ namespace Torch2.LegacyTorch
         private static void ReadWorlds(ImportSource source, XElement? game)
         {
             var saves = Path.Combine(source.DataFolder, "Saves");
-            var folders = (Directory.Exists(saves) ? Directory.GetDirectories(saves) : Array.Empty<string>()).Where(SE1ServerFolder.IsWorld).ToList();
+            var saved = Directory.Exists(saves) ? Directory.GetDirectories(saves).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToArray() : Array.Empty<string>();
+            var folders = saved.Where(SE1ServerFolder.IsWorld).ToList();
+            foreach (var folder in saved.Except(folders))
+            {
+                if (WhyNoWorld(folder) is { } reason)
+                    source.Notes.Add(new() { Text = $"The folder {Path.GetFileName(folder)} in Saves isn't in the list of worlds. {reason}" });
+            }
 
             var active = Text(game, "LoadWorld").TrimEnd('\\', '/');
             if (active.Length > 0 && active.IndexOfAny(Path.GetInvalidPathChars()) < 0 && !IsOnNetwork(active))
@@ -115,6 +121,8 @@ namespace Torch2.LegacyTorch
                 var known = folders.FirstOrDefault(f => Path.GetFileName(f).Equals(name, StringComparison.OrdinalIgnoreCase));
                 if (known == null && Path.IsPathRooted(active) && SE1ServerFolder.IsWorld(active))
                     folders.Add(known = active);
+                if (known == null)
+                    source.Notes.Add(new() { Text = $"The old server is set to load the world {name}, but that world wasn't found." });
                 active = known ?? "";
             }
             else
@@ -133,6 +141,28 @@ namespace Torch2.LegacyTorch
                 IsActive = folder == active,
                 Without = { "Backup", ".new" } // The game's own old saves, and one that it didn't finish.
             }));
+        }
+
+        /// <summary>Somebody could miss a world that is only broken or in another place. Null for an empty folder.</summary>
+        private static string? WhyNoWorld(string folder)
+        {
+            try
+            {
+                if (!Directory.EnumerateFileSystemEntries(folder).Any())
+                    return null;
+                var backup = Path.Combine(folder, "Backup");
+                if (Directory.Exists(backup) && Directory.GetDirectories(backup).Any(SE1ServerFolder.IsWorld))
+                    return "Its Sandbox.sbc is missing, but there are older saves in its Backup folder. To import one, copy it into Saves and look again.";
+                if (Directory.GetDirectories(folder).Where(SE1ServerFolder.IsWorld).Select(Path.GetFileName).ToList() is { Count: > 0 } inside)
+                    return $"It has worlds inside: {string.Join(", ", inside)}. To import them, copy them into Saves and look again.";
+                return Directory.EnumerateFiles(folder, "*.sbs").Any()
+                    ? "It has parts of a world, but the file Sandbox.sbc is missing."
+                    : "It has no Sandbox.sbc, the file that makes it a world.";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return "Torch2 can't read it.";
+            }
         }
 
         private static void ReadFiles(ImportSource source, CancellationToken ct)
