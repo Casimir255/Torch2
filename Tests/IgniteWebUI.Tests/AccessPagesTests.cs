@@ -217,7 +217,7 @@ public sealed class AccessPagesTests : IAsyncLifetime
         var id = await SignInAsAsync("Vic", Viewer);
         var catalog = _app.Services.GetRequiredService<PermissionCatalog>();
         catalog.Learn(new PluginStatus { Choice = new() { Id = "votes", Name = "Votes" }, Permissions = [new() { Id = "reset", Name = "Reset votes", Careful = "Gone for good" }] });
-        var reset = Assert.Single(catalog.All, p => p.Group == "Votes");
+        var reset = Assert.Single(catalog.All, p => p.Group == "Plugin: Votes");
         Assert.True(reset.OnServers);
 
         var vic = Caller.User(id, "Vic");

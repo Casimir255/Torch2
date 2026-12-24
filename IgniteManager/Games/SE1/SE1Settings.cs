@@ -59,7 +59,7 @@ internal static class SE1Settings
 
         Field("Advanced", "IP", "Network address", SettingType.Text, "The address of the machine that the server listens on. 0.0.0.0 means all of them", "0.0.0.0"),
         Field("Advanced", "AutodetectDependencies", "Add mods that other mods need", true),
-        Field("Advanced", "Plugins", "The game's own plugins", SettingType.MultilineText, "One path to a DLL per line. Torch2 plugins don't go here, they are on the Plugins page")
+        LoadsPrograms(Field("Advanced", "Plugins", "The game's own plugins", SettingType.MultilineText, "One path to a DLL per line. Torch2 plugins don't go here, they are on the Plugins page"))
     ];
 
     public static Dictionary<string, JsonElement> Read(SE1ServerFolder folder)
@@ -168,6 +168,12 @@ internal static class SE1Settings
     private static string[] Lines(JsonElement value) => value.ValueKind == JsonValueKind.String
         ? value.GetString()!.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
         : [];
+
+    private static SettingField LoadsPrograms(SettingField field)
+    {
+        field.LoadsPrograms = true;
+        return field;
+    }
 
     private static SettingField Field(
         string group, string key, string label, SettingType type, string description = "", string? standard = null) => new()

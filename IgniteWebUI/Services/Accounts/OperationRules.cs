@@ -18,10 +18,18 @@ public sealed record OperationRule(IReadOnlyList<string> Permissions, string? Do
 
 public static class OperationRules
 {
+    // Managers from before SettingField.LoadsPrograms don't say it about this one.
+    private const string PluginsOfTheGame = "Plugins";
+
+    /// <summary>Whether a setting can only be changed with another permission than the settings themselves need.</summary>
+    public static bool MayChange(SettingField field, Func<string, bool> can) =>
+        field.LoadsPrograms || field.Key == PluginsOfTheGame ? can(Permissions.ManagePlugins) : field.Type != SettingType.World || can(Permissions.ManageWorlds);
+
     /// <summary>The rule of an operation. One that isn't known here needs an administrator, so nothing new is open by accident.</summary>
     public static OperationRule Of(string operation, string serverId, object? payload, GameDescriptor? game) => operation switch
     {
-        MachineOperations.CreateServer => new(Permissions.CreateServers, $"created the server {(payload as CreateServerRequest)?.Configuration.Name}"),
+        MachineOperations.CreateServer => OfSettings(Permissions.CreateServers, (payload as CreateServerRequest)?.Configuration, game, isNew: true,
+            $"created the server {(payload as CreateServerRequest)?.Configuration.Name}"),
         MachineOperations.DeleteServer => payload is DeleteServerRequest { DeleteBackups: true }
             ? new([Permissions.DeleteServer, Permissions.DeleteBackups], "deleted the server and its backups")
             : new(Permissions.DeleteServer, "deleted the server"),
@@ -32,7 +40,7 @@ public static class OperationRules
         MachineOperations.KillServer => new(Permissions.ForceStop, "force stopped the server"),
 
         MachineOperations.GetSettings => new(Permissions.ChangeSettings),
-        MachineOperations.SaveSettings => new(Permissions.ChangeSettings, "changed the server settings"),
+        MachineOperations.SaveSettings => OfSettings(Permissions.ChangeSettings, payload as ServerConfiguration, game, isNew: false, "changed the server settings"),
         MachineOperations.InvokeFeature => OfFeature(payload as FeatureRequest, game),
 
         MachineOperations.GetWorlds => new(Permissions.ViewServer),
@@ -74,7 +82,10 @@ public static class OperationRules
         MachineOperations.OpenBackupAsWorld => new(Permissions.RestoreBackups, $"opened the backup {(payload as BackupRequest)?.BackupId} as a new world"),
         MachineOperations.DismissUndo => new(Permissions.RestoreBackups) { ChangesSomething = true },
         MachineOperations.DeleteBackup => new(Permissions.DeleteBackups, $"deleted the backup {(payload as BackupRequest)?.BackupId}"),
-        MachineOperations.SaveBackupOptions => new(Permissions.DeleteBackups, "changed how backups are kept"),
+        // Whoever chooses the second folder gets a copy of every world there.
+        MachineOperations.SaveBackupOptions => payload is BackupOptions { KeepSecondFolder: true }
+            ? new(Permissions.DeleteBackups, "changed how backups are kept")
+            : new([Permissions.DeleteBackups, Permissions.DownloadBackups], "changed how backups are kept and where they are copied"),
         // Read in pieces. The first one is the download.
         MachineOperations.ReadBackup => new(Permissions.DownloadBackups),
 
@@ -122,9 +133,32 @@ public static class OperationRules
             (WellKnownFeatures.Players, "ban") => $"banned the player {Input(PlayerInput.Player)}",
             (WellKnownFeatures.Players, "unban") => $"unbanned the player {Input(PlayerInput.Player)}",
             (WellKnownFeatures.Players, "rank") => $"changed the rank of the player {Input(PlayerInput.Player)} to {Input(PlayerInput.Rank)}",
-            (WellKnownFeatures.Console, _) => $"ran the command {Input("text")}",
+            (WellKnownFeatures.Console, _) => $"ran the command {CommandName(Input("text"))}",
             _ => $"used {game?.Features.FirstOrDefault(f => f.Id == request.Feature)?.Actions.FirstOrDefault(a => a.Id == request.Action)?.Name ?? request.Action}"
         });
+    }
+
+    /// <summary>Some settings are another permission's job, so a change of those needs that one too.</summary>
+    private static OperationRule OfSettings(string permission, ServerConfiguration? configuration, GameDescriptor? game, bool isNew, string done)
+    {
+        List<string> needed = [permission];
+        foreach (var key in configuration?.Settings.Keys ?? Enumerable.Empty<string>())
+        {
+            var field = game?.Settings.FirstOrDefault(f => f.Key == key);
+            if (field?.LoadsPrograms == true || key == PluginsOfTheGame)
+                needed.Add(Permissions.ManagePlugins);
+            else if (!isNew && field?.Type == SettingType.World)
+                needed.Add(Permissions.ManageWorlds);
+        }
+
+        return new([.. needed.Distinct()], done);
+    }
+
+    // What comes after the name can be a password, and more people can read the history than use the console.
+    private static string CommandName(string? text)
+    {
+        var parts = (text ?? "").Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length == 0 ? "" : parts.Length == 1 ? parts[0] : parts[0] + " ...";
     }
 
     // A folder on the machine can hold any program, so it needs what adding a plugin to the website needs.

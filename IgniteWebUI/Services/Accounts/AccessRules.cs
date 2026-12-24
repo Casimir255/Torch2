@@ -137,6 +137,23 @@ public sealed record AccessRules(ImmutableList<Role> Roles, ImmutableList<RoleEx
         return null;
     }
 
+    /// <summary>Finds something this change takes from somebody who isn't below the person who makes it, or returns null.</summary>
+    public (string Permission, Person From)? FindTaken(AccessRules after, Person actor, IReadOnlyCollection<string> servers)
+    {
+        if (IsFull(actor))
+            return null;
+
+        var known = Permissions.All.Select(p => p.Id).Concat(Roles.SelectMany(r => r.Permissions)).Concat(Exceptions.SelectMany(e => e.Allow)).ToHashSet();
+        foreach (var person in People.Values.Where(p => p.Id != actor.Id && RankOf(p) >= RankOf(actor)))
+        {
+            var left = after.People.TryGetValue(person.Id, out var changed) ? after.Everything(changed, known, servers) : [];
+            if (Everything(person, known, servers).Except(left).FirstOrDefault() is { Permission: not null } taken)
+                return (taken.Permission, person);
+        }
+
+        return null;
+    }
+
     /// <summary>Finds something that a person may do and another may not, or returns null.</summary>
     public string? FindMissing(Person actor, Person other, IReadOnlyCollection<string> servers)
     {

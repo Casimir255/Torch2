@@ -55,7 +55,7 @@ public static class Permissions
         new(ViewServer, "General", "View server", "See the server, its state, worlds, mods, plugins and performance"),
         new(StartStop, "General", "Start and stop", "Start, stop, restart, and open for setup"),
         new(ForceStop, "General", "Force stop", "End a stuck server without saving", "Can lose progress"),
-        new(ChangeSettings, "General", "Change server settings", "Name, notes, restart times and the game's settings", "Includes who is an admin in the game"),
+        new(ChangeSettings, "General", "Change server settings", "Name, notes, restart times and the game's settings. The game's own plugins also need Manage plugin library, and the world needs Manage worlds", "Includes who is an admin in the game"),
         new(ChangeDashboard, "General", "Change the dashboard", "Move, add and remove the widgets everyone sees"),
         new(ViewHistory, "General", "View history", "See who did what on this server"),
         new(DeleteServer, "General", "Delete server", "Its backups only go too with Delete backups", "Can't be undone"),
@@ -75,8 +75,8 @@ public static class Permissions
 
         new(MakeBackups, "Backups", "Make backups", "Make a backup now, and mark one to keep"),
         new(RestoreBackups, "Backups", "Restore backups", "Go back to a backup, or open it as a new world", "Replaces the world"),
-        new(DownloadBackups, "Backups", "Download backups", "Save a backup as a zip file", "The whole world leaves the machine"),
-        new(DeleteBackups, "Backups", "Delete backups", "Delete backups and change how many are kept", "Can't be undone"),
+        new(DownloadBackups, "Backups", "Download backups", "Save a backup as a zip file, and with Delete backups choose the second folder", "The whole world leaves the machine"),
+        new(DeleteBackups, "Backups", "Delete backups", "Delete backups and change how many are kept. The second backup folder also needs Download backups", "Can't be undone"),
 
         new(ReadFiles, "Files", "Read files", "Open and download the server's files", "Some hold passwords"),
         new(ChangeFiles, "Files", "Change files", "Edit, upload, rename, delete and undo", "Almost full control of the server"),
@@ -88,11 +88,11 @@ public static class Permissions
         new(Administrator, WebsiteGroup, "Administrator", "Everything, on every server, now and after updates", "Full control", OnServers: false),
         new(CreateServers, WebsiteGroup, "Create servers", "Add a new server on any machine", OnServers: false),
         new(ManageModLists, WebsiteGroup, "Manage mod lists", "Create, edit, merge and delete the shared lists", OnServers: false),
-        new(ManagePlugins, WebsiteGroup, "Manage plugin library", "Upload plugins, add one from a folder, and turn on website parts", "Full control, because plugins are programs", OnServers: false),
+        new(ManagePlugins, WebsiteGroup, "Manage plugin library", "Upload plugins, add one from a folder, change the game's own ones, and turn on website parts", "Full control, because plugins are programs", OnServers: false),
         new(ViewMachines, WebsiteGroup, "View machines", "Machines, their performance, and the logs of managers and the website", OnServers: false),
-        new(ManageMachines, WebsiteGroup, "Manage machines", "Add and remove machines, their settings and add-ons", "Can cut off all their servers", OnServers: false),
+        new(ManageMachines, WebsiteGroup, "Manage machines", "Add and remove machines, their settings and add-ons", "Can cut off all their servers, or connect a machine that isn't yours", OnServers: false),
         new(ManageUsers, WebsiteGroup, "Manage users", "Add and remove people, set new passwords, sign people out", "Only people below them", OnServers: false),
-        new(ManageRoles, WebsiteGroup, "Manage roles", "Edit and give roles, and make exceptions on servers", "Only roles below theirs", OnServers: false),
+        new(ManageRoles, WebsiteGroup, "Manage roles", "Edit and give roles, and make exceptions on servers", "Only roles below theirs, and they can't take anything from people above them", OnServers: false),
         new(WebsiteSettings, WebsiteGroup, "Website settings", "Name, colours, home page, time to stay signed in, logs and HTTPS", "Can make the website unreachable", OnServers: false),
         new(WebsiteBackups, WebsiteGroup, "Website backups", "Download a copy of the website's data", "Full control, because it has everyone's scrambled passwords", OnServers: false)
     ];

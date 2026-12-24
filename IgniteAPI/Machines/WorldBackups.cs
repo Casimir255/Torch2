@@ -56,6 +56,9 @@ namespace IgniteAPI.Machines
         /// <summary>A folder on the server's machine that gets a copy of every backup, or empty for none.</summary>
         public string SecondFolder { get; set; } = "";
 
+        /// <summary>Set when somebody changes only the other options. The second folder then stays what it is, whatever is sent for it.</summary>
+        public bool KeepSecondFolder { get; set; }
+
         public static int UsualInterval(BackupHistory history) => history == BackupHistory.Light ? 180 : 60;
     }
 

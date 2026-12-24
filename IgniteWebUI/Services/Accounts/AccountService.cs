@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using IgniteWebUI.Models.Database;
 using IgniteWebUI.Services.SQL;
 using Microsoft.AspNetCore.Identity;
@@ -6,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace IgniteWebUI.Services.Accounts
 {
     /// <summary>The people who can sign in to the website.</summary>
-    public class AccountService(IServiceScopeFactory scopes, AccessService access, HistoryService history)
+    public class AccountService(IServiceScopeFactory scopes, AccessService access, HistoryService history, TimeProvider clock)
     {
         public const int MinimumPasswordLength = 10;
 
@@ -14,6 +15,13 @@ namespace IgniteWebUI.Services.Accounts
 
         // Checked when the name is unknown, so the time it takes doesn't show which names exist.
         private static readonly string UnknownUserHash = Hasher.HashPassword(new User(), Guid.NewGuid().ToString());
+
+        // One entry per person in a while, so guessing can't fill the history.
+        private static readonly TimeSpan WrongPasswordPause = TimeSpan.FromMinutes(5);
+        private readonly ConcurrentDictionary<int, DateTimeOffset> _wrongPasswords = new();
+
+        /// <summary>Raised when the logins of a user stop counting, with their id.</summary>
+        public event Action<int>? LoginsEnded;
 
         public async Task<bool> AnyAsync()
         {
@@ -39,7 +47,17 @@ namespace IgniteWebUI.Services.Accounts
             using var scope = scopes.CreateScope();
             var user = await Database(scope).Users.AsNoTracking().FirstOrDefaultAsync(u => u.Name == name.Trim());
             var result = Hasher.VerifyHashedPassword(user ?? new User(), user?.PasswordHash ?? UnknownUserHash, password);
-            return result == PasswordVerificationResult.Failed ? null : user;
+            if (result != PasswordVerificationResult.Failed)
+                return user;
+
+            // Not for unknown names, because people sometimes type their password there.
+            if (user != null && (!_wrongPasswords.TryGetValue(user.Id, out var last) || clock.GetUtcNow() - last > WrongPasswordPause))
+            {
+                _wrongPasswords[user.Id] = clock.GetUtcNow();
+                await history.AddAsync(Caller.User(user.Id, user.Name), "entered a wrong password, or somebody else did with this name");
+            }
+
+            return null;
         }
 
         /// <summary>Adds a user, or returns why it can't. The first one becomes the owner. Later ones have no roles yet.</summary>
@@ -77,7 +95,8 @@ namespace IgniteWebUI.Services.Accounts
         }
 
         /// <summary>Sets a new password, which signs the user out everywhere. Returns why when it can't.</summary>
-        public async Task<string?> ChangePasswordAsync(Caller caller, int id, string password)
+        /// <param name="current">The password until now. Only needed for one's own, so nobody can take over a computer that was left alone.</param>
+        public async Task<string?> ChangePasswordAsync(Caller caller, int id, string password, string? current = null)
         {
             if (access.RefuseAccount(caller, id, withLogin: true) is { } refused)
                 return refused;
@@ -88,9 +107,12 @@ namespace IgniteWebUI.Services.Accounts
             var database = Database(scope);
             if (await database.Users.FindAsync(id) is not { } user)
                 return "That user no longer exists.";
+            if (caller.UserId == id && await VerifyAsync(user.Name, current ?? "") == null)
+                return "Your current password isn't right.";
 
             SetPassword(user, password);
             await database.SaveChangesAsync();
+            LoginsEnded?.Invoke(id);
             await history.AddAsync(caller, caller.UserId == id ? "changed their own password" : $"set a new password for {user.Name}");
             return null;
         }
@@ -105,6 +127,7 @@ namespace IgniteWebUI.Services.Accounts
 
             using var scope = scopes.CreateScope();
             await Database(scope).Users.Where(u => u.Id == id).ExecuteUpdateAsync(u => u.SetProperty(x => x.SecurityStamp, NewStamp()));
+            LoginsEnded?.Invoke(id);
             await history.AddAsync(caller, $"signed {NameOf(id)} out everywhere");
             return null;
         }
@@ -129,7 +152,11 @@ namespace IgniteWebUI.Services.Accounts
             });
 
             if (problem == null)
+            {
+                LoginsEnded?.Invoke(id);
                 await history.AddAsync(caller, $"removed the user {name}");
+            }
+
             return problem;
         }
 

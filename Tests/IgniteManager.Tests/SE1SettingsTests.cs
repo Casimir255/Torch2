@@ -50,6 +50,10 @@ public sealed class SE1SettingsTests : IAsyncDisposable
     }
 
     [Fact]
+    public void SettingsThatLoadPrograms_SaySo() =>
+        Assert.Equal(["Plugins"], _env.Supervisor.Games.Single(g => g.Id == "se1").Settings.Where(f => f.LoadsPrograms).Select(f => f.Key));
+
+    [Fact]
     public void EverySettingIsInAKnownGroup()
     {
         var fields = _env.Supervisor.Games.Single(g => g.Id == "se1").Settings;
