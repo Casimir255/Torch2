@@ -4,6 +4,7 @@ using IgniteAPI.DTOs.Chat;
 using IgniteAPI.DTOs.Instances;
 using IgniteAPI.DTOs.Logs;
 using IgniteAPI.Games;
+using IgniteAPI.Imports;
 using IgniteAPI.Machines;
 using IgniteAPI.Models;
 using IgniteAPI.Models.Configs;
@@ -47,6 +48,7 @@ internal static class MadeUp
         var game = new SE1GameModule(new ManagerConfig(), null!, null!, null!).Descriptor;
         game.IsAvailable = true;
         game.UnavailableReason = null;
+        game.Imports = [new() { Id = "torch", Name = "Torch", FolderHint = "The one with Torch.Server.exe, or a folder with several of those" }];
         return game;
     }
 
@@ -103,6 +105,7 @@ internal static class MadeUp
             MachineOperations.GetPluginSettings => OperationResult.Ok(PluginSettings()),
             MachineOperations.OpenPluginPage => OperationResult.Ok(PluginPage()),
             MachineOperations.InvokeFeature => OperationResult.Ok("Done"),
+            ImportOperations.Look => OperationResult.Ok(new ImportLook { Preview = Import() }),
             _ => OperationResult.Fail("This isn't part of the pictures.")
         };
     }
@@ -281,6 +284,29 @@ internal static class MadeUp
             Description = "Lets Space Engineers servers run plugins that were made for the old Torch."
         }
     ];
+
+    private static ImportPreview Import() => new()
+    {
+        Folder = @"C:\Torch", DataFolder = @"C:\Torch\Instance", Name = "Asteroid Outpost", FreeSpace = 640 * GB, GameId = "se1", AddOn = "torch",
+        Worlds =
+        [
+            new() { Name = "Asteroid Belt", Size = 412 * MB, IsActive = true, SavedUtc = Now },
+            new() { Name = "Old Season", Size = 268 * MB, SavedUtc = Now.AddDays(-90) }
+        ],
+        Settings = ["Port 27016", "Server password", "3 administrators", "12 banned players", "Starts with the machine", "Restarts after a crash"],
+        Plugins =
+        [
+            new() { Id = "torch-1", Name = "Essentials", Version = "1.7.7", IsActive = true },
+            new() { Id = "torch-2", Name = "Quantum Hangar", Version = "3.2.73", IsActive = true }
+        ],
+        Files =
+        [
+            new() { Name = "Essentials.cfg", Size = 6200 },
+            new() { Name = "QuantumHangar", Size = 38 * MB },
+            new() { Name = "QuantumHangar.cfg", Size = 4100, NamesOldFolder = true },
+            new() { Name = "ranks.json", Size = 1900 }
+        ]
+    };
 
     private static FolderListing Files() => new()
     {

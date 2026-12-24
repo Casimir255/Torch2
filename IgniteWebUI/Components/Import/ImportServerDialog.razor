@@ -215,7 +215,7 @@
             }
             @foreach (var world in preview.Worlds)
             {
-                @Choice(_worlds, world.Name, world.IsActive ? $"{world.Name} (runs now)" : world.Name, PerformanceText.PartSize(world.Size))
+                @Choice(_worlds, world.Name, world.IsActive ? $"{world.Name} (current world)" : world.Name, PerformanceText.PartSize(world.Size))
             }
 
             @if (preview.Settings.Count > 0)

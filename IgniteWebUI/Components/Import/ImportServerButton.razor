@@ -6,7 +6,7 @@
 @inject IDialogService Dialogs
 @inherits RefreshingComponent
 
-@* A button for each kind of server that a connected machine can import. Shows nothing when there is none. See Imports.md. *@
+@* A button for each kind of server that a connected machine can import. Shows nothing when there is none. *@
 @if (ServerImports.Needs.All(p => Access.Can(p)))
 {
     @foreach (var name in Machines.Machines.SelectMany(m => m.Info.Games).SelectMany(g => g.Imports).DistinctBy(i => i.Id))
