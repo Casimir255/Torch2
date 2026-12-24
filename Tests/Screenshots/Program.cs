@@ -86,6 +86,18 @@ await Task.WhenAll(
     OpenAsync("website-settings", "/settings"),
     OpenAsync("dashboard-edit", "/", page => page.GetByRole(AriaRole.Button, new() { Name = "Edit", Exact = true }).ClickAsync()),
     OpenAsync("create-server", "/instances", page => page.GetByRole(AriaRole.Button, new() { Name = "New server" }).ClickAsync()),
+    OpenAsync("import-folder", "/instances", async page =>
+    {
+        await Button("Import from Torch")(page);
+        await page.GetByLabel("Torch folder on").FillAsync(@"C:\Torch");
+    }, height: 640),
+    OpenAsync("import-overview", "/instances", async page =>
+    {
+        await Button("Import from Torch")(page);
+        await page.GetByLabel("Torch folder on").FillAsync(@"C:\Torch");
+        await Button("Next")(page);
+        await page.GetByText("Settings that come along").WaitForAsync();
+    }, height: 1040),
     OpenAsync("add-ons", "/machines", async page =>
     {
         await page.GetByRole(AriaRole.Button, new() { Name = "More for Nova" }).ClickAsync();

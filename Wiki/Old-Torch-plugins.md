@@ -2,6 +2,8 @@
 
 Torch2 can run many plugins that were made for the old Torch, without changing them. This is an add-on that you install once on each machine.
 
+To bring over a whole server with its worlds and plugins, see [Moving from Torch](Moving-from-Torch).
+
 ![The add-ons of a machine](images/add-ons.png)
 
 ## Turn it on

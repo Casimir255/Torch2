@@ -105,6 +105,7 @@ namespace IgniteWebUI
             builder.Services.AddSingleton<MachineRegistry>();
             builder.Services.AddSingleton<ServerEventDispatcher>();
             builder.Services.AddSingleton<LogFileService>();
+            builder.Services.AddSingleton<IgniteWebUI.Services.Import.ServerImports>();
             builder.Services.AddSignalR()
                 .AddHubOptions<MachineHub>(options => options.MaximumReceiveMessageSize = 4 * 1024 * 1024)
                 .AddJsonProtocol(options => MachineProtocol.Configure(options.PayloadSerializerOptions));

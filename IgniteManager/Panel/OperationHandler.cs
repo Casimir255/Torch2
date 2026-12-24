@@ -1,11 +1,13 @@
 using System.Text.Json;
 using IgniteAPI.Games;
+using IgniteAPI.Imports;
 using IgniteAPI.Machines;
 using IgniteAPI.Plugins;
 using IgniteManager.AddOns;
 using IgniteManager.Backups;
 using IgniteManager.Configs;
 using IgniteManager.Files;
+using IgniteManager.Imports;
 using IgniteManager.Performance;
 using IgniteManager.Servers;
 
@@ -17,7 +19,7 @@ namespace IgniteManager.Panel;
 /// </summary>
 public class OperationHandler(
     ServerSupervisor supervisor, ServerStore store, BackupService backups, ServerFiles files, PerformanceService performance,
-    MachineSettingsService machine, AddOnService addOns, ILogger<OperationHandler> logger)
+    MachineSettingsService machine, AddOnService addOns, ImportService imports, ILogger<OperationHandler> logger)
 {
     public async Task<OperationResult> HandleAsync(OperationRequest request, CancellationToken ct)
     {
@@ -247,6 +249,9 @@ public class OperationHandler(
             case MachineOperations.UndoFile:
                 files.Undo(supervisor.Get(request.ServerId), Payload<UndoFileRequest>(request));
                 return OperationResult.Ok();
+
+            case var import when import.StartsWith(ImportOperations.Prefix, StringComparison.Ordinal):
+                return await imports.HandleAsync(request, ct);
 
             default:
                 return OperationResult.Fail("This machine's manager is too old for that. Update it and try again.");

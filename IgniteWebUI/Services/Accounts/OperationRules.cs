@@ -98,6 +98,7 @@ public static class OperationRules
         MachineOperations.CancelFile => new(Permissions.ChangeFiles, $"cancelled the waiting change of the file {(payload as FileRequest)?.Path}"),
         MachineOperations.UndoFile => new(Permissions.ChangeFiles, "undid a file change"),
 
+        _ when operation.StartsWith(IgniteAPI.Imports.ImportOperations.Prefix, StringComparison.Ordinal) => Import.ServerImports.Rule(operation, payload),
         _ => new(Permissions.Administrator, $"used {operation}")
     };
 

@@ -3,6 +3,7 @@
 **Start here**
 - [Installing](Installing)
 - [Your first server](Your-first-server)
+- [Moving from Torch](Moving-from-Torch)
 - [Docker](Docker)
 - [Updating](Updating)
 

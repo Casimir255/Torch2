@@ -19,6 +19,7 @@
 <PageHeader Title="Servers" Description="@(servers.Count > 0 ? Summary([.. Access.Servers]) : "Every game server on your machines.")" Help="@HelpTexts.Servers">
     @if (servers.Count > 0 && mayCreate)
     {
+        <IgniteWebUI.Components.Import.ImportServerButton />
         <MudTooltip Text="No machine is connected" Disabled="hasMachine">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="@(!hasMachine)" OnClick="CreateServerAsync">New server</MudButton>
         </MudTooltip>
@@ -34,6 +35,7 @@
 else if (servers.Count == 0 && hasMachine)
 {
     <EmptyState Title="No servers yet" Description="Create the first one. The game is downloaded when it starts." Icon="@Icons.Material.Outlined.Dns">
+        <IgniteWebUI.Components.Import.ImportServerButton />
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="CreateServerAsync">New server</MudButton>
     </EmptyState>
 }

@@ -125,7 +125,8 @@ public sealed class ServerSupervisor(
             ? server
             : throw new GameOperationException("That server no longer exists.");
 
-    public async Task<ManagedServer> CreateAsync(CreateServerRequest request)
+    /// <param name="fill">Puts files in the new server's data folder, which doesn't exist yet. When it or the settings fail, nothing stays.</param>
+    public async Task<ManagedServer> CreateAsync(CreateServerRequest request, Action<string>? fill = null)
     {
         if (!_games.TryGetValue(request.GameId, out var game))
             throw new GameOperationException("This machine doesn't have that game.");
@@ -136,8 +137,23 @@ public sealed class ServerSupervisor(
         try
         {
             var definition = new ServerDefinition { Id = Guid.NewGuid().ToString("D"), GameId = request.GameId, IsUpgraded = true };
-            Apply(definition, game, request.Configuration)();
-            store.Save(definition);
+            try
+            {
+                if (fill != null)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(store.DataDirectory(definition.Id))!);
+                    fill(store.DataDirectory(definition.Id));
+                }
+
+                Apply(definition, game, request.Configuration)();
+                store.Save(definition);
+            }
+            catch when (fill != null)
+            {
+                store.Delete(definition.Id);
+                throw;
+            }
+
             var server = Add(definition, game);
             ServersChanged?.Invoke();
             return server;
@@ -458,7 +474,7 @@ public sealed class ServerSupervisor(
         logger.LogInformation("Added {Server}, which was a second setup of {Original}", definition.Name, original.Name);
     }
 
-    private int FreePort(int wanted)
+    internal int FreePort(int wanted)
     {
         // Definitions on disk count too, because not every server is loaded while the manager starts.
         var taken = store.LoadAll()

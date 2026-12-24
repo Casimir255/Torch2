@@ -46,6 +46,9 @@ namespace IgniteAPI.Games
 
         /// <summary>Optional abilities. Games may have completely different features.</summary>
         public List<FeatureDescriptor> Features { get; set; } = new();
+
+        /// <summary>The kinds of servers from other programs that can become servers of this game. See <see cref="Imports.IServerImporter"/>.</summary>
+        public List<Imports.ImporterInfo> Imports { get; set; } = new();
     }
 
     /// <summary>An optional ability of a game, such as worlds or mods, and the actions it offers.</summary>
