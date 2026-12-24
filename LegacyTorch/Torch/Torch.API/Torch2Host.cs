@@ -15,6 +15,9 @@ namespace Torch.API
         /// <summary>True for a library in a plugin's zip that the server, the game or Torch already has in the same or a newer version.</summary>
         public static Func<byte[], bool> IsProvided { get; set; } = library => false;
 
+        /// <summary>Gets each library of a plugin before it loads, and returns the one to load instead.</summary>
+        public static Func<byte[], byte[]> Prepare { get; set; } = library => library;
+
         /// <summary>Shows what the server is waiting for.</summary>
         public static Action<string> ShowProgress { get; set; } = message => { };
 

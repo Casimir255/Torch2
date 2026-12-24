@@ -35,14 +35,18 @@ namespace Torch2.LegacyTorch
 
             Torch2Host.PluginFolder = CopyPlugins(Path.Combine(host.DataFolder, PluginFolder), plugins);
             Torch2Host.IsProvided = Libraries.IsProvided;
+            Torch2Host.Prepare = OldLogCalls.Replace;
             Torch2Host.ShowProgress = host.ShowProgress;
             Torch2Host.ChatReceived = host.ChatReceived;
             Torch2Host.Restart = Restart;
             Torch2Host.Stop = host.Stop;
             RelaunchPatch.Apply(host);
+            LogTargets.Add();
 
             _server = new TorchServer(LoadConfig(host, plugins));
+            _ = new Initializer(_server);
             _server.Init();
+            PluginControls.Create(_server.Managers.GetManager<PluginManager>());
         }
 
         public static TorchRunner Start(IPluginLoaderHost host, IReadOnlyList<PluginToLoad> plugins)
@@ -76,8 +80,26 @@ namespace Torch2.LegacyTorch
             var commands = _server.CurrentSession?.Managers.GetManager<CommandManager>();
             if (commands == null)
                 return null;
-            var answers = await _server.InvokeAsync(() => commands.HandleCommandFromServer("!" + command.TrimStart('!')));
-            return answers == null ? null : string.Join(Environment.NewLine, answers.Select(a => a.Message));
+
+            var answers = new List<string>();
+            var isDone = false;
+            var isKnown = await _server.InvokeAsync(() => commands.HandleCommandFromServer("!" + command.TrimStart('!'), answer =>
+            {
+                lock (answers)
+                {
+                    // Some plugins answer later, for example when they measured something for a while.
+                    if (isDone)
+                        Log.Info(answer.Message);
+                    else
+                        answers.Add(answer.Message);
+                }
+            }));
+
+            lock (answers)
+            {
+                isDone = true;
+                return isKnown ? string.Join(Environment.NewLine, answers) : null;
+            }
         }
 
         public void Close() => _server.Destroy();

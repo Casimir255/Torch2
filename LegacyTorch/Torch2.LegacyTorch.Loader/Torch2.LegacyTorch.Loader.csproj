@@ -3,6 +3,7 @@
   <PropertyGroup>
     <RootNamespace>Torch2.LegacyTorch</RootNamespace>
     <LangVersion>12.0</LangVersion>
+    <UseWPF>true</UseWPF>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
   </PropertyGroup>
 
@@ -12,6 +13,7 @@
     <!-- The server has these itself. -->
     <PackageReference Include="NLog" Version="4.7.15" ExcludeAssets="runtime" />
     <PackageReference Include="Lib.Harmony" Version="2.4.3" ExcludeAssets="runtime" />
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" />
     <Reference Include="Sandbox.Game;VRage.Library" HintPath="$(GameFolder)%(Identity).dll" Private="false" />
   </ItemGroup>
 
@@ -21,8 +23,8 @@
       <Installed Include="$(TargetPath);$(OutDir)Torch.API.dll;$(OutDir)Torch.dll;$(OutDir)Torch.Server.dll" />
       <Installed Include="$(OutDir)Torch*.pdb" />
       <Installed Include="addon.json;..\Torch\LICENSE;..\Torch\NOTICE" />
-      <!-- Torch asks Steam for the names of mods with these. -->
-      <Installed Include="$(OutDir)SteamKit2.dll;$(OutDir)protobuf-net.dll;$(OutDir)Microsoft.Win32.Registry.dll;$(OutDir)System.Security.AccessControl.dll;$(OutDir)System.Security.Principal.Windows.dll" />
+      <!-- Torch asks Steam for the names of mods with these. Mono.Cecil changes calls to old methods of NLog. -->
+      <Installed Include="$(OutDir)SteamKit2.dll;$(OutDir)Mono.Cecil.dll;$(OutDir)protobuf-net.dll;$(OutDir)Microsoft.Win32.Registry.dll;$(OutDir)System.Security.AccessControl.dll;$(OutDir)System.Security.Principal.Windows.dll" />
     </ItemGroup>
     <Copy SourceFiles="@(Installed)" DestinationFolder="$(InstallFolder)Loaders\torch" />
     <!-- So that the website can install it with a manager from this repository. Releases have it from Build.ps1. -->

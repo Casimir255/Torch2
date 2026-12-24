@@ -44,6 +44,7 @@ namespace Torch.Managers
         /// <summary>Why plugins didn't load, by their id.</summary>
         public readonly Dictionary<Guid, string> Problems = new Dictionary<Guid, string>();
         private readonly MtObservableSortedDictionary<Guid, ITorchPlugin> _plugins = new MtObservableSortedDictionary<Guid, ITorchPlugin>();
+        private readonly Dictionary<Assembly, PluginManifest> _owners = new Dictionary<Assembly, PluginManifest>();
         private readonly List<PluginItem> _pluginItems = new List<PluginItem>();
         private readonly List<Guid> _reloadList = new List<Guid>();
         private CommandManager _mgr;
@@ -258,6 +259,19 @@ namespace Torch.Managers
             return true;
         }
 
+        /// <summary>A plugin's own manager doesn't keep the other plugins from starting. One of Torch's managers does.</summary>
+        internal bool ManagerFailed(IManager manager, Exception ex)
+        {
+            var assembly = manager.GetType().Assembly;
+            // Some plugins unpack another one and put it in their place.
+            if (!_owners.TryGetValue(assembly, out var manifest))
+                manifest = _plugins.Values.FirstOrDefault(p => p.GetType().Assembly == assembly) is TorchPluginBase plugin ? plugin.Manifest : null;
+            if (manifest == null)
+                return false;
+            Fail(manifest, ex);
+            return true;
+        }
+
         private void Fail(PluginManifest manifest, Exception ex)
         {
             _log.Error(ex, $"Plugin {manifest.Name} had an error while it started!");
@@ -379,7 +393,7 @@ namespace Torch.Managers
                                 }
                             }
 
-                            assemblies.Add(symbol != null ? Assembly.Load(data, symbol) : Assembly.Load(data));
+                            assemblies.Add(LoadAssembly(data, symbol));
                         }
                     }
                 }
@@ -422,13 +436,23 @@ namespace Torch.Managers
                             }
                         }
 
-                        assemblies.Add(symbol != null ? Assembly.Load(data, symbol) : Assembly.Load(data));
+                        assemblies.Add(LoadAssembly(data, symbol));
                     }
                 }
             }
 
+            foreach (var assembly in assemblies)
+                _owners[assembly] = item.Manifest;
             RegisterAllAssemblies(assemblies);
             InstantiatePlugin(item.Manifest, assemblies);
+        }
+
+        private static Assembly LoadAssembly(byte[] data, byte[] symbol)
+        {
+            var prepared = Torch2Host.Prepare(data);
+
+            // The symbols only fit to the library that the plugin came with.
+            return symbol != null && prepared == data ? Assembly.Load(data, symbol) : Assembly.Load(prepared);
         }
 
         private void RegisterAllAssemblies(IReadOnlyCollection<Assembly> assemblies)

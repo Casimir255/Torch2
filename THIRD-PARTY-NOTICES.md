@@ -21,6 +21,7 @@ The text is in `LGPL-2.1.txt`.
 
 - **.NET, ASP.NET Core and Entity Framework Core libraries**, Copyright (c) .NET Foundation and Contributors. https://github.com/dotnet
 - **Harmony**, Copyright (c) 2017 Andreas Pardeike. https://github.com/pardeike/Harmony
+- **Mono.Cecil**, Copyright (c) 2008-2015 Jb Evain, Copyright (c) 2008-2011 Novell, Inc. https://github.com/jbevain/cecil. Only used for plugins of the old Torch.
 - **MudBlazor**, Copyright (c) 2021 MudBlazor. https://github.com/MudBlazor/MudBlazor
 - **Spectre.Console**, Copyright (c) 2020 Patrik Svensson, Phil Scott, Nils Andresen. https://github.com/spectreconsole/spectre.console
 - **YamlDotNet**, Copyright (c) 2008-2014 Antoine Aubry and contributors. https://github.com/aaubry/YamlDotNet

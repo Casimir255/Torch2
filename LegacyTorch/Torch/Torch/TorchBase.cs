@@ -324,6 +324,7 @@ namespace Torch
 
             Managers.GetManager<PluginManager>().LoadPlugins();
             Game = new VRageGame(this);
+            ((DependencyManager)Managers).AttachFailed = Managers.GetManager<PluginManager>().ManagerFailed;
             Managers.Attach();
             _init = true;
 

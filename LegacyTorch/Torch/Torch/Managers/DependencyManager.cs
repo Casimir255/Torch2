@@ -1,4 +1,5 @@
-﻿using System;
+﻿// Changed for Torch2: a manager of a plugin can fail without the others.
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -238,6 +239,9 @@ namespace Torch.Managers
 
         private bool _initialized = false;
 
+        /// <summary>Gets a manager that couldn't be attached. Returns true when the others can do without it.</summary>
+        public Func<IManager, Exception, bool> AttachFailed { get; set; }
+
         /// <summary>
         /// Initializes the dependency manager, and all its registered managers.
         /// </summary>
@@ -248,7 +252,15 @@ namespace Torch.Managers
             _initialized = true;
             Sort();
             foreach (ManagerInstance manager in _orderedManagers)
-                manager.Instance.Attach();
+            {
+                try
+                {
+                    manager.Instance.Attach();
+                }
+                catch (Exception ex) when (AttachFailed != null && AttachFailed(manager.Instance, ex))
+                {
+                }
+            }
         }
 
         /// <summary>
