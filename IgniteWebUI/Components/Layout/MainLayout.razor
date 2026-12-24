@@ -9,8 +9,13 @@
 
 <MudThemeProvider Theme="@Theme.CurrentTheme" IsDarkMode="@Mode.IsDark" />
 <MudPopoverProvider />
-<MudDialogProvider />
+@* Like the page, a window that is open closes when this person gets other rights. *@
+<MudDialogProvider @key="Access.Version" />
 <MudSnackbarProvider />
+@if (_signedOut)
+{
+    <RedirectToLogin />
+}
 <MudLayout>
     <MudAppBar Elevation="1">
         <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" title="Menu" aria-label="Menu" OnClick="@((e) => DrawerToggle())" />
@@ -41,6 +46,7 @@
     [CascadingParameter] private DisplayMode Mode { get; set; } = default!;
 
     private bool _drawerOpen = true;
+    private bool _signedOut;
 
     protected override void OnInitialized()
     {
@@ -55,7 +61,12 @@
         Access.Changed -= OnAccessChanged;
     }
 
-    private void OnAccessChanged() => InvokeAsync(StateHasChanged);
+    private void OnAccessChanged() => InvokeAsync(() =>
+    {
+        // Signed out somewhere else. The login page leads back here.
+        _signedOut = Access.Caller.UserId == null;
+        StateHasChanged();
+    });
 
     private async Task OnThemeChanged()
     {

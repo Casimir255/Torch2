@@ -143,6 +143,7 @@ public class AccessService(IServiceScopeFactory scopes, InstanceManager servers,
             ? role with { Id = rules.Roles.Max(r => r.Id) + 1, IsEveryone = false, Position = 1 }
             : role with { IsEveryone = old.IsEveryone, Position = old.Position };
         saved = saved with { Name = old?.IsEveryone == true ? old.Name : name, OnAllServers = saved.IsEveryone || saved.OnAllServers };
+        saved = saved with { Permissions = [.. saved.Permissions.Where(PermissionCatalog.IsValid)] };
         if (!saved.OnAllServers)
             saved = saved with { Permissions = [.. saved.Permissions.Where(Permissions.IsOnServers)] };
 
@@ -198,8 +199,8 @@ public class AccessService(IServiceScopeFactory scopes, InstanceManager servers,
 
         var clean = exception with
         {
-            Allow = [.. exception.Allow.Where(Permissions.IsOnServers)],
-            Deny = [.. exception.Deny.Where(p => Permissions.IsOnServers(p) && !exception.Allow.Contains(p))]
+            Allow = [.. exception.Allow.Where(p => PermissionCatalog.IsValid(p) && Permissions.IsOnServers(p))],
+            Deny = [.. exception.Deny.Where(p => PermissionCatalog.IsValid(p) && Permissions.IsOnServers(p) && !exception.Allow.Contains(p))]
         };
         var others = rules.Exceptions.RemoveAll(e => e.RoleId == clean.RoleId && e.ServerId == clean.ServerId);
         return (rules with { Exceptions = clean.Allow.Count + clean.Deny.Count > 0 ? others.Add(clean) : others }, null);
@@ -309,6 +310,8 @@ public class AccessService(IServiceScopeFactory scopes, InstanceManager servers,
                 return problem;
             if (before.FindTooMuch(after, actor, ServerIds) is { } extra)
                 return $"That gives \"{NameOf(extra)}\", which you don't have yourself everywhere it would count.";
+            if (before.FindTaken(after, actor, ServerIds) is { } taken)
+                return $"That takes \"{NameOf(taken.Permission)}\" away from {taken.From.Name}, who isn't below you. An administrator can do it.";
 
             await SaveAsync(after);
             _rules = after;

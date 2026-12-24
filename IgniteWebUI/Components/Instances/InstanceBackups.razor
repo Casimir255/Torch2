@@ -162,8 +162,8 @@
                         }
                     </MudSelect>
                     <Hinted About="Second backup folder" Text="@HelpTexts.SecondBackupFolder">
-                        <MudTextField T="string" Label="Second backup folder" Variant="Variant.Outlined" Value="_status.Options.SecondFolder" ValueChanged="v => ChangeAsync(o => o.SecondFolder = v ?? string.Empty)"
-                                      HelperText="Every backup is also copied here. Choose a folder on another drive or computer, or leave it empty." />
+                        <MudTextField T="string" Label="Second backup folder" Variant="Variant.Outlined" Value="_status.Options.SecondFolder" ValueChanged="v => ChangeAsync(o => o.SecondFolder = v ?? string.Empty, keepSecondFolder: false)" ReadOnly="@(!May(Permissions.DownloadBackups))"
+                                      HelperText="@(May(Permissions.DownloadBackups) ? "Every backup is also copied here. Choose a folder on another drive or computer, or leave it empty." : "Every backup is also copied here. To change it, you need Download backups too.")" />
                     </Hinted>
                     <Hinted About="Back up before game updates" Text="@HelpTexts.BackupBeforeUpdates" IsSwitch="true">
                         <MudCheckBox T="bool" Label="Back up before game updates" Color="Color.Primary" Value="_status.Options.BeforeUpdates" ValueChanged="v => ChangeAsync(o => o.BeforeUpdates = v)" />
@@ -349,9 +349,10 @@
         options.History = history;
     });
 
-    private async Task ChangeAsync(Action<BackupOptions> change)
+    private async Task ChangeAsync(Action<BackupOptions> change, bool keepSecondFolder = true)
     {
         change(_status!.Options);
+        _status.Options.KeepSecondFolder = keepSecondFolder;
         if (!await SendAsync(MachineOperations.SaveBackupOptions, _status.Options))
             await LoadAsync();
     }

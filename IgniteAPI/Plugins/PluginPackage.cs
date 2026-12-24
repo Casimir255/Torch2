@@ -84,7 +84,7 @@ namespace IgniteAPI.Plugins
 
         public const long MaxUnpackedBytes = 500 * 1024 * 1024;
 
-        private const int MaxPermissions = 50;
+        public const int MaxPermissions = 50;
 
         private static readonly JsonSerializerOptions ManifestOptions = new()
         {

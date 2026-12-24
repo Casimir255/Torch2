@@ -197,7 +197,7 @@ public sealed class AccessServiceTests : IAsyncLifetime
         Assert.NotNull(await Accounts.ChangePasswordAsync(boss, equal.UserId!.Value, "another long password"));
         Assert.NotNull(await Accounts.DeleteAsync(boss, _owner.UserId!.Value));
         Assert.Null(await Accounts.ChangePasswordAsync(boss, ann.UserId!.Value, "another long password"));
-        Assert.Null(await Accounts.ChangePasswordAsync(ann, ann.UserId!.Value, "my own new password"));
+        Assert.Null(await Accounts.ChangePasswordAsync(ann, ann.UserId!.Value, "my own new password", "another long password"));
         Assert.Null(await Accounts.DeleteAsync(boss, ann.UserId!.Value));
     }
 

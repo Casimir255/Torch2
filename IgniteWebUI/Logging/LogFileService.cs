@@ -45,6 +45,10 @@ namespace IgniteWebUI.Logging
             ? access.Can(caller, Permissions.ReadLogs, place.Id)
             : access.Can(caller, Permissions.ViewMachines);
 
+        // The website's folder also has the logs and chat of every server.
+        private bool MayRead(Caller caller, string websiteFile) =>
+            websiteFile.StartsWith("webui-", StringComparison.OrdinalIgnoreCase) || access.Can(caller, Permissions.Administrator);
+
         private List<LogPlace> AllPlaces() =>
         [
             .. servers.ActiveInstances.Values.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).Select(s => new LogPlace(LogPlaceKind.Server, s.InstanceID, s.Name)),
@@ -72,7 +76,7 @@ namespace IgniteWebUI.Logging
             if (!MayRead(caller, place))
                 return ([], AccessService.Refused);
             if (place.Kind == LogPlaceKind.Website)
-                return (LogFolder.List(WebsiteFolder), null);
+                return ([.. LogFolder.List(WebsiteFolder).Where(f => MayRead(caller, f.Name))], null);
 
             var (files, problem) = await AskAsync<List<LogFileInfo>>(caller, place, MachineOperations.GetLogFiles, null);
             return (files ?? [], problem);
@@ -84,7 +88,7 @@ namespace IgniteWebUI.Logging
             if (!MayRead(caller, place))
                 return (null, AccessService.Refused);
             if (place.Kind == LogPlaceKind.Website)
-                return LogFolder.Read(WebsiteFolder, name, offset) is { } part ? (part, null) : (null, "That log file no longer exists.");
+                return MayRead(caller, name) && LogFolder.Read(WebsiteFolder, name, offset) is { } part ? (part, null) : (null, "That log file no longer exists.");
 
             return await AskAsync<FilePart>(caller, place, MachineOperations.ReadLogFile, new LogFileRequest { Name = name, Offset = offset });
         }
@@ -112,7 +116,7 @@ namespace IgniteWebUI.Logging
         /// <summary>Lets signed-in people save whole log files.</summary>
         public static void MapLogDownloads(this WebApplication app)
         {
-            app.MapGet("/logs/files/{kind}/{id}/{name}", async (LogPlaceKind kind, string id, string name, LogFileService files, HttpContext http) =>
+            app.MapGet("/logs/files/{kind}/{id}/{name}", async (LogPlaceKind kind, string id, string name, LogFileService files, HistoryService history, HttpContext http) =>
             {
                 var caller = AccessService.CallerOf(http.User);
                 if (files.Find(caller, kind, id) is not { } place)
@@ -122,6 +126,10 @@ namespace IgniteWebUI.Logging
                 if (part == null)
                     return Results.Text(problem, statusCode: StatusCodes.Status404NotFound);
 
+                if (place.Kind == LogPlaceKind.Server)
+                    await history.AddAsync(caller, $"downloaded the log file {name}", place.Id);
+                else
+                    await history.AddAsync(caller, $"downloaded the log file {name} of {place.Name}");
                 FileDownloads.SetHeaders(http.Response, MediaTypeNames.Text.Plain + "; charset=utf-8", $"{place.Name} {name}");
                 http.Response.ContentLength = part.Size;
                 if (!await files.CopyAsync(caller, place, name, part, http.Response.Body, http.RequestAborted))
@@ -129,7 +137,7 @@ namespace IgniteWebUI.Logging
                 return Results.Empty;
             });
 
-            app.MapGet("/logs/days/{day}", async (DateOnly day, string? server, LogFileService files, HttpContext http) =>
+            app.MapGet("/logs/days/{day}", async (DateOnly day, string? server, LogFileService files, HistoryService history, HttpContext http) =>
             {
                 var caller = AccessService.CallerOf(http.User);
                 var places = files.GetPlaces(caller, server);
@@ -138,6 +146,8 @@ namespace IgniteWebUI.Logging
                 if (wanted.Count == 0)
                     return Results.NotFound();
 
+                foreach (var place in wanted.Select(f => f.Place).Distinct())
+                    await history.AddAsync(caller, $"downloaded the logs of {day:yyyy-MM-dd}" + (place.Kind == LogPlaceKind.Server ? "" : $" of {place.Name}"), place.Kind == LogPlaceKind.Server ? place.Id : "");
                 var missing = lists.Where(l => l.Found.Problem != null).Select(l => $"{l.Place.Name}: {l.Found.Problem}").ToList();
                 FileDownloads.SetHeaders(http.Response, MediaTypeNames.Application.Zip, $"{(server == null ? "Logs" : places[0].Name)} {day:yyyy-MM-dd}.zip");
 
