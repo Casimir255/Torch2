@@ -1,4 +1,5 @@
-﻿using IgniteAPI.Models.SE1;
+﻿#nullable enable
+using IgniteAPI.Models.SE1;
 using IgniteSE1.Configs;
 using InstanceUtils.Models.Server;
 using InstanceUtils.Services;
@@ -20,10 +21,11 @@ namespace IgniteSE1.Services
         private const string _cfgName = "cfg.yml";
 
 
-        public IgniteSE1Cfg Config { get; private set; }
+        /// <summary>Null until <see cref="LoadConfig"/>, the same as <see cref="Identification"/>.</summary>
+        public IgniteSE1Cfg Config { get; private set; } = null!;
 
         
-        public InstanceIdentification Identification { get; private set; }
+        public InstanceIdentification Identification { get; private set; } = null!;
 
         public string InstanceName => ManagedEnvironment.ServerName ?? Config.IgniteCMDName;
 
@@ -50,7 +52,7 @@ namespace IgniteSE1.Services
         public SE1ServerFolder Folder { get; } = new SE1ServerFolder(ManagedEnvironment.DataDirectory);
 
         /// <summary>The world the server starts with.</summary>
-        public string ActiveWorld => ManagedEnvironment.IsManaged ? ManagedEnvironment.World : Config.ActiveWorld;
+        public string? ActiveWorld => ManagedEnvironment.IsManaged ? ManagedEnvironment.World : Config.ActiveWorld;
 
         private static string FullPath(string path) => Path.GetFullPath(Path.Combine(ManagedEnvironment.DataDirectory, path));
 

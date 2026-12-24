@@ -1,3 +1,4 @@
+#nullable enable
 using InstanceUtils.Commands;
 using InstanceUtils.Plugins;
 using InstanceUtils.Services.Commands;
@@ -29,8 +30,8 @@ namespace InstanceUtils.Services
     {
 
         private IServiceProvider _serviceProvider;
-        private PluginHost _plugins;
-        public RootCommand CLIRoot { get; private set; }
+        private PluginHost? _plugins;
+        public RootCommand? CLIRoot { get; private set; }
 
         //TODO: Need a way to merge commands with the same group name
         public Dictionary<string, CommandGroupDescriptor> CommandGroups { get; private set; } = new Dictionary<string, CommandGroupDescriptor>(StringComparer.OrdinalIgnoreCase);
@@ -74,7 +75,7 @@ namespace InstanceUtils.Services
             _plugins = plugins;
             foreach (var (name, description) in plugins.CommandNames)
             {
-                if (CLIRoot.Subcommands.Any(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                if (CLIRoot!.Subcommands.Any(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
                 {
                     AnsiConsole.MarkupLineInterpolated($"[yellow]The plugin command '{name}' only works in the game's chat, because Ignite has a command with this name.[/]");
                     continue;
@@ -228,7 +229,7 @@ namespace InstanceUtils.Services
             var methods = type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
             foreach (var method in methods)
             {
-                current.TryBuildCommand(method);
+                current!.TryBuildCommand(method);
             }
         }
 

@@ -36,7 +36,7 @@ namespace IgniteSE1.Tests
         public class FakeCommand
         {
             public static bool WasInvoked { get; set; }
-            public static string ReceivedName { get; set; }
+            public static string? ReceivedName { get; set; }
 
             private readonly ICommandContext _ctx;
 
@@ -96,7 +96,7 @@ namespace IgniteSE1.Tests
             _output.WriteLine($"TryGetCommand(\"test.echo\"): found={found}, name={cmd?.Name}");
 
             Assert.True(found);
-            Assert.Equal("echo", cmd.Name);
+            Assert.Equal("echo", cmd!.Name);
         }
 
         /// <summary>

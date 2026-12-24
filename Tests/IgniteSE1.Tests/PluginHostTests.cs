@@ -456,7 +456,7 @@ namespace IgniteSE1.Tests
             Assert.False(chat.ChatReceived(Bob.SteamId, "!help", "Global"));
             Assert.Contains("!welcome top", _game.Chat.Last());
 
-            var commands = new CommandService(null);
+            var commands = new CommandService(null!);
             commands.BuildCLICommands();
             commands.AddPluginCommands(host);
             Assert.Equal("done", await commands.InvokeCLICommand(new[] { "old", "a b" }));

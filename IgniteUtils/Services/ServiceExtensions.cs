@@ -1,3 +1,4 @@
+#nullable enable
 using InstanceUtils.Services.Commands.Contexts;
 using InstanceUtils.Services.WebPanel;
 using Microsoft.Extensions.DependencyInjection;
@@ -40,7 +41,7 @@ namespace InstanceUtils.Services
         /// using reflection without dependency injection.</param>
         /// <returns>An instance of the specified type, or null if instantiation fails and no services are provided.</returns>
         /// <exception cref="InvalidOperationException">Thrown if both dependency injection and reflection-based instantiation fail for the specified type.</exception>
-        public static object CreateInstance(System.Type type, IServiceProvider? services)
+        public static object? CreateInstance(System.Type type, IServiceProvider? services)
         {
             try
             {

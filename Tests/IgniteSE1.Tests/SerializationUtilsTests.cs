@@ -14,7 +14,7 @@ namespace IgniteSE1.Tests
 
         private class Payload
         {
-            public string Name { get; set; }
+            public string? Name { get; set; }
             public int Value { get; set; }
         }
 

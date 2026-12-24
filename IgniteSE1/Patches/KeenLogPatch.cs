@@ -172,10 +172,10 @@ namespace IgniteSE1.Patches
                 {
                     t = GetIdentByThread(log, i);
                 }
-                catch (Exception e)
+                catch (Exception)
                 {
                     //Commented out as it eventually resolves once fully loaded.
-                    //_log.Debug(e, "Failed to get thread indent");
+                    //_log.Debug("Failed to get thread indent");
                 }
             }
 

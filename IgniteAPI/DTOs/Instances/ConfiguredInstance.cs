@@ -5,22 +5,23 @@ using System.Text.Json.Serialization;
 
 namespace IgniteAPI.DTOs.Instances
 {
+    /// <remarks>Texts that aren't known yet are null.</remarks>
     public class ConfiguredInstance
     {
-        public string InstanceID { get; set; }
+        public string InstanceID { get; set; } = null!;
 
-        public string Name { get; set; }
+        public string Name { get; set; } = null!;
 
-        public string MachineName { get; set; }
+        public string MachineName { get; set; } = null!;
 
-        public string IPAddress { get; set; }
+        public string IPAddress { get; set; } = null!;
 
         public int GamePort { get; set; }
 
         /// <summary>The world the server is set to run. While it runs, it can still be on another one.</summary>
-        public string TargetWorld { get; set; }
+        public string TargetWorld { get; set; } = null!;
 
-        public string TorchVersion { get; set; }
+        public string TorchVersion { get; set; } = null!;
 
         /// <summary>The machine whose manager runs this server.</summary>
         public string? MachineId { get; set; }

@@ -10,8 +10,9 @@ namespace IgniteWebUI.Logging
     {
         public static void Configure(string nlogConfigPath, LoggingConfig settings)
         {
-            Target.Register<LogViewerTarget>("LogViewer");
-            LogManager.LoadConfiguration(nlogConfigPath);
+            LogManager.Setup()
+                .SetupExtensions(extensions => extensions.RegisterTarget<LogViewerTarget>("LogViewer"))
+                .LoadConfigurationFromFile(nlogConfigPath, optional: false);
             LogManager.Configuration!.Variables["logDirectory"] = settings.LogDirectory;
             foreach (var target in LogManager.Configuration.AllTargets.Select(t => t is WrapperTargetBase wrapper ? wrapper.WrappedTarget : t).OfType<FileTarget>())
                 target.MaxArchiveDays = settings.MaxLogAgeDays;

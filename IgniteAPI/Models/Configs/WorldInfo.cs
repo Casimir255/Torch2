@@ -7,7 +7,7 @@ namespace IgniteAPI.Models.Configs
     //Used for saved worlds and scenarios
     public record WorldInfo
     {
-        public string Name { get; set; }
+        public string Name { get; set; } = null!;
 
         public DateTime CreatedUtc { get; set; }
 

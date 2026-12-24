@@ -109,7 +109,7 @@ namespace IgniteSE1.Tests
         [Fact]
         public async Task Console_SaysWhenTheServerIsStillLoading()
         {
-            Assert.Contains("still loading", await new CommandService(null).InvokeCLICommand(new[] { "sample", "show" }));
+            Assert.Contains("still loading", await new CommandService(null!).InvokeCLICommand(new[] { "sample", "show" }));
         }
 
         [Fact]
