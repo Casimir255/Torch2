@@ -44,6 +44,8 @@ public sealed class ImportService : IDisposable
         // The website offers what is in here.
         foreach (var game in _games.Values)
             game.Descriptor.Imports = [.. _importers.Where(i => i.GameId == game.Descriptor.Id).Select(i => i.Info)];
+        if (_importers.Count > 0)
+            Clean(); // What is left of an import that was interrupted.
     }
 
     /// <summary>Copies that aren't servers yet. On the same drive as the servers, so that they can be moved there at once.</summary>
@@ -62,7 +64,9 @@ public sealed class ImportService : IDisposable
                 return OperationResult.Ok(await Task.Run(() => ReadPlugin(Payload<ImportPluginRequest>(request), ct), ct));
 
             case ImportOperations.Start:
-                return OperationResult.Ok(await Task.Run(() => Start(Payload<StartImportRequest>(request), ct), ct));
+                var started = await Task.Run(() => Start(Payload<StartImportRequest>(request), ct), ct);
+                lock (_gate)
+                    return OperationResult.Ok(started);
 
             case ImportOperations.GetStatus:
                 lock (_gate)
@@ -132,7 +136,10 @@ public sealed class ImportService : IDisposable
             }
         }
 
-        return FilePart.Read(new FileInfo(file), request.Offset) ?? throw new GameOperationException("That plugin is no longer there.");
+        var part = FilePart.Read(new FileInfo(file), request.Offset) ?? throw new GameOperationException("That plugin is no longer there.");
+        if (file != plugin.Path && request.Offset + part.Data.Length >= part.Size)
+            Clean();
+        return part;
     });
 
     internal ImportStatus Start(StartImportRequest request, CancellationToken ct)
@@ -176,9 +183,6 @@ public sealed class ImportService : IDisposable
         var folder = Path.Combine(Staging, status.Id);
         try
         {
-            // What is left of an import that was interrupted.
-            if (Directory.Exists(Staging))
-                Directory.Delete(Staging, recursive: true);
             Directory.CreateDirectory(folder);
 
             foreach (var (step, files) in copies)
@@ -207,17 +211,21 @@ public sealed class ImportService : IDisposable
         }
         finally
         {
-            try
-            {
-                if (Directory.Exists(Staging))
-                    Directory.Delete(Staging, recursive: true);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                _logger.LogWarning("Couldn't delete {Folder}: {Reason}", Staging, ex.Message); // The next import tries again.
-            }
-
+            Clean();
             Change(() => status.IsRunning = false);
+        }
+    }
+
+    private void Clean()
+    {
+        try
+        {
+            if (Directory.Exists(Staging))
+                Directory.Delete(Staging, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning("Couldn't delete {Folder}: {Reason}", Staging, ex.Message); // The next start tries again.
         }
     }
 
