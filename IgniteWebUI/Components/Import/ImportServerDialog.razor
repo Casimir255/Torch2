@@ -246,7 +246,7 @@
                     @Choice(_files, file.Name, file.Name, PerformanceText.PartSize(file.Size))
                     @if (file.NamesOldFolder)
                     {
-                        <p class="remark">Has the path of the old folder in it. Change that on the Files page before the first start.</p>
+                        <p class="remark">Has a path in the old folder that isn't copied. Change that on the Files page before the first start.</p>
                     }
                 }
             }
@@ -278,7 +278,7 @@
                 {
                     <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-3 folder">@note</MudAlert>
                 }
-                <MudText Typo="Typo.body2" Class="mud-text-secondary mt-4">Don't run the old server and this one at the same time. Players would find two of them, and only one keeps what they do.</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary mt-4">Don't run the old server and this one at the same time. Players would find two of them, and plugins of both would use the same Discord bots, databases and other connections.</MudText>
             }
         </div>;
 }

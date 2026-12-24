@@ -126,12 +126,13 @@ public sealed class TorchServerImporterTests : IDisposable
         Write("Instance/Storage/1.sbm_Mod/settings.xml", "");
         Write("Instance/QuantumHangar.cfg", $"<x><FolderDirectory>{Path.Combine(Instance, "QuantumHangar")}</FolderDirectory></x>");
         Write("Instance/hangar.json", $"{{\"path\": \"{Instance.Replace(@"\", @"\\")}\"}}");
+        Write("Instance/other.cfg", $"<x>{Path.Combine(Torch, "Logs")}</x>");
         Write("Instance/SpaceEngineersDedicated_1.log", "");
         Write("Instance/content/244850/1/mod.sbm", "");
 
         var files = Read().Files;
-        Assert.Equal(["Config/Storage", "Essentials.cfg", "hangar.json", "QuantumHangar", "QuantumHangar.cfg", "ranks.json"], files.Select(f => f.Target));
-        Assert.Equal(["hangar.json", "QuantumHangar.cfg"], files.Where(f => f.NamesOldFolder).Select(f => f.Target));
+        Assert.Equal(["Config/Storage", "Essentials.cfg", "hangar.json", "other.cfg", "QuantumHangar", "QuantumHangar.cfg", "ranks.json"], files.Select(f => f.Target));
+        Assert.Equal(["other.cfg"], files.Where(f => f.NamesOldFolder).Select(f => f.Target));
     }
 
     [Fact]
@@ -199,6 +200,24 @@ public sealed class TorchServerImporterTests : IDisposable
         Assert.Equal(("Bob", null), ((string?)torch.Element("ChatName"), (string?)torch.Element("AnalyticsToken")));
         Assert.Equal("5", XElement.Load(Path.Combine(world, "Sandbox.sbc")).Element("Mods")!.Value);
         Assert.Equal(before, Snapshot()); // The old server can go on as if nothing happened.
+    }
+
+    [Fact]
+    public void Paths_InSettings_LeadToTheNewServer()
+    {
+        const string gone = @"D:\Old\Instance";
+        WriteTorch($"<InstancePath>{gone}</InstancePath>");
+        Write("Instance/hangar.cfg", "<x>" + Path.Combine(Instance, "Hangar") + @"</x><y>d:\old\instance\Hangar</y><z>D:\Old\Instance2</z><w>D:\Old\Instance\Saves\Mars</w>");
+        Write("Instance/a.json", "[\"D:\\\\Old\\\\Instance\\\\é\", \"D:/Old/Instance\"]");
+        var data = Directory.CreateDirectory(Path.Combine(_root, "data")).FullName;
+        foreach (var file in new[] { "hangar.cfg", "a.json" })
+            File.Copy(Path.Combine(Instance, file), Path.Combine(data, file));
+
+        var server = Read();
+        Assert.Equal(["hangar.cfg"], server.Files.Where(f => f.NamesOldFolder).Select(f => f.Target)); // For the world, which has another place now.
+        _importer.Finish(server, data);
+        Assert.Equal($@"<x>{data}\Hangar</x><y>{data}\Hangar</y><z>D:\Old\Instance2</z><w>D:\Old\Instance\Saves\Mars</w>", File.ReadAllText(Path.Combine(data, "hangar.cfg")));
+        Assert.Equal([data + @"\é", data.Replace('\\', '/')], System.Text.Json.JsonSerializer.Deserialize<string[]>(File.ReadAllText(Path.Combine(data, "a.json")))!);
     }
 
     private string Snapshot() => string.Join('\n', Directory.GetFiles(Torch, "*", SearchOption.AllDirectories).Order()

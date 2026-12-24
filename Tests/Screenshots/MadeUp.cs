@@ -305,8 +305,9 @@ internal static class MadeUp
         [
             new() { Name = "Essentials.cfg", Size = 6200 },
             new() { Name = "QuantumHangar", Size = 38 * MB },
-            new() { Name = "QuantumHangar.cfg", Size = 4100, NamesOldFolder = true },
-            new() { Name = "ranks.json", Size = 1900 }
+            new() { Name = "QuantumHangar.cfg", Size = 4100 },
+            new() { Name = "ranks.json", Size = 1900 },
+            new() { Name = "ShipExport.cfg", Size = 900, NamesOldFolder = true }
         ]
     };
 

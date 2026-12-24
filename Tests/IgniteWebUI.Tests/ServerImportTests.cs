@@ -146,7 +146,7 @@ public sealed class ServerImportTests : IAsyncLifetime
     public async Task Server_IsImportedWithItsPlugins()
     {
         var dialogs = await OpenAsync();
-        Assert.Contains("path of the old folder", dialogs.Markup);
+        Assert.Contains("path in the old folder", dialogs.Markup);
         Assert.DoesNotContain("The whitelist is on.", dialogs.Markup); // It has a plugin.
         dialogs.FindAll("input[type=checkbox]")[1].Change(false); // Earth
         await ClickAsync(dialogs, "Import");

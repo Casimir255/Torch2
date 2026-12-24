@@ -32,7 +32,7 @@ namespace IgniteAPI.Imports
         /// <summary>Why the server can't be copied right now, such as that it is running. Null when it can.</summary>
         string? FindProblem(ImportSource source);
 
-        /// <summary>Writes the settings, once the chosen worlds and files were copied to the new server's data folder.</summary>
+        /// <summary>Writes the settings, once the chosen worlds and files are in the new server's data folder.</summary>
         void Finish(ImportSource source, string dataDirectory);
     }
 
@@ -43,6 +43,9 @@ namespace IgniteAPI.Imports
 
         /// <summary>Where the worlds and settings are. Can be somewhere else.</summary>
         public string DataFolder { get; set; } = "";
+
+        /// <summary>Every path that the data folder had, also on another computer. In copied settings they become the new one.</summary>
+        public List<string> DataPaths { get; set; } = new();
 
         public string Name { get; set; } = "";
         public int? Port { get; set; }
@@ -80,7 +83,7 @@ namespace IgniteAPI.Imports
         public string Path { get; set; } = "";
         public string Target { get; set; } = "";
 
-        /// <summary>True when it has the path of the old folder in it, so somebody has to change it.</summary>
+        /// <summary>True when it has a path in the old folder that isn't copied, so somebody has to change it.</summary>
         public bool NamesOldFolder { get; set; }
     }
 

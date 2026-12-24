@@ -27,7 +27,7 @@ The new server stays off until you start it. If the old one was set to start wit
 
 If the port is already used by another server in Torch2, it gets a free one, and the window tells you which.
 
-> Don't run the old and the new server at the same time. Players would find two of them, and only one keeps what they do.
+> Don't run the old and the new server at the same time, not even for a test. Players would find two of them. Plugins of both would also use the same Discord bots, webhooks, databases and Nexus connections. To try the new one while the old one runs, first turn those off in the plugin settings on the new server's [Files](Files) page.
 
 ## What comes along
 
@@ -51,7 +51,7 @@ Passwords and tokens are copied, but never shown.
 ## Afterwards
 
 - **Plugins:** they need the add-on **Old Torch plugins**. The import installs it if you may manage machines. Otherwise ask someone who may. Not every old plugin works, so read [Old Torch plugins](Old-Torch-plugins).
-- **Paths:** the window marks plugin settings that have the old folder's path in them. Change those on the server's [Files](Files) page before the first start.
+- **Paths:** paths to the old `Instance` folder in plugin settings are changed to the new server's folder. The window marks settings that name another place in the old Torch folder. Change those on the server's [Files](Files) page before the first start.
 - **Whitelist:** without a Torch plugin on the server, the whitelist does nothing and everybody can join. Set a password or a Steam group instead.
 - **Port:** if the server got another port, open it in your router and firewall.
 

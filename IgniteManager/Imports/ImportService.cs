@@ -107,7 +107,8 @@ public sealed class ImportService : IDisposable
                 {
                     Name = w.Name, IsActive = w.IsActive, SavedUtc = LastChange(w.Path), Size = Size(List(w.Path, w.Target, w.Without, ct))
                 })],
-                Files = [.. files.Select(f => new ImportFile { Name = Path.GetFileName(f.Path), NamesOldFolder = f.NamesOldFolder, Size = Size(List(f.Path, f.Target, [], ct)) })],
+                Files = [.. files.Select(f => (File: f, All: List(f.Path, f.Target, [], ct))).Where(f => f.All.Count > 0)
+                    .Select(f => new ImportFile { Name = Path.GetFileName(f.File.Path), NamesOldFolder = f.File.NamesOldFolder, Size = Size(f.All) })],
                 Plugins = [.. source.Plugins.Select(p => new ImportPlugin { Id = p.Id, Name = p.Name, Version = p.Version, IsActive = p.IsActive, Problem = p.Problem, CanImport = p.CanImport })],
                 Settings = source.Settings,
                 Notes = source.Notes,
@@ -193,9 +194,7 @@ public sealed class ImportService : IDisposable
             }
 
             Change(() => status.Step = "the settings");
-            importer.Finish(source, folder);
-            ct.ThrowIfCancellationRequested();
-            var server = await CreateAsync(importer, source, name, worlds, folder, status);
+            var server = await CreateAsync(importer, source, name, worlds, folder, status, ct);
             Change(() => status.ServerId = server.Definition.Id);
             _logger.LogInformation("Imported {Server} from {Folder}", name, source.Folder);
         }
@@ -229,7 +228,7 @@ public sealed class ImportService : IDisposable
         }
     }
 
-    private Task<ManagedServer> CreateAsync(IServerImporter importer, ImportSource source, string name, List<SourceWorld> worlds, string folder, ImportStatus status)
+    private Task<ManagedServer> CreateAsync(IServerImporter importer, ImportSource source, string name, List<SourceWorld> worlds, string folder, ImportStatus status, CancellationToken ct)
     {
         var fields = _games[importer.GameId].Descriptor.Settings;
         var settings = new Dictionary<string, JsonElement>();
@@ -251,7 +250,12 @@ public sealed class ImportService : IDisposable
             {
                 Name = name, AutoStart = source.AutoStart, RestartOnCrash = source.RestartOnCrash, Settings = settings, Notes = $"Imported from {source.Folder}"
             }
-        }, data => Directory.Move(folder, data));
+        }, data =>
+        {
+            Directory.Move(folder, data);
+            importer.Finish(source, data);
+            ct.ThrowIfCancellationRequested();
+        });
     }
 
     private static async Task CopyAsync(Copy copy, string folder, Action<long> copied, CancellationToken ct)

@@ -5,6 +5,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Xml;
 using System.Xml.Linq;
@@ -60,6 +61,9 @@ namespace Torch2.LegacyTorch
             var source = new ImportSource { Folder = folder };
             var torch = Load(Path.Combine(folder, TorchFile));
             source.DataFolder = FindInstance(folder, torch, source);
+            source.DataPaths.Add(source.DataFolder);
+            if (Path.IsPathRooted(Text(torch, "InstancePath")))
+                source.DataPaths.Add(Text(torch, "InstancePath")); // Settings still have it after a move to another computer.
             if (!Directory.Exists(source.DataFolder))
                 throw new GameOperationException($"There is no folder {source.DataFolder}, where this Torch keeps its worlds. If you copied Torch from another computer, copy its Instance folder too.");
 
@@ -149,13 +153,50 @@ namespace Torch2.LegacyTorch
 
         private static bool NamesFolder(string path, ImportSource source)
         {
+            if (ReadText(path) is not { } file)
+                return false;
+            var rest = Mentions(source.DataPaths, "(?!SEP(?:Saves|Storage)\\b)").Replace(file.Text, "");
+            return Mentions(source.DataPaths.Append(source.Folder)).IsMatch(rest);
+        }
+
+        /// <summary>Settings often have whole paths, and the new server would go on using the old one's files.</summary>
+        private static void ReplacePaths(ImportSource source, string dataDirectory)
+        {
+            var old = Mentions(source.DataPaths, "(?!SEP(?:Saves|Storage)\\b)");
+            foreach (var path in source.Files.Select(f => Path.Combine(dataDirectory, f.Target)))
+            {
+                if (ReadText(path) is not { } file || !old.IsMatch(file.Text))
+                    continue;
+                var text = old.Replace(file.Text, m => m.Value.Contains(@"\\") ? dataDirectory.Replace(@"\", @"\\")
+                    : m.Value.Contains("/") ? dataDirectory.Replace('\\', '/') : dataDirectory);
+                File.WriteAllText(path, text, file.Encoding);
+            }
+        }
+
+        /// <summary>Finds these paths however they are written, also in JSON. What may follow has SEP for a separator.</summary>
+        private static Regex Mentions(IEnumerable<string> paths, string notBefore = "")
+        {
+            const string separator = @"(?:\\{1,2}|/)";
+            var names = paths.Select(p => string.Join(separator, p.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries).Select(Regex.Escape)));
+            return new Regex($@"(?:{string.Join("|", names)})(?=[\\/""'<>;,\r\n]|\z){notBefore.Replace("SEP", separator)}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        }
+
+        /// <summary>Null when it isn't a text that people change.</summary>
+        private static (string Text, Encoding Encoding)? ReadText(string path)
+        {
             var file = new FileInfo(path);
             if (!file.Exists || file.Length > MaxTextSize || !TextTypes.Contains(file.Extension, StringComparer.OrdinalIgnoreCase))
-                return false;
-
-            using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), Encoding.UTF8);
-            var text = reader.ReadToEnd().Replace(@"\\", @"\").Replace('/', '\\');
-            return new[] { source.Folder, source.DataFolder }.Any(f => text.IndexOf(f.Replace('/', '\\').TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) >= 0);
+                return null;
+            try
+            {
+                using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), new UTF8Encoding(false, true));
+                var text = reader.ReadToEnd();
+                return (text, reader.CurrentEncoding);
+            }
+            catch (DecoderFallbackException)
+            {
+                return null;
+            }
         }
 
         private void ReadPlugins(ImportSource source, XElement? torch, CancellationToken ct)
@@ -315,6 +356,7 @@ namespace Torch2.LegacyTorch
                 torch.Save(Path.Combine(dataDirectory, TorchFile));
             }
 
+            ReplacePaths(source, dataDirectory);
             foreach (var world in target.GetWorldNames())
                 RemoveTorchMod(Path.Combine(target.Worlds, world));
         }
