@@ -43,11 +43,11 @@
                 }
             </section>
         }
-        @foreach (var section in ShownSections)
+        @foreach (var part in ShownSections)
         {
-            <section class="panel" @key="section">
-                <h3>@section.Title</h3>
-                @section.Content
+            <section class="panel" @key="part">
+                <h3>@part.Title</h3>
+                @part.Content
             </section>
         }
 
