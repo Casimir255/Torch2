@@ -7,7 +7,7 @@ Torch2 can make a new server from your old Torch server. It copies the worlds, s
 - Install Torch2 and connect the machine, as in [Installing](Installing).
 - The old Torch folder has to be on a computer where Torch2's manager runs. If it isn't, see [From a rented server or another computer](#from-a-rented-server-or-another-computer).
 - **Stop the old server.** Its world is only complete once it is off. Torch2 checks this before it copies.
-- You need the permissions **Create servers** and **Manage plugin library**. Administrators have both.
+- You need the [permissions](Roles-and-permissions) **Create servers** and **Manage plugin library**. Administrators have both.
 
 ## Import the server
 

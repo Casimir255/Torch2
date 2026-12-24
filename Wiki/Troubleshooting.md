@@ -45,6 +45,10 @@ After a crash the manager waits a little longer before each restart. After sever
 - Open the UDP game port in the firewall, and forward it in the router.
 - Look for a server password, a Steam group or a full server in the [settings](Server-settings).
 
+## Somebody can't see a server or a button
+
+Their [roles](Roles-and-permissions) don't allow it. Check the server's **Access** tab, and use **View as** in their menu on the **Users** page to see what they see. Without **View server**, a server doesn't show at all.
+
 ## A server is stuck while stopping
 
 Big worlds need time to save, so wait first. If it really is stuck, press **Force stop**. Everything since the last save is lost. If servers often need longer, raise **Time to shut down** in the [machine's settings](Machines-and-the-manager#settings-of-a-machine).

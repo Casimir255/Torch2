@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO.Compression;
 using System.Text.Json;
 using IgniteAPI.DTOs.Chat;
@@ -90,6 +91,7 @@ internal static class MadeUp
         return request.Operation switch
         {
             MachineOperations.GetSettings => OperationResult.Ok(Settings(server!)),
+            MachineOperations.GetWorlds => OperationResult.Ok(Worlds(server!).Select(w => w.Name).ToList()),
             MachineOperations.GetWorldSettings => OperationResult.Ok(WorldSettings(server!)),
             MachineOperations.GetPlayers => OperationResult.Ok(new PlayerList { Players = Players(server!) }),
             MachineOperations.GetMods => OperationResult.Ok(Mods(server!)),
@@ -106,7 +108,7 @@ internal static class MadeUp
             MachineOperations.OpenPluginPage => OperationResult.Ok(PluginPage()),
             MachineOperations.InvokeFeature => OperationResult.Ok("Done"),
             ImportOperations.Look => OperationResult.Ok(new ImportLook { Preview = Import() }),
-            _ => OperationResult.Fail("This isn't part of the pictures.")
+            _ => Unknown(request.Operation)
         };
     }
 
@@ -326,6 +328,15 @@ internal static class MadeUp
         ]
     };
 
+    /// <summary>What a page asked for that isn't here. Its picture shows an error then, so the run fails.</summary>
+    public static ConcurrentBag<string> Missing { get; } = [];
+
+    private static OperationResult Unknown(string operation)
+    {
+        Missing.Add(operation);
+        return OperationResult.Fail("This isn't part of the pictures.");
+    }
+
     public const string TextFile = "Saves/Star System/Storage/NightLights.cfg";
 
     public const string Text = """
@@ -388,13 +399,13 @@ internal static class MadeUp
         };
     }
 
-    /// <summary>Plugins for the website's list. There is nothing in their libraries, because no server ever loads them.</summary>
     private static readonly PluginPermission[] MarketPermissions =
     [
         new() { Id = "view", Name = "See the market", Description = "Open the page with all offers" },
         new() { Id = "remove", Name = "Remove offers", Description = "Take a ship off the market", Careful = "The seller has to offer it again" }
     ];
 
+    /// <summary>Plugins for the website's list. There is nothing in their libraries, because no server ever loads them.</summary>
     public static IEnumerable<Stream> PluginPackages()
     {
         (string Id, string Name, string Version, string Description)[] plugins =

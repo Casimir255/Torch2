@@ -55,7 +55,7 @@ Spam protection, and whether chat is also written to the log.
 
 - **Network address**: which address of the machine to listen on. `0.0.0.0` means all of them.
 - **Add mods that other mods need**: on by default.
-- **The game's own plugins**: not for Torch2 plugins. Those belong on the [Plugins](Plugins) page.
+- **The game's own plugins**: not for Torch2 plugins. Those belong on the [Plugins](Plugins) page. Only people with **Manage plugin library** see this setting.
 
 ## Delete server
 

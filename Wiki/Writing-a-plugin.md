@@ -140,6 +140,22 @@ There are also headings, texts, messages, buttons and forms. `Build` runs again 
 
 ![The page of the example plugin](images/plugin-page.png)
 
+### Permissions
+
+By default, people need **Use plugin pages** to open your pages. If only some people should do something, give your plugin its own permissions. Name them in `plugin.json` and set `apiVersion` to 2:
+
+```json
+"apiVersion": 2,
+"permissions": [
+  { "id": "view", "name": "See the bank", "description": "Open the plugin's page" },
+  { "id": "reset", "name": "Reset accounts", "careful": "Can't be undone" }
+]
+```
+
+Use `[Page("Bank", Permission = "view")]` for a whole page, and `if (page.User.Can("reset"))` around a button. Nobody can press a button that isn't on their page. Website owners turn the permissions on in their [roles](Roles-and-permissions#permissions-of-plugins). Never change an `id` after the first release, because roles store it.
+
+### Your own components
+
 For anything else, the website part can have a component that inherits `PluginPageBase` and has `[PluginPage]`. It talks to the server with `CallAsync` and `OnMessage`. The other side is `IWebsite.OnCall` and `IWebsite.Publish`.
 
 ## The zip file

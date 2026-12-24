@@ -33,4 +33,4 @@ The files of the running world are locked until the server is off, apart from mo
 - Programs and scripts can't be uploaded. Use the [Plugins](Plugins) page for plugins.
 - Files that Torch2 manages itself aren't shown.
 
-> Some of these files have passwords in them. Only people whose role has **Read files** can open them.
+> Some of these files have passwords in them. Only people whose [role](Roles-and-permissions) has **Read files** can open them.

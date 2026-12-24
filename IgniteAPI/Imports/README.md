@@ -20,6 +20,7 @@ Then remove the lines that use them. A build names the ones in the code:
 - `IgniteWebUI/Services/Accounts/OperationRules.cs`: the rule for `ImportOperations`
 - `IgniteWebUI/Components/Pages/Instances.razor`: `ImportServerButton`, twice
 - `Tests/Screenshots`: the pictures that start with `import-`, and their data in `MadeUp.cs`
+  Take `servers` again afterwards.
 - `Wiki/_Sidebar.md`, `Wiki/Old-Torch-plugins.md`, `LegacyTorch/README.md`: the links
 
 Servers that were imported are normal servers and stay as they are.

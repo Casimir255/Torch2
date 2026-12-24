@@ -145,11 +145,12 @@ await Task.WhenAll(
         await page.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
     }, 760),
     OpenAsync("file-changes", $"{server}/files", Button("Recent changes"), 700),
-    OpenAsync("performance-memory", $"{server}/performance", Button("What makes up: Memory"), 700),
-    OpenAsync("performance-disk", $"{server}/performance", Button("What makes up: Disk"), 700),
+    OpenAsync("performance-memory", $"{server}/performance", Button("About: Memory"), 700),
+    OpenAsync("performance-disk", $"{server}/performance", Button("About: Disk"), 700),
     OpenAsync("machine-settings", $"/machines/{nova.MachineId}/settings"),
     OpenAsync("add-machine", "/machines", Button("Add machine"), 700),
     OpenAsync("users", "/users", height: 560),
+    OpenAsync("change-roles", "/users", page => page.Locator("tr", new() { HasText = "Robin" }).GetByText("Change roles").ClickAsync(), 700),
     OpenAsync("roles", "/roles?role=3"),
     OpenAsync("server-access", $"{server}/access?role=3"),
     OpenAsync("history", "/history", height: 700),
@@ -157,7 +158,7 @@ await Task.WhenAll(
     {
         await Button("View as this role")(page);
         await page.GetByText("You can look around").WaitForAsync();
-        await page.Locator("nav a[href*='/instances/']").First.ClickAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Frontier Survival" }).First.ClickAsync();
         await page.WaitForTimeoutAsync(1000);
     }),
     OpenAsync("no-role", "/roles?role=1", async page =>
@@ -166,6 +167,8 @@ await Task.WhenAll(
         await page.GetByText("You can look around").WaitForAsync();
     }, 560),
     OpenAsync("website-https-backup", "/settings", page => page.EvaluateAsync("scrollTo(0, document.body.scrollHeight)")),
+    OpenAsync("hint", $"{server}/backups", Button("About: Backups"), 700),
+    OpenAsync("phone", $"{server}/players", Button("Server pages"), 844, 390),
     OpenAsync("home-light", "/", Button("Use light colours")));
 
 await browser.CloseAsync();
@@ -174,6 +177,8 @@ await orion.Connection.DisposeAsync();
 await app.StopAsync();
 Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
 Directory.Delete(folder, recursive: true);
+if (!MadeUp.Missing.IsEmpty)
+    throw new InvalidOperationException($"Add this to MadeUp.cs, because a page asked for it: {string.Join(", ", MadeUp.Missing.Distinct())}");
 Console.WriteLine($"The pictures are in {output}");
 return;
 
@@ -193,7 +198,7 @@ static async Task<IBrowser> LaunchAsync(IPlaywright playwright)
     }
 }
 
-async Task OpenAsync(string name, string address, Func<IPage, Task>? prepare = null, int height = 900)
+async Task OpenAsync(string name, string address, Func<IPage, Task>? prepare = null, int height = 900, int width = 1440)
 {
     if (args.Length > 0 && !args.Contains(name))
         return;
@@ -201,11 +206,12 @@ async Task OpenAsync(string name, string address, Func<IPage, Task>? prepare = n
     try
     {
         var page = await context.NewPageAsync();
+        await page.SetViewportSizeAsync(width, height);
         await page.GotoAsync(address);
         await page.WaitForTimeoutAsync(2000); // The page connects, and then asks the machine.
         if (prepare != null)
             await prepare(page);
-        await SaveAsync(page, name, height);
+        await SaveAsync(page, name, height, width);
         await page.CloseAsync();
     }
     finally
@@ -214,12 +220,14 @@ async Task OpenAsync(string name, string address, Func<IPage, Task>? prepare = n
     }
 }
 
-async Task SaveAsync(IPage page, string name, int height = 900)
+async Task SaveAsync(IPage page, string name, int height = 900, int width = 1440)
 {
     if (args.Length > 0 && !args.Contains(name))
         return;
-    await page.SetViewportSizeAsync(1440, height);
+    await page.SetViewportSizeAsync(width, height);
     await page.WaitForTimeoutAsync(1000); // Charts and fonts.
+    // A window fades in, which takes longer on a busy computer. Some things, such as a loading bar, never stop moving.
+    await page.WaitForFunctionAsync("() => document.getAnimations().every(a => a.playState !== 'running' || a.effect.getComputedTiming().endTime === Infinity)");
     // The website runs on any free port here. On the pictures it has its normal address.
     await page.EvaluateAsync("""
         port => {

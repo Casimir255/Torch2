@@ -12,6 +12,7 @@ Run your Space Engineers servers from your browser. Torch2 installs them, starts
 - **Go back when something breaks.** Worlds are backed up while the server runs, and before game updates and mod changes.
 - **Change settings without editing files.** Every server and world setting is on a page with search.
 - **Share mods and plugins.** Make a mod list or add a plugin once, then use it on any server.
+- **Share the work.** Give helpers a role that says what they can see and do, on every server or only on some.
 - **Keep servers up.** Scheduled restarts warn the players first, and a crashed or frozen server restarts by itself.
 - **Make it yours.** Arrange your own dashboard, and write plugins with settings and pages on the website.
 
@@ -51,6 +52,7 @@ The [wiki](https://github.com/Casimir255/Torch2/wiki) explains every page. Good 
 
 - [Your first server](https://github.com/Casimir255/Torch2/wiki/Your-first-server)
 - [Backups](https://github.com/Casimir255/Torch2/wiki/Backups)
+- [Roles and permissions](https://github.com/Casimir255/Torch2/wiki/Roles-and-permissions)
 - [Old Torch plugins](https://github.com/Casimir255/Torch2/wiki/Old-Torch-plugins)
 - [Writing a plugin](https://github.com/Casimir255/Torch2/wiki/Writing-a-plugin)
 - [Troubleshooting](https://github.com/Casimir255/Torch2/wiki/Troubleshooting)
