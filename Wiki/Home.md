@@ -30,5 +30,5 @@ Space Engineers, on Windows. Space Engineers 2 isn't supported: it has no dedica
 
 ## Good to know
 
-- This wiki describes the newest code. The latest release can be older and miss some of the pages described here.
+- This wiki describes [version 1.0.1-beta2](https://github.com/Casimir255/Torch2/releases/tag/v1.0.1-beta2) and newer. Older versions miss some of the pages described here.
 - People can only do what their [roles](Roles-and-permissions) allow. Be careful with the permissions that have a warning.
