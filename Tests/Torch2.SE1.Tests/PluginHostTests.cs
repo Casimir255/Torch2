@@ -469,6 +469,18 @@ namespace Torch2.SE1.Tests
             static PluginToLoad Other(string id, string format) => new() { Id = id, Name = id, Version = "1.0.0", Format = format, Assembly = "package.zip" };
         }
 
+        [Fact]
+        public async Task OutdatedLoader_SaysWhatToDo()
+        {
+            var code = Compile("Outdated.Loader", "public class L { }");
+            var loaders = _folder.CreateSubdirectory("Loaders");
+            File.Copy(code.Assembly, Path.Combine(loaders.CreateSubdirectory("outdated").FullName, "Outdated.Loader.dll"));
+
+            var host = await StartAsync(new PluginToLoad { Id = "a", Name = "A", Version = "1.0.0", Format = "outdated", Assembly = "package.zip" });
+            Assert.Contains("from an older version of Torch2", host.Reports.Single().Problem);
+            host.Close();
+        }
+
         private async Task<PluginHost> StartAsync(params PluginToLoad[] plugins)
         {
             foreach (var plugin in plugins)

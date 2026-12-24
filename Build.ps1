@@ -130,7 +130,7 @@ foreach ($folder in Get-ChildItem $stage -Directory) { Copy-Item LICENSE, THIRD-
 $gameFiles = @(Get-ChildItem $stage -Recurse -File | Where-Object { Test-Path -LiteralPath "$game\$($_.Name)" } | Where-Object { $_.Name -match '^(Sandbox|SpaceEngineers|VRage|Havok)' })
 if ($gameFiles) { throw "The game's files got into the packages: $($gameFiles.FullName -join ', ')" }
 
-$wrong = @(Get-ChildItem $stage -Recurse -File -Include Torch2*.exe, Torch2*.dll, Torch*.dll | Where-Object { $_.VersionInfo.FileVersion -ne $Version.Split("-")[0] })
+$wrong = @(Get-ChildItem $stage -Recurse -File -Include Torch2*.exe, Torch*.dll | Where-Object { $_.VersionInfo.FileVersion -ne $Version.Split("-")[0] })
 if ($wrong) { throw "These files don't have version ${Version}: $($wrong.FullName -join ", ")" }
 
 foreach ($folder in Get-ChildItem $stage -Directory) {

@@ -364,11 +364,10 @@ MigrationBackup/
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
 /Torch2.SE1/GameBinaries
-/Torch2.SE2/obj/Debug/net9.0/Torch2.SE2.AssemblyInfo.cs
-/Torch2/steamcmd
-/Torch2/installed_games/se1
 
 Torch2.SE1/DedicatedServer64/
+# The old name of that folder. The link to the game stays there after an update.
+IgniteSE1/DedicatedServer64
 
 # Build.ps1
 /Output/

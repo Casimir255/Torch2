@@ -13,6 +13,8 @@ namespace Torch2.SE1.Configs
     public class SE1Config : ConfigBase<SE1Config>
     {
 
+        private const string DefaultWindowName = "Torch2 SE1";
+
         #region Yaml Groups
         public class DirectoriesConfig
         {
@@ -35,7 +37,14 @@ namespace Torch2.SE1.Configs
 
         [EnvVar("TORCH2_CMD_NAME")]
         [YamlMember(Description = "Changes the name of the CMD Window")]
-        public string WindowName { get; set; } = "Torch2 SE1";
+        public string WindowName { get; set; } = DefaultWindowName;
+
+        /// <summary>What the setting was called when Torch2 was Ignite. Only read, so a saved file has the new name.</summary>
+        [YamlMember(Alias = "igniteCMDName")]
+        public string OldWindowName
+        {
+            set => WindowName = value == "Ignite SE1" ? DefaultWindowName : value;
+        }
 
 
         [YamlMember(Description = "Auto Starts the Server")]

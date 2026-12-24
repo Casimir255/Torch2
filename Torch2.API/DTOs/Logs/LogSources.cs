@@ -28,23 +28,34 @@ namespace Torch2.API.DTOs.Logs
                     return Keen;
 
                 // "Manager" and "Install" are lines the manager adds to a server's log itself.
-                case "" or "Manager" or "Install" or "Torch2.SE1" or "Torch2.Utils" or "Torch2.Utils" or "Torch2.API" or "Torch2.Manager":
+                case "" or "Manager" or "Install":
+                    return Torch2;
+
+                // Old plugins see the support for them as Torch itself.
+                case "Torch2":
+                    return IsPartOf(logger, "Torch2.Web") ? Website : IsPartOf(logger, "Torch2.LegacyTorch") ? Torch : Torch2;
+
+                // Servers that kept running while the manager was updated from a version with these names.
+                case "IgniteSE1" or "InstanceUtils" or "IgniteAPI":
                     return Torch2;
 
                 // The names without "Torch" are loggers of Torch 1.
-                case "Torch" or "Torch2" or "InstanceManager" or "Chat" or "Config" or "GameAnalytics" or "Generator" or "SteamWorkshopService":
+                case "Torch" or "InstanceManager" or "Chat" or "Config" or "GameAnalytics" or "Generator" or "SteamWorkshopService":
                     return Torch;
 
                 case "Console":
                     return Console;
 
-                case "Torch2.Web" or "Microsoft" or "System":
+                case "Microsoft" or "System":
                     return Website;
 
                 default:
                     return Plugins;
             }
         }
+
+        private static bool IsPartOf(string logger, string name) =>
+            logger.StartsWith(name, StringComparison.Ordinal) && (logger.Length == name.Length || logger[name.Length] == '.');
 
         /// <summary>True for lines that only help to find a problem. The game writes thousands of them.</summary>
         public static bool IsDebug(LogLine line) =>

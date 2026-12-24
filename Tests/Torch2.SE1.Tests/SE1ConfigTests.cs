@@ -30,6 +30,31 @@ namespace Torch2.SE1.Tests
             Assert.Equal("", cfg.ActiveWorld);
         }
 
+        /// <summary>Verifies that the name from when Torch2 was called Ignite is taken over, and saved with its new name.</summary>
+        [Theory]
+        [InlineData("Mine", "Mine")]
+        [InlineData("Ignite SE1", "Torch2 SE1")]
+        public void OldWindowName_IsTakenOver(string old, string expected)
+        {
+            var file = System.IO.Path.GetTempFileName();
+            try
+            {
+                System.IO.File.WriteAllText(file, $"igniteCMDName: {old}\nautoStartServer: false\n");
+                var cfg = SE1Config.LoadYaml(file);
+                Assert.Equal(expected, cfg.WindowName);
+                Assert.False(cfg.AutoStartServer);
+
+                cfg.Save();
+                var saved = System.IO.File.ReadAllText(file);
+                Assert.Contains($"windowName: {expected}", saved);
+                Assert.DoesNotContain("igniteCMDName", saved);
+            }
+            finally
+            {
+                System.IO.File.Delete(file);
+            }
+        }
+
         /// <summary>
         /// Verifies that the nested DirectoriesConfig has correct default paths for
         /// SteamCMD, Game, Mods, and Worlds directories.

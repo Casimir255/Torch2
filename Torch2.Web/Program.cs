@@ -10,6 +10,7 @@ using Torch2.Web.Configs;
 using Torch2.Web.Logging;
 using Torch2.API.Machines;
 using Torch2.API.Plugins;
+using Torch2.API.Utils;
 using Torch2.Web.Services;
 using Torch2.Web.Services.Accounts;
 using Torch2.Web.Services.Files;
@@ -30,6 +31,8 @@ namespace Torch2.Web
         {
             // Settings, data and plugins. A container sets it to a folder that outlives the container.
             var home = Environment.GetEnvironmentVariable("TORCH2_HOME") is { Length: > 0 } folder ? Path.GetFullPath(folder) : AppContext.BaseDirectory;
+
+            OldNames.TakeOverWebsiteSettings(home);
 
             // Load Web Yaml configuration
             WebsiteConfig config = WebsiteConfig.LoadYaml(Path.Combine(home, "website.yml"));

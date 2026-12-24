@@ -29,6 +29,9 @@ public sealed class LogTests : IDisposable
     [InlineData("KeenHelper", LogSources.Plugins)]
     [InlineData("Console", LogSources.Console)]
     [InlineData("Torch2.Web.Program", LogSources.Website)]
+    [InlineData("Torch2.WebThing", LogSources.Torch2)]
+    [InlineData("Torch2.LegacyTorch.TorchLoader", LogSources.Torch)]
+    [InlineData("IgniteSE1.Services.GameService", LogSources.Torch2)]
     public void Source_ComesFromTheLogger(string logger, string source)
     {
         Assert.Equal(source, LogSources.Of(Line(logger)));

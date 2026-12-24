@@ -54,6 +54,13 @@ public sealed class MachineSettingsTests : IDisposable
     }
 
     [Fact]
+    public void OldServerProgram_GetsItsNewName()
+    {
+        System.IO.File.WriteAllText(File, "sE1HostPath: Hosts/SE1/IgniteSE1.exe\n");
+        Assert.Equal("Hosts/SE1/Torch2.SE1.exe", ManagerConfig.LoadYaml(File).SE1HostPath);
+    }
+
+    [Fact]
     public void NoLimit_AlsoLetsTheManagerWait()
     {
         _service.Save(new MachineSettings { StopTimeoutSeconds = 0 });

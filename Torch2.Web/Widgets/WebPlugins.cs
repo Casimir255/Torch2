@@ -46,6 +46,12 @@ internal static class WebPlugins
         try
         {
             var assembly = new PluginContext(file).LoadFromAssemblyPath(file);
+            if (assembly.GetReferencedAssemblies().Any(r => r.Name is "IgniteWebUI" or "IgniteAPI"))
+            {
+                Log.Error("Couldn't load the plugin {Name}, because it was built for Ignite, the old name of Torch2. Ask its author for a new version", name);
+                return null;
+            }
+
             foreach (var type in assembly.GetTypes().Where(t => t is { IsAbstract: false } && t.IsAssignableTo(typeof(IWebPlugin))))
                 ((IWebPlugin)Activator.CreateInstance(type)!).ConfigureServices(services);
             Log.Info("Loaded the plugin {Name}", name);

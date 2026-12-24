@@ -62,7 +62,10 @@ namespace Torch2.Utils.Plugins
             var file = Directory.Exists(folder) ? Directory.GetFiles(folder, "*.Loader.dll").FirstOrDefault() : null;
             if (file == null)
                 throw new PluginException("This server can't run plugins of this kind, because the add-on for them isn't installed. On the website's Machines page, choose Add-ons in the machine's menu.");
-            var type = Assembly.LoadFrom(file).GetExportedTypes().First(t => typeof(IPluginLoader).IsAssignableFrom(t) && t.IsClass && !t.IsAbstract);
+            var assembly = Assembly.LoadFrom(file);
+            if (assembly.GetReferencedAssemblies().All(r => r.Name != typeof(IPluginLoader).Assembly.GetName().Name))
+                throw new PluginException("The add-on for this kind of plugin is from an older version of Torch2. On the website's Machines page, choose Add-ons in the machine's menu, and update it.");
+            var type = assembly.GetExportedTypes().First(t => typeof(IPluginLoader).IsAssignableFrom(t) && t.IsClass && !t.IsAbstract);
             return (IPluginLoader)Activator.CreateInstance(type)!;
         }
     }

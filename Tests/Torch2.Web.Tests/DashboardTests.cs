@@ -283,4 +283,15 @@ public sealed class DashboardTests : IAsyncLifetime
         Get<DashboardStore>().Save(DefaultDashboards.HomeId, loaded);
         Assert.True(File.Exists(file));
     }
+
+    [Fact]
+    public void LogWidget_KeepsItsSourceFromWhenTorch2WasCalledIgnite()
+    {
+        File.WriteAllText(Path.Combine(_folder, "dashboard_renamed.json"), JsonSerializer.Serialize(
+            new[] { WidgetPlacement.At("core.log", 0, 0, 6, 4, ("Source", "Ignite"), ("ShowDebug", true)), WidgetPlacement.At("core.log", 6, 0, 6, 4, ("Source", "Keen")) }));
+
+        var loaded = Get<DashboardStore>().Load("renamed")!;
+        Assert.Equal(["Torch2", "Keen"], loaded.OrderBy(w => w.X).Select(w => w.Settings["Source"].GetString()));
+        Assert.True(loaded.Single(w => w.X == 0).Settings["ShowDebug"].GetBoolean());
+    }
 }

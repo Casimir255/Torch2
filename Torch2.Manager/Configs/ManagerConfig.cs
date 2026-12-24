@@ -17,7 +17,7 @@ public class ManagerConfig : ConfigBase<ManagerConfig>
     public string DataDirectory { get; set; } = "Data";
 
     [YamlMember(Description = "Path to Torch2.SE1.exe, which runs Space Engineers servers")]
-    public string SE1HostPath { get; set; } = "Hosts/SE1/Torch2.SE1.exe";
+    public string SE1HostPath { get; set => field = OldNames.ServerProgram(value); } = "Hosts/SE1/Torch2.SE1.exe";
 
     [YamlMember(Description = "Seconds a server gets to shut down before it is ended. 0 means no limit. Careful: a server that gets stuck while stopping then never closes by itself, and neither does the manager that waits for it")]
     public int StopTimeoutSeconds { get; set; } = 120;
@@ -38,7 +38,7 @@ public class ManagerConfig : ConfigBase<ManagerConfig>
     /// Where the manager keeps its settings, its key and its data. A container sets it to a folder that outlives the
     /// container. Otherwise it is the manager's own folder.
     /// </summary>
-    public static string Home => Environment.GetEnvironmentVariable("TORCH2_MANAGER_HOME") is { Length: > 0 } home
+    public static string Home => OldNames.GetVariable("TORCH2_MANAGER_HOME") is { Length: > 0 } home
         ? Path.GetFullPath(home)
         : AppContext.BaseDirectory;
 
@@ -47,7 +47,7 @@ public class ManagerConfig : ConfigBase<ManagerConfig>
     public string DisplayName => MachineName.Length > 0 ? MachineName : Environment.MachineName;
 
     /// <summary>An environment variable wins over the settings file, so changing the name there would do nothing.</summary>
-    public static bool IsNameFixed => Environment.GetEnvironmentVariable(NameVariable) != null;
+    public static bool IsNameFixed => OldNames.GetVariable(NameVariable) != null;
 
     [YamlIgnore]
     public string FullDataDirectory => Path.GetFullPath(DataDirectory, Home);

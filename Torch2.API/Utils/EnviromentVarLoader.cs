@@ -22,7 +22,7 @@ namespace Torch2.API.Utils
                 var attr = prop.GetCustomAttribute<EnvVarAttribute>();
                 if (attr != null)
                 {
-                    string? value = Environment.GetEnvironmentVariable(attr.Name, attr.Target);
+                    string? value = OldNames.GetVariable(attr.Name, attr.Target);
                     if (value != null && prop.CanWrite)
                     {
                         try

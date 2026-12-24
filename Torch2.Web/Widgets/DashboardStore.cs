@@ -1,3 +1,4 @@
+using Torch2.API.DTOs.Logs;
 using Torch2.API.Utils;
 using System.Collections.Concurrent;
 using System.Text.Json;
@@ -28,7 +29,7 @@ public sealed class DashboardStore(string directory, ILogger<DashboardStore> log
                 ?? Read(OldFileOf(id), OldDashboard.Convert);
             if (loaded == null)
                 return null;
-            return _saved[id] = WidgetLayout.Settle(loaded);
+            return _saved[id] = WidgetLayout.Settle([.. loaded.Select(RenameLogSource)]);
         }
     }
 
@@ -42,6 +43,12 @@ public sealed class DashboardStore(string directory, ILogger<DashboardStore> log
 
         Changed?.Invoke(id);
     }
+
+    /// <summary>Dashboards from when Torch2 was called Ignite can have a log widget with only its lines.</summary>
+    private static WidgetPlacement RenameLogSource(WidgetPlacement widget) =>
+        widget.Type == "core.log" && widget.Settings.TryGetValue("Source", out var source) && source.ValueKind == JsonValueKind.String && source.GetString() == OldNames.LogSource
+            ? widget with { Settings = new Dictionary<string, JsonElement>(widget.Settings) { ["Source"] = JsonSerializer.SerializeToElement(LogSources.Torch2) } }
+            : widget;
 
     private string FileOf(string id) => Path.Combine(directory, $"dashboard_{id}.json");
 

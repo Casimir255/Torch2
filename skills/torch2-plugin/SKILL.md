@@ -1,6 +1,6 @@
 ---
 name: torch2-plugin
-description: Write, change, test and package server plugins for Torch2 (also called Torch2), the Space Engineers dedicated server manager with a website. Use it when someone wants a Torch2 plugin, chat or console commands, plugin settings, a plugin page on the website, or a Harmony patch on a Torch2 server, when a project references Torch2.PluginsAPI, or when such a plugin doesn't load.
+description: Write, change, test and package server plugins for Torch2 (formerly called Ignite), the Space Engineers dedicated server manager with a website. Use it when someone wants a Torch2 plugin, chat or console commands, plugin settings, a plugin page on the website, or a Harmony patch on a Torch2 server, when a project references Torch2.PluginsAPI, or when such a plugin doesn't load.
 license: Apache-2.0
 ---
 
