@@ -39,7 +39,7 @@ namespace IgniteAPI.Attributes
     {
         public string Name { get; }
         public string Description { get; }
-        private Type OptionType { get; set; }
+        private Type? OptionType { get; set; }
 
 
 

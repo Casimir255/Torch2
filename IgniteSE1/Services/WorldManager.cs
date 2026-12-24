@@ -1,3 +1,4 @@
+#nullable enable
 using IgniteAPI.Utils;
 using IgniteAPI.Games;
 using IgniteAPI.Models.Configs;
@@ -58,7 +59,7 @@ namespace IgniteSE1.Services
         {
             var path = _configs.Folder.DedicatedConfig;
             var settings = new MyConfigDedicated<MyObjectBuilder_SessionSettings>(path);
-            settings.SessionSettings = null; //Since the game actually doesnt even use these and the ignore last session doesnt work haha
+            settings.SessionSettings = null!; //Since the game actually doesnt even use these and the ignore last session doesnt work haha
 
             if (File.Exists(path))
             {
@@ -84,7 +85,7 @@ namespace IgniteSE1.Services
             settings = LoadGameSettings();
             TakeOverPendingSettings(settings);
 
-            var world = _configs.ActiveWorld;
+            var world = _configs.ActiveWorld!; // Init stops the server without one.
             if (!SE1ServerFolder.IsWorld(WorldPath(world)) && !TryCreateFirstWorld(world))
                 return false;
 

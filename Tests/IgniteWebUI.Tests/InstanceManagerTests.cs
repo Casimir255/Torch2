@@ -118,10 +118,10 @@ public class InstanceManagerTests : IDisposable
     }
 
     [Fact]
-    public void SetMachineOffline_OnlyAffectsThatMachine()
+    public async Task SetMachineOffline_OnlyAffectsThatMachine()
     {
         Sync(Server(IdA));
-        SyncAs("machine-2", Server(IdB)).GetAwaiter().GetResult();
+        await SyncAs("machine-2", Server(IdB));
         _sut.SetMachineOffline("machine-1");
         Assert.False(_sut.ActiveInstances[IdA].IsOnline);
         Assert.True(_sut.ActiveInstances[IdB].IsOnline);

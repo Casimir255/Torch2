@@ -49,7 +49,7 @@ namespace IgniteSE1.Tests
         public void OnLog_FiresWhenEntryAdded()
         {
             var buffer = LogBuffer.Instance;
-            LogLine received = null;
+            LogLine? received = null;
             buffer.OnLog += l => received = l;
 
             try

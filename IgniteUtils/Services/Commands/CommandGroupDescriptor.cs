@@ -1,3 +1,4 @@
+#nullable enable
 using Spectre.Console;
 using System;
 using System.Collections.Generic;
@@ -53,7 +54,7 @@ namespace InstanceUtils.Services.Commands
             group.Parent = this;
         }
 
-        public CommandGroupDescriptor GetSubGroup(string name)
+        public CommandGroupDescriptor? GetSubGroup(string name)
         {
             if(SubGroups.ContainsKey(name))
                 return SubGroups[name];
@@ -63,7 +64,7 @@ namespace InstanceUtils.Services.Commands
 
         public bool TryBuildCommand(MethodInfo method)
         {
-            CommandDescriptor command = null;
+            CommandDescriptor? command = null;
             ICmdAttribute cmdAttr = method.GetCustomAttributes(true).OfType<ICmdAttribute>().FirstOrDefault();
             if (cmdAttr == null)
                 return false;

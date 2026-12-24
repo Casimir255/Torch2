@@ -83,7 +83,7 @@ else
 
     // The form keeps what was typed, so it only starts over when it gets another schedule.
     private RenderFragment ScheduleEditor => @<div style="max-width: 420px">
-        <RestartScheduleForm @key="_configuration!.Restarts" Schedule="_configuration.Restarts" Changed="StateHasChanged" />
+        <RestartScheduleForm @key="_configuration!.Restarts" Schedule="_configuration!.Restarts" Changed="StateHasChanged" />
     </div>;
 
     private RenderFragment PluginList => @<text>

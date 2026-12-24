@@ -16,7 +16,8 @@
     <GenerateAssemblyConfigurationAttribute>false</GenerateAssemblyConfigurationAttribute>
     <UseWPF>true</UseWPF>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <NoWarn>$(NoWarn);CS0108;CS0114;CS0067;CS0168;CS0169;CS0219;CS0414;CS0612;CS0618;CS0649;CS1998;CS4014;CS1591;CS0436;MSB3277;SYSLIB0003</NoWarn>
+    <!-- Torch's own code, which stays as it was. -->
+    <NoWarn>$(NoWarn);CS0105;CS0108;CS0114;CS0067;CS0162;CS0168;CS0169;CS0219;CS0414;CS0612;CS0618;CS0649;CS1998;CS4014;CS1591;CS0436;MSB3277;SYSLIB0003</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
