@@ -203,6 +203,28 @@ public sealed class TorchServerImporterTests : IDisposable
     }
 
     [Fact]
+    public void SaveFolders_WithoutAWorld_AreNamed()
+    {
+        WriteTorch();
+        WriteGame("<LoadWorld>Gone</LoadWorld>");
+        WriteWorld("Mars");
+        Write("Instance/Saves/Mods only/Storage/a.cfg", "");
+        Write("Instance/Saves/Broken/SANDBOX_0_0_0_.sbs", "");
+        Write("Instance/Saves/Old/Backup/2024-01-01 120000/Sandbox.sbc", "");
+        Write("Instance/Saves/Player/Venus/Sandbox.sbc", "");
+        Directory.CreateDirectory(Path.Combine(Instance, "Saves", "Empty"));
+
+        var server = Read();
+        Assert.Equal("Mars", Assert.Single(server.Worlds).Name);
+        Assert.Collection(server.Notes.Select(n => n.Text),
+            n => Assert.Contains("Broken in Saves isn't in the list of worlds. It has parts of a world", n),
+            n => Assert.Contains("Mods only in Saves isn't in the list of worlds. It has no Sandbox.sbc", n),
+            n => Assert.Contains("older saves in its Backup folder", n),
+            n => Assert.Contains("It has worlds inside: Venus.", n),
+            n => Assert.Contains("set to load the world Gone", n));
+    }
+
+    [Fact]
     public void Paths_InSettings_LeadToTheNewServer()
     {
         const string gone = @"D:\Old\Instance";
