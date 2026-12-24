@@ -5,6 +5,7 @@
 @attribute [ExcludeFromInteractiveRouting]
 @attribute [EnableRateLimiting(LoginSetup.RateLimit)]
 @inject AccountService Accounts
+@inject HistoryService History
 @inject NavigationManager Navigation
 
 <PageTitle>Sign in</PageTitle>
@@ -48,6 +49,7 @@
         }
 
         await HttpContext.SignInAsync(user);
+        await History.AddAsync(Caller.User(user.Id, user.Name), "signed in");
 
         // Only addresses on this website, so a link can't use the login to lead somewhere else.
         var local = ReturnUrl is ['/', ..] and not ['/', '/' or '\\', ..] && !ReturnUrl.Any(char.IsControl);

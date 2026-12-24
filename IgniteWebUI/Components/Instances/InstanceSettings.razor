@@ -166,7 +166,7 @@ else
     private void Discard()
     {
         _configuration = _saved?.Edit(GameFields);
-        _fields = _configuration == null ? [] : ServerFields.All(GameFields, _configuration);
+        _fields = _configuration == null ? [] : ServerFields.All(GameFields.Where(f => OperationRules.MayChange(f, p => Access.Can(p, _instance))), _configuration);
     }
 
     private void Set(SettingField field, JsonElement value)

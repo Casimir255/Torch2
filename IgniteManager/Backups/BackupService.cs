@@ -197,7 +197,8 @@ public sealed class BackupService(
             throw new GameOperationException("Choose at least 1 GB.");
 
         var state = store.LoadState(serverId);
-        changed.SecondFolder ??= "";
+        changed.SecondFolder = changed.KeepSecondFolder ? state.Options.SecondFolder : changed.SecondFolder ?? "";
+        changed.KeepSecondFolder = false;
         if (changed.SecondFolder != state.Options.SecondFolder)
             changed.SecondFolder = store.CheckSecondFolder(changed.SecondFolder);
         state.Options = changed;

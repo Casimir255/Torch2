@@ -18,7 +18,7 @@ namespace IgniteWebUI.Services.Files
         public static void MapFileDownloads(this WebApplication app)
         {
             app.MapGet("/instances/{serverId}/files/download", async (
-                string serverId, string path, InstanceManager servers, MachineRegistry machines, AccessService access, HttpContext http) =>
+                string serverId, string path, InstanceManager servers, MachineRegistry machines, AccessService access, HistoryService history, HttpContext http) =>
             {
                 if (servers.GetInstanceByID(serverId) is not { } server)
                     return Results.NotFound();
@@ -37,6 +37,7 @@ namespace IgniteWebUI.Services.Files
                 if (first == null)
                     return Results.Text(problem, statusCode: StatusCodes.Status404NotFound);
 
+                await history.AddAsync(caller, $"downloaded the file {path}", server.InstanceID);
                 FileDownloads.SetHeaders(http.Response, MediaTypeNames.Application.Octet, path.Split('/')[^1]);
                 http.Response.ContentLength = first.Size;
                 if (!await FileDownloads.CopyAsync(first, async offset => (await ReadAsync(offset)).Part, http.Response.Body, http.RequestAborted))
