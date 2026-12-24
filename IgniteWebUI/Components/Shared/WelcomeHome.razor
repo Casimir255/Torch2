@@ -1,0 +1,32 @@
+@inject MyAccess Access
+@inject InstanceManager Servers
+@inherits RefreshingComponent
+
+@* The home page of somebody who can't see anything yet. *@
+<PageHeader Title="@($"Welcome, {Access.Caller.Name}")" />
+@if (Access.HasRole)
+{
+    <EmptyState Title="No servers to show right now" Description="Your servers show up here as soon as their machine is connected." Icon="@Icons.Material.Outlined.Dns" />
+}
+else
+{
+    <EmptyState Title="You're signed in, but you don't have a role yet" Icon="@Icons.Material.Outlined.WavingHand"
+                Description="@($"A role decides which servers you see and what you can do there. Ask {Access.WhoCanHelp} for one. This page changes by itself when you get it.")" />
+}
+
+@code {
+    /// <summary>Called when there is something to see after all.</summary>
+    [Parameter] public EventCallback Ready { get; set; }
+
+    protected override void OnInitialized()
+    {
+        Servers.OnChange += OnServerChanged;
+        OnRemoved(() => Servers.OnChange -= OnServerChanged);
+    }
+
+    private void OnServerChanged(string id)
+    {
+        if (Access.HasAnything)
+            _ = InvokeAsync(() => Ready.InvokeAsync());
+    }
+}

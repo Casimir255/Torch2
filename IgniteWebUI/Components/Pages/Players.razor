@@ -1,8 +1,10 @@
 @page "/players"
+@attribute [Needs(Permissions.ViewPlayers)]
 @inherits RefreshingComponent
 @inject PlayerDirectory Directory
 @inject InstanceManager Instances
 @inject VisitorTime Times
+@inject MyAccess Access
 
 @* The website's own record of who plays where, so it also has the players of servers that aren't running. *@
 <PageHeader Title="Players" Description="Everyone who has been on your servers. Choose one to see all their servers." Help="@HelpTexts.AllPlayers" />
@@ -185,7 +187,7 @@
     {
         if (Interlocked.Exchange(ref _stale, 0) == 0)
             return;
-        _players = await Directory.GetAsync();
+        _players = await Directory.GetAsync(id => Access.Can(Permissions.ViewPlayers, id));
         StateHasChanged();
     }
 

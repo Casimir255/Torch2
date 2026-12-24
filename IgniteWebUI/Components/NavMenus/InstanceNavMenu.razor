@@ -1,13 +1,14 @@
 @using IgniteWebUI.Models
 @using Microsoft.AspNetCore.Components.Routing
 @inject MachineRegistry Machines
+@inject MyAccess Access
 @inject NavigationManager Navigation
 @implements IDisposable
 
 @* A row of tabs that continues on the next line when it is full. On a phone that would take half the screen, so there a
    button with the name of the current page opens the same links as a list. *@
 @{
-    var tabs = ServerPages.For(Machines.FindGame(Server.MachineId, Server.GameId)).ToList();
+    var tabs = ServerPages.For(Machines.FindGame(Server.MachineId, Server.GameId), Access, Server);
     var current = tabs.Where(t => IsCurrent(t.Path)).MaxBy(t => t.Path.Length);
 }
 <nav class="server-tabs" aria-label="Server pages">

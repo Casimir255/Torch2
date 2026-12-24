@@ -6,6 +6,7 @@
 @inject NavigationManager Navigation
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
+@inject MyAccess Access
 
 @* The secure address: choosing its certificate, and sending everyone there once it is known to work. *@
 <MudPaper Class="panel pa-4" Elevation="0">
@@ -48,7 +49,7 @@
         @if (Certificate.OpenPort != null && Certificate.Current != null)
         {
             <div>
-                <MudSwitch T="bool" Value="Config.Network.UseHttpsRedirection" ValueChanged="Redirect" Label="Send visitors to the secure address" Color="Color.Primary"
+                <MudSwitch T="bool" Value="Config.Network.UseHttpsRedirection" ValueChanged="RedirectAsync" Label="Send visitors to the secure address" Color="Color.Primary"
                            Disabled="@(!IsSecure && !Config.Network.UseHttpsRedirection)" />
                 @if (!IsSecure && !Config.Network.UseHttpsRedirection)
                 {
@@ -135,6 +136,9 @@
             return;
         }
 
+        if (!Access.Check(Permissions.WebsiteSettings))
+            return;
+
         var isFirst = Certificate.Current == null;
         _problem = Certificate.Save(contents, _password);
         if (_problem != null)
@@ -146,13 +150,14 @@
         // It was on from the start for older websites, where it did nothing. Now it could send people to an address that a firewall blocks.
         if (isFirst)
             Redirect(false);
+        await Access.RememberAsync("changed the website's certificate");
         Snackbar.Add(Certificate.OpenPort == null ? "Saved. Restart the website to use it." : "Saved. New visitors get this certificate now.", Severity.Success);
     }
 
     private async Task RemoveAsync()
     {
         if (!await Dialogs.ConfirmAsync("Remove the certificate?",
-                "The secure address closes when the website restarts. Machines that were linked with it can't connect then.", "Remove certificate", destructive: true))
+                "The secure address closes when the website restarts. Machines that were linked with it can't connect then.", "Remove certificate", destructive: true) || !Access.Check(Permissions.WebsiteSettings))
             return;
 
         try
@@ -166,6 +171,16 @@
         }
 
         Redirect(false);
+        await Access.RememberAsync("removed the website's certificate");
+    }
+
+    private async Task RedirectAsync(bool on)
+    {
+        if (!Access.Check(Permissions.WebsiteSettings))
+            return;
+
+        Redirect(on);
+        await Access.RememberAsync(on ? "turned on sending visitors to the secure address" : "turned off sending visitors to the secure address");
     }
 
     private void Redirect(bool on)

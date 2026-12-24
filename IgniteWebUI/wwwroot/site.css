@@ -129,3 +129,47 @@ h1:focus { outline: none; }
 .setup-reminder { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; padding: 12px 16px; }
 .setup-reminder > div { flex: 1 1 200px; }
 .setup-reminder p { margin: 0; font-size: .875rem; color: var(--mud-palette-text-secondary); }
+
+/* The pages about roles: the list on the left, the chosen role on the right */
+.roles-page { display: grid; grid-template-columns: 220px minmax(0, 860px); gap: 16px; align-items: start; }
+.role-list { position: sticky; top: 80px; display: flex; flex-direction: column; gap: 2px; padding: 8px; }
+.role-list a { display: flex; align-items: center; gap: 10px; padding: 8px 10px; color: inherit; border-radius: 6px; }
+.role-list a span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.role-list a:hover { background: var(--mud-palette-action-default-hover); }
+.role-list a[aria-current] { background: color-mix(in srgb, var(--mud-palette-primary) 16%, transparent); }
+.role-list a:focus-visible, .exception button:focus-visible, .role-colors button:focus-visible { outline: 2px solid var(--mud-palette-primary); outline-offset: 1px; }
+.role-dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.role-editor { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.role-editor h3 { margin: 0; font-size: 1rem; font-weight: 500; }
+.role-editor .save { position: sticky; bottom: 0; z-index: 5; }
+.role-colors { display: flex; flex-wrap: wrap; gap: 8px; }
+.role-colors button { width: 24px; height: 24px; border-radius: 50%; }
+.role-colors button[aria-pressed=true] { box-shadow: 0 0 0 2px var(--mud-palette-surface), 0 0 0 4px var(--mud-palette-text-primary); }
+.permission-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; align-items: center; padding: 8px 16px; border-top: 1px solid var(--mud-palette-lines-default); }
+.permission-row.with-result { grid-template-columns: minmax(0, 1fr) 190px auto; }
+.permission-row b { font-size: .9375rem; font-weight: 500; }
+.permission-row span { display: block; }
+.permission-row .careful { display: flex; align-items: center; gap: 4px; color: var(--mud-palette-warning); }
+.permission-row .result.yes b { color: var(--mud-palette-success); }
+.permission-row .result.no b { color: var(--mud-palette-text-secondary); }
+.exception { display: flex; border: 1px solid var(--mud-palette-lines-inputs); border-radius: 6px; overflow: hidden; }
+.exception button { display: grid; place-items: center; width: 36px; height: 32px; color: var(--mud-palette-text-secondary); }
+.exception button + button { border-left: 1px solid var(--mud-palette-lines-inputs); }
+.exception button:not(:disabled):hover { background: var(--mud-palette-action-default-hover); }
+.exception button[aria-pressed=true] { color: #fff; background: #6b6a7a; }
+.exception .deny[aria-pressed=true] { background: #c0392f; }
+.exception .allow[aria-pressed=true] { background: #2c7d4f; }
+.role-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.role-chips > span { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; font-size: .8125rem; white-space: nowrap; border: 1px solid var(--mud-palette-lines-inputs); border-radius: 99px; }
+.role-chips > .none { padding-left: 0; color: var(--mud-palette-text-secondary); border-color: transparent; }
+
+@media (max-width: 959.98px) {
+    .roles-page { grid-template-columns: minmax(0, 1fr); }
+    .role-list { position: static; flex-direction: row; flex-wrap: wrap; }
+    .role-list a span:nth-child(2) { flex: none; }
+}
+
+@media (max-width: 599.98px) {
+    .permission-row.with-result { grid-template-columns: minmax(0, 1fr) auto; }
+    .permission-row.with-result > :first-child { grid-column: 1 / -1; }
+}

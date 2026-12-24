@@ -2,6 +2,7 @@ using System.Net.Mime;
 using System.Text.Json;
 using IgniteAPI.Games;
 using IgniteAPI.Machines;
+using IgniteWebUI.Services.Accounts;
 using IgniteWebUI.Services.InstanceServices;
 using IgniteWebUI.Services.Machines;
 
@@ -16,12 +17,14 @@ namespace IgniteWebUI.Services.Worlds
         public static void MapWorldSettingsDownloads(this WebApplication app)
         {
             app.MapGet("/instances/{serverId}/worlds/settings/download", async (
-                string serverId, string world, InstanceManager servers, MachineRegistry machines, HttpContext http) =>
+                string serverId, string world, InstanceManager servers, MachineRegistry machines, AccessService access, HttpContext http) =>
             {
                 if (servers.GetInstanceByID(serverId) is not { } server)
                     return Results.NotFound();
+                if (access.Refuse(http, Permissions.ChangeWorldSettings, server.InstanceID) is { } refused)
+                    return refused;
 
-                var result = await machines.ExecuteAsync(server.MachineId, MachineOperations.ExportWorldSettings, server.InstanceID, new WorldSettingsRequest { World = world });
+                var result = await machines.ExecuteAsync(AccessService.CallerOf(http.User), server.MachineId, MachineOperations.ExportWorldSettings, server.InstanceID, new WorldSettingsRequest { World = world });
                 if (!result.Success)
                     return Results.Text(result.Message, statusCode: StatusCodes.Status404NotFound);
 

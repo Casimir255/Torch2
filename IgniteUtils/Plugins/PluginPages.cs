@@ -18,6 +18,10 @@ namespace InstanceUtils.Plugins
 
         private readonly Dictionary<string, Func<Dictionary<string, JsonElement>, Task<string?>>> _actions = new();
 
+        public PageModelBuilder(IWebsiteUser user) => User = user;
+
+        public override IWebsiteUser User { get; }
+
         public PageModel Model { get; } = new();
 
         public Task<string?> RunAsync(string buttonId, Dictionary<string, JsonElement> values) => _actions.TryGetValue(buttonId, out var action)

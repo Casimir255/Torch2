@@ -2,6 +2,7 @@
 @using IgniteWebUI.Logging
 @inject LogFileService Files
 @inject VisitorTime Times
+@inject MyAccess Access
 
 @* Lists the log files of one server, or of everything, day by day, to save them. *@
 <MudDialog>
@@ -74,7 +75,7 @@
 
     protected override Task OnInitializedAsync()
     {
-        _places = Files.GetPlaces(ServerId);
+        _places = Files.GetPlaces(Access.Caller, ServerId);
         _loading = _places.Count;
 
         // Each shows as soon as it answers, because one slow machine shouldn't hold up the others.
@@ -83,7 +84,7 @@
 
     private async Task LoadAsync(LogPlace place)
     {
-        var (files, problem) = await Files.ListAsync(place);
+        var (files, problem) = await Files.ListAsync(Access.Caller, place);
         _files.AddRange(files.Select(f => new PlacedLogFile(place, f)));
         if (problem != null)
             _problems.Add((place, problem));

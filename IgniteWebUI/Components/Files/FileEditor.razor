@@ -6,6 +6,7 @@
 @inject InstanceCommandService Commands
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
+@inject MyAccess Access
 @inject IJSRuntime JS
 
 @* Shows one file of a server, to read or to change. *@
@@ -34,7 +35,7 @@
             <span class="muted small">@(_file.Label != null ? $"{_file.Label}, in " : "")@(Path.Contains('/') ? Path[..Path.LastIndexOf('/')] : "Server folder")</span>
         </div>
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.FileDownload" OnClick="OnDownload">Download</MudButton>
-        @if (_file is { Problem: null, Locked: null })
+        @if (_file is { Problem: null, Locked: null } && MayChange)
         {
             <MudButton Variant="Variant.Outlined" Disabled="@(_busy || !_hasChanges)" OnClick="LoadAsync">Discard changes</MudButton>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_busy || !_hasChanges)" OnClick="() => SaveAsync(force: false)">Save</MudButton>
@@ -46,7 +47,10 @@
         <MudAlert Severity="Severity.Info">
             <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Wrap="Wrap.Wrap">
                 <span>This version waits for the server's next start. Until then the server has the old one.</span>
-                <MudButton Variant="Variant.Outlined" Color="Color.Inherit" Size="Size.Small" Disabled="_busy" OnClick="CancelWaitingAsync">Cancel this change</MudButton>
+                @if (MayChange)
+                {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Inherit" Size="Size.Small" Disabled="_busy" OnClick="CancelWaitingAsync">Cancel this change</MudButton>
+                }
             </MudStack>
         </MudAlert>
     }
@@ -73,7 +77,7 @@
     {
         <div class="panel file-editor">
             <pre @ref="_numbers" aria-hidden="true"></pre>
-            <textarea @ref="_area" readonly="@(_file.Locked != null)" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="@($"Text of {Path}")"></textarea>
+            <textarea @ref="_area" readonly="@(_file.Locked != null || !MayChange)" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="@($"Text of {Path}")"></textarea>
         </div>
     }
 </MudStack>
@@ -96,6 +100,8 @@
 
     /// <summary>Called to download the file.</summary>
     [Parameter] public EventCallback OnDownload { get; set; }
+
+    private bool MayChange => Access.Can(Permissions.ChangeFiles, Server);
 
     private ElementReference _area;
     private ElementReference _numbers;
@@ -168,7 +174,7 @@
     }
 
     [JSInvokable]
-    public Task OnSaveKey() => _busy || !_hasChanges || _file?.Locked != null ? Task.CompletedTask : SaveAsync(force: false);
+    public Task OnSaveKey() => _busy || !_hasChanges || _file?.Locked != null || !MayChange ? Task.CompletedTask : SaveAsync(force: false);
 
     private async Task SaveAsync(bool force)
     {

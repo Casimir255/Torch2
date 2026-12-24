@@ -7,5 +7,9 @@
   "game": "se1",
   "server": "WelcomePlugin.dll",
   "web": "WelcomePlugin.Web.dll",
-  "apiVersion": 1
+  "apiVersion": 2,
+  "permissions": [
+    { "id": "message", "name": "Write to everyone", "description": "Send a message to all players from the Visits page" },
+    { "id": "forget", "name": "Forget players", "description": "Delete how often a player was here", "careful": "Can't be undone" }
+  ]
 }

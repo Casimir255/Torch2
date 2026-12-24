@@ -72,12 +72,12 @@ namespace IgniteWebUI.Services.InstanceServices
             }
         }
 
-        public ChatMessage[] GetAllHistory()
+        public ChatMessage[] GetAllHistory(Func<string, bool> includes)
         {
             lock (_lock)
             {
                 var allMessages = new List<ChatMessage>();
-                foreach (var queue in _histories.Values)
+                foreach (var (_, queue) in _histories.Where(h => includes(h.Key)))
                 {
                     allMessages.AddRange(queue);
                 }

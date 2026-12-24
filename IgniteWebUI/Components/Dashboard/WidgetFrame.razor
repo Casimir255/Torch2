@@ -1,5 +1,8 @@
 @using IgniteWebUI.Models.Contexts
 @inject WidgetCatalog Catalog
+@inject InstanceManager Servers
+@inject MyAccess Access
+@using IgniteWebUI.Components.NavMenus
 @inject ILogger<WidgetFrame> Logger
 
 <header>
@@ -15,7 +18,7 @@
         }
         <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" title="Remove" aria-label="Remove" OnClick="OnRemove" />
     }
-    else if (_type?.Info.Link is { } link)
+    else if (_type?.Info.Link is { } link && (SitePages.Find(link) is not { } page || Access.MayOpen(page.Page)))
     {
         <MudIconButton Icon="@Icons.Material.Filled.OpenInNew" Size="Size.Small" title="Open page" aria-label="Open page" Href="@link" />
     }
@@ -25,10 +28,21 @@
     {
         <div class="widget-empty">The plugin with "@Placement.Type" isn't installed.</div>
     }
+    else if (_isHidden)
+    {
+        <div class="widget-empty">It is about a server that you can't see.</div>
+    }
     else if (_missing != null)
     {
         <div class="widget-empty">
-            <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="OnSettings">@_missing.Info.Empty</MudButton>
+            @if (MayEdit)
+            {
+                <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="OnSettings">@_missing.Info.Empty</MudButton>
+            }
+            else
+            {
+                @:This widget isn't set up yet.
+            }
         </div>
     }
     else
@@ -48,6 +62,9 @@
 @code {
     [Parameter, EditorRequired] public WidgetPlacement Placement { get; set; } = default!;
     [Parameter] public bool Editing { get; set; }
+
+    /// <summary>False when this person can't change the dashboard.</summary>
+    [Parameter] public bool MayEdit { get; set; } = true;
     [Parameter] public EventCallback OnSettings { get; set; }
     [Parameter] public EventCallback OnRemove { get; set; }
     [CascadingParameter] public InstanceContext? Page { get; set; }
@@ -58,6 +75,7 @@
     private string? _shownTitle;
     private string? _target;
     private WidgetSetting? _missing;
+    private bool _isHidden;
     private bool _wasEditing;
     private bool _changed;
     private Exception? _logged;
@@ -80,11 +98,14 @@
         _type = Catalog.Find(Placement.Type);
         _values = _type?.ReadSettings(Placement) ?? [];
         _target = null;
+        _isHidden = false;
         _missing = _type?.MissingSetting(Placement, Page != null);
         foreach (var setting in _type?.Settings.Where(s => s.Info.Options != null) ?? [])
         {
-            if (_values[setting.Name] is string { Length: > 0 } value)
-                _target ??= Catalog.OptionsOf(setting).FirstOrDefault(o => o.Value == value)?.Label;
+            if (_values[setting.Name] is not string { Length: > 0 } value)
+                continue;
+            _isHidden |= Servers.GetInstanceByID(value) is { } server && !Access.CanView(server);
+            _target ??= Catalog.OptionsOf(setting, Access).FirstOrDefault(o => o.Value == value)?.Label;
         }
     }
 

@@ -1,6 +1,7 @@
 @using IgniteWebUI.Services.ModServices
 @inject IModsService Mods
 @inject WorldModsService Worlds
+@inject MyAccess Access
 
 @* Makes a mod list from the mods that a world already has. *@
 <MudDialog>
@@ -49,7 +50,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var all = await Worlds.LoadAllAsync();
+        var all = await Worlds.LoadAllAsync(Access.Caller);
         _unreachable = all.Unreachable;
         _worlds = all.Worlds.Where(w => w.Mods.Installed is { Count: > 0 }).ToList();
     }

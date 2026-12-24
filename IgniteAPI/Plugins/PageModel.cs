@@ -63,7 +63,7 @@ namespace IgniteAPI.Plugins
         public bool Destructive { get; set; }
     }
 
-    public class PageRequest : PluginRequest
+    public class PageRequest : PluginUserRequest
     {
         public string PageId { get; set; } = "";
     }
@@ -83,7 +83,7 @@ namespace IgniteAPI.Plugins
     }
 
     /// <summary>A call from a plugin's part of the website to its part on the server.</summary>
-    public class PluginCall : PluginRequest
+    public class PluginCall : PluginUserRequest
     {
         public string Name { get; set; } = "";
         public JsonElement Payload { get; set; }

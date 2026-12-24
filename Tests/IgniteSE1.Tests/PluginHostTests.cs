@@ -79,7 +79,7 @@ namespace IgniteSE1.Tests
         {
             const string id = "reminders";
             var assembly = typeof(RemindersPlugin.RemindersPlugin).Assembly.Location;
-            var host = await StartAsync(new PluginToLoad { Id = id, Name = "Reminders", Version = "1.0.0", Assembly = assembly });
+            var host = await StartAsync(new PluginToLoad { Id = id, Name = "Reminders", Version = "1.0.0", Assembly = assembly, Permissions = { new PluginPermission { Id = "send", Name = "Send" } } });
             var report = Assert.Single(host.Reports);
             Assert.Null(report.Problem);
             host.WorldLoaded();
@@ -95,6 +95,9 @@ namespace IgniteSE1.Tests
 
             var page = await host.OpenPageAsync(new PageRequest { PluginId = id, PageId = "RemindersPage" });
             Assert.Equal("Reminders", page.Title);
+            Assert.Contains(page.Blocks, b => b.Kind == PageBlockKind.Buttons);
+            page = await host.OpenPageAsync(new PageRequest { PluginId = id, PageId = "RemindersPage", User = new PluginUser { Name = "Vic", MayUsePages = true } });
+            Assert.DoesNotContain(page.Blocks, b => b.Kind == PageBlockKind.Buttons);
             host.SaveSettings(Settings(id, ("message", "")));
             Assert.Contains("There is no message", await host.RunConsoleCommandAsync("reminder send"));
             host.WorldClosing();
@@ -105,7 +108,9 @@ namespace IgniteSE1.Tests
             while (!Directory.Exists(Path.Combine(root.FullName, "skills")))
                 root = root.Parent!;
             using var package = File.OpenRead(Path.Combine(root.FullName, "skills", "torch2-plugin", "assets", "RemindersPlugin", "bin", "RemindersPlugin.zip"));
-            Assert.Equal(id, PluginPackage.Read(package).Id);
+            var manifest = PluginPackage.Read(package);
+            Assert.Equal(id, manifest.Id);
+            Assert.Equal("send", Assert.Single(manifest.Permissions).Id);
         }
 
         /// <summary>Verifies ranks, arguments and answers of commands in the game's chat, and that others don't see them.</summary>
@@ -166,6 +171,61 @@ namespace IgniteSE1.Tests
             {
                 PluginId = ExampleId, PageId = "VisitsPage", ButtonId = button.Id, Values = Settings(values).Values
             });
+        }
+
+        /// <summary>Verifies that somebody only gets the pages, buttons and calls of a plugin that their roles allow.</summary>
+        [Fact]
+        public async Task Permissions_DecideWhatSomebodyGets()
+        {
+            var plugin = Compile("votes", @"
+                [Page(""Votes"", Permission = ""view"")]
+                public class Votes : ServerPage
+                {
+                    public override void Build(PageBuilder page)
+                    {
+                        page.Text(page.User.Name);
+                        if (page.User.Can(""reset"")) page.Button(""Reset"", () => ""Done"");
+                    }
+                }
+                [Page(""Open"")]
+                public class Open : ServerPage { public override void Build(PageBuilder page) { } }
+                public class P : ServerPlugin
+                {
+                    public P(IWebsite web)
+                    {
+                        web.OnCall<int, int>(""open"", n => Task.FromResult(n));
+                        web.OnCall<int, string>(""reset"", ""reset"", (n, user) => Task.FromResult(user.Name));
+                    }
+                }");
+            plugin.Permissions.AddRange(new[] { "view", "reset" }.Select(id => new PluginPermission { Id = id, Name = id }));
+            var wrong = Compile("wrong", @"[Page(""Votes"", Permission = ""typo"")] public class V : ServerPage { public override void Build(PageBuilder page) { } }");
+            var host = await StartAsync(plugin, wrong);
+            Assert.Contains("'typo'", host.Reports[1].Problem);
+
+            var viewer = new PluginUser { Name = "Vic", Permissions = { "view" } };
+            var page = await Open("Votes", viewer);
+            Assert.Equal("Vic", Assert.Single(page.Blocks).Text);
+            await Assert.ThrowsAsync<PluginException>(() => Open("Open", viewer));
+            await Assert.ThrowsAsync<PluginException>(() => Press(viewer));
+            await Assert.ThrowsAsync<PluginException>(() => Call("reset", viewer));
+            await Assert.ThrowsAsync<PluginException>(() => Call("open", viewer));
+
+            var reset = new PluginUser { Name = "Rae", Permissions = { "view", "reset" } };
+            Assert.Equal("Done", (await Press(reset)).Message);
+            Assert.Equal("Rae", await Call("reset", reset));
+
+            var pages = new PluginUser { Name = "Pat", MayUsePages = true };
+            await Open("Open", pages);
+            Assert.Equal(1, await Call("open", pages));
+            await Assert.ThrowsAsync<PluginException>(() => Open("Votes", pages));
+
+            Assert.Equal(2, (await Open("Votes", new PluginUser { Name = "Admin", MayDoEverything = true })).Blocks.Count);
+
+            Task<PageModel> Open(string id, PluginUser user) => host.OpenPageAsync(new PageRequest { PluginId = "votes", PageId = id, User = user });
+            Task<PageActionResult> Press(PluginUser user) =>
+                host.RunPageActionAsync(new PageActionRequest { PluginId = "votes", PageId = "Votes", ButtonId = "button/Reset", User = user });
+            Task<object?> Call(string name, PluginUser user) =>
+                host.CallAsync(new PluginCall { PluginId = "votes", Name = name, Payload = JsonSerializer.SerializeToElement(1), User = user });
         }
 
         /// <summary>Verifies that a broken plugin doesn't stop the others, unless the server requires it.</summary>
@@ -422,7 +482,8 @@ namespace IgniteSE1.Tests
 
         private static PluginToLoad Example() => new()
         {
-            Id = ExampleId, Name = "Welcome", Version = "1.0.0", Assembly = typeof(WelcomePlugin.WelcomePlugin).Assembly.Location
+            Id = ExampleId, Name = "Welcome", Version = "1.0.0", Assembly = typeof(WelcomePlugin.WelcomePlugin).Assembly.Location,
+            Permissions = { new PluginPermission { Id = "message", Name = "Write" }, new PluginPermission { Id = "forget", Name = "Forget" } }
         };
 
         private PluginToLoad Compile(string id, string code, params PluginToLoad[] references)

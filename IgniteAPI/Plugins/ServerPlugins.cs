@@ -59,12 +59,16 @@ namespace IgniteAPI.Plugins
         public bool NeedsRestart { get; set; }
 
         public List<PluginPageInfo> Pages { get; set; } = new();
+        public List<PluginPermission> Permissions { get; set; } = new();
     }
 
     public class PluginPageInfo
     {
         public string Id { get; set; } = "";
         public string Title { get; set; } = "";
+
+        /// <summary>The plugin's own permission that somebody needs for the page, or nothing.</summary>
+        public string Permission { get; set; } = "";
     }
 
     /// <summary>What the manager tells a server to load, in <see cref="FileName"/> in the server's data folder.</summary>
@@ -95,6 +99,7 @@ namespace IgniteAPI.Plugins
         /// <summary>What may not work, although it loaded.</summary>
         public List<string> Warnings { get; set; } = new();
         public List<string> Dependencies { get; set; } = new();
+        public List<PluginPermission> Permissions { get; set; } = new();
     }
 
     /// <summary>
@@ -112,6 +117,7 @@ namespace IgniteAPI.Plugins
         public string Version { get; set; } = "";
         public List<SettingField> Settings { get; set; } = new();
         public List<PluginPageInfo> Pages { get; set; } = new();
+        public List<PluginPermission> Permissions { get; set; } = new();
     }
 
     /// <summary>Sent by a server about every plugin, after loading and when something changes.</summary>
@@ -127,6 +133,28 @@ namespace IgniteAPI.Plugins
     public class PluginRequest
     {
         public string PluginId { get; set; } = "";
+    }
+
+    /// <summary>A request that a plugin answers itself, so it has to know who asks.</summary>
+    public class PluginUserRequest : PluginRequest
+    {
+        /// <summary>Filled in by the website. Without it somebody may do everything, as on websites from before there were roles.</summary>
+        public PluginUser? User { get; set; }
+    }
+
+    /// <summary>Somebody on the website, and what they may do in one plugin on one server.</summary>
+    public class PluginUser
+    {
+        public string Name { get; set; } = "";
+        public bool MayDoEverything { get; set; }
+
+        /// <summary>May use pages that need no permission of the plugin's own.</summary>
+        public bool MayUsePages { get; set; }
+
+        /// <summary>The ids of the plugin's own permissions.</summary>
+        public List<string> Permissions { get; set; } = new();
+
+        public bool Can(string permission) => MayDoEverything || (permission.Length == 0 ? MayUsePages : Permissions.Contains(permission));
     }
 
     public class PluginSettings

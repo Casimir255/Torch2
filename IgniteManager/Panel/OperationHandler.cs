@@ -62,12 +62,17 @@ public class OperationHandler(
 
             case MachineOperations.SaveSettings:
                 await supervisor.SaveConfigurationAsync(request.ServerId, Payload<ServerConfiguration>(request));
-                return OperationResult.Ok(supervisor.Get(request.ServerId) is { IsActive: true, State: not ServerState.Ready }
-                    ? "Saved. Restart the server to use the new settings."
-                    : "Saved.");
+                return SavedSettings(request.ServerId);
 
             case MachineOperations.InvokeFeature:
                 return OperationResult.Ok(await supervisor.InvokeFeatureAsync(request.ServerId, Payload<FeatureRequest>(request), ct));
+
+            case MachineOperations.GetWorlds:
+                return OperationResult.Ok(supervisor.GetWorlds(request.ServerId));
+
+            case MachineOperations.ChooseWorld:
+                await supervisor.ChooseWorldAsync(request.ServerId, Payload<WorldChoice>(request).World);
+                return SavedSettings(request.ServerId);
 
             case MachineOperations.GetMods:
                 return OperationResult.Ok(supervisor.GetMods(request.ServerId));
@@ -247,6 +252,10 @@ public class OperationHandler(
                 return OperationResult.Fail("This machine's manager is too old for that. Update it and try again.");
         }
     }
+
+    private OperationResult SavedSettings(string serverId) => OperationResult.Ok(supervisor.Get(serverId) is { IsActive: true, State: not ServerState.Ready }
+        ? "Saved. Restart the server to use the new settings."
+        : "Saved.");
 
     private string LogDirectory(string serverId) =>
         Path.Combine(serverId.Length == 0 ? ManagerConfig.Home : store.DataDirectory(supervisor.Get(serverId).Definition.Id), "Logs");

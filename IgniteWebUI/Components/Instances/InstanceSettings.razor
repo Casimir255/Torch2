@@ -1,4 +1,5 @@
 @page "/instances/{InstanceId}/settings"
+@attribute [Needs(Permissions.ChangeSettings, Permissions.DeleteServer)]
 @using System.Text.Json
 @using Microsoft.AspNetCore.Components.Routing
 @using IgniteAPI.Games
@@ -14,12 +15,20 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject NavigationManager Navigation
+@inject MyAccess Access
 
 <NavigationLock ConfirmExternalNavigation="HasChanges" OnBeforeInternalNavigation="ConfirmLeavingAsync" />
 
 <PageHeader Title="Settings" Description="A running server uses most changes after a restart." Help="@HelpTexts.ServerSettings" />
 
-@if (_problem != null)
+@if (!MayChange && _instance != null)
+{
+    <MudPaper Class="panel pa-4" Elevation="0" Style="max-width: 860px">
+        <MudText Typo="Typo.h6" HtmlTag="h3">@DeleteGroup</MudText>
+        @DeletePart
+    </MudPaper>
+}
+else if (_problem != null)
 {
     <EmptyState Title="The settings can't be shown" Description="@_problem" IsProblem="true">
         <MudButton Variant="Variant.Outlined" OnClick="LoadAsync">Try again</MudButton>
@@ -61,7 +70,7 @@ else
         .. _fields.Select(f => f.Group).Where(g => g != AdvancedGroup).Distinct(),
         .. _game?.SupportsPlugins == true ? [PluginsGroup] : Array.Empty<string>(),
         .. _fields.Select(f => f.Group).Where(g => g == AdvancedGroup).Distinct(),
-        DeleteGroup
+        .. MayDelete ? [DeleteGroup] : Array.Empty<string>()
     ];
 
     private IReadOnlyDictionary<string, RenderFragment> Editors => new Dictionary<string, RenderFragment> { [ServerFields.Schedule.Key] = ScheduleEditor };
@@ -69,7 +78,7 @@ else
     private IReadOnlyList<SettingsBrowser.Section> Sections =>
     [
         new(PluginsGroup, _plugins?.Count, string.Join(' ', _plugins?.Select(p => p.Choice.Name) ?? []), PluginList),
-        new(DeleteGroup, null, "remove", DeletePart)
+        .. MayDelete ? [new(DeleteGroup, null, "remove", DeletePart)] : Array.Empty<SettingsBrowser.Section>()
     ];
 
     // The form keeps what was typed, so it only starts over when it gets another schedule.
@@ -87,7 +96,7 @@ else
                         <h4>@plugin.Choice.Name</h4>
                         <p>@PluginHint(plugin)</p>
                     </div>
-                    @if (plugin.HasSettings)
+                    @if (plugin.HasSettings && Access.Can(Permissions.ChangePluginSettings, _instance))
                     {
                         <div><MudButton Variant="Variant.Outlined" Href="@($"/instances/{InstanceId}/plugins/{plugin.Choice.Id}")" aria-label="@($"Settings of {plugin.Choice.Name}")">Settings</MudButton></div>
                     }
@@ -111,17 +120,21 @@ else
         : plugin.IsKnown ? "Has no settings to change on the website."
         : "Its settings show here after the server has started with it once.";
 
+    private bool MayChange => Access.Can(Permissions.ChangeSettings, _instance);
+
+    private bool MayDelete => Access.Can(Permissions.DeleteServer, _instance);
+
     private bool HasChanges => _saved != null && _configuration != null && ConfigurationChanges.HasChanged(_saved, _configuration);
 
     protected override async Task OnInitializedAsync()
     {
         await LoadAsync();
-        if (_instance == null || _game?.SupportsPlugins != true)
+        if (_instance == null || _game?.SupportsPlugins != true || !MayChange)
             return;
 
         // After the settings are on the page, because these can take a moment longer.
         StateHasChanged();
-        (_plugins, _pluginProblem) = await ServerPlugins.LoadAsync(_instance);
+        (_plugins, _pluginProblem) = await ServerPlugins.LoadAsync(Access.Caller, _instance);
     }
 
     private async Task LoadAsync()
@@ -135,7 +148,10 @@ else
         }
 
         _game = Machines.FindGame(_instance.MachineId, _instance.GameId);
-        var result = await Machines.ExecuteAsync(_instance.MachineId, MachineOperations.GetSettings, _instance.InstanceID);
+        if (!MayChange)
+            return;
+
+        var result = await Machines.ExecuteAsync(Access.Caller, _instance.MachineId, MachineOperations.GetSettings, _instance.InstanceID);
         if (result.Success)
         {
             _saved = result.Data!.Value.Deserialize<ServerConfiguration>(MachineProtocol.JsonOptions)!.Edit(GameFields);
@@ -196,7 +212,8 @@ else
         var parameters = new DialogParameters<DeleteServerDialog>
         {
             { d => d.ServerName, _instance!.Name },
-            { d => d.HasBackups, _game?.Features.Any(f => f.Id == WellKnownFeatures.Backups) == true }
+            { d => d.HasBackups, _game?.Features.Any(f => f.Id == WellKnownFeatures.Backups) == true },
+            { d => d.MayDeleteBackups, Access.Can(Permissions.DeleteBackups, _instance) }
         };
         var dialog = await Dialogs.ShowAsync<DeleteServerDialog>("Delete server", parameters);
         if (await dialog.Result is not { Canceled: false, Data: bool deleteBackups })
@@ -209,6 +226,6 @@ else
             return;
 
         _saved = null; // Nothing left to save.
-        Navigation.NavigateTo("/instances");
+        Navigation.NavigateTo(Access.MayOpen(typeof(Pages.Instances)) ? "/instances" : "/");
     }
 }

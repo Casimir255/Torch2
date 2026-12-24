@@ -53,6 +53,11 @@ namespace IgniteAPI.Machines
         public const string GetSettings = "server.settings.get";
         public const string SaveSettings = "server.settings.save";
         public const string InvokeFeature = "server.feature";
+        /// <summary>Answers with the names of the server's worlds.</summary>
+        public const string GetWorlds = "server.worlds.get";
+
+        /// <summary>Takes a <see cref="WorldChoice"/>, the world that loads when the server starts.</summary>
+        public const string ChooseWorld = "server.world.choose";
         public const string GetMods = "server.mods.get";
         public const string SetMods = "server.mods.set";
 
@@ -308,6 +313,11 @@ namespace IgniteAPI.Machines
 
         /// <summary>The choices of fields whose choices differ per server, such as its worlds. By field key.</summary>
         public Dictionary<string, List<string>> Options { get; set; } = new();
+    }
+
+    public class WorldChoice
+    {
+        public string World { get; set; } = "";
     }
 
     public class FeatureRequest

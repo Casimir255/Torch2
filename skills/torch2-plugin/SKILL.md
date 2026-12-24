@@ -87,7 +87,42 @@ namespace HelloPlugin
 
 ## Permissions
 
-`Rank` on a command, and `Player.Rank`, are the only permissions there are for now. Don't invent others.
+There are two kinds, and they have nothing to do with each other:
+
+- **In the game**, `Rank` on a command and `Player.Rank`. Nothing else decides what a player may do there.
+- **On the website**, roles like in Discord, with exceptions for each server. A plugin adds its own permissions to them.
+
+To add one, name it in `plugin.json` and set `apiVersion` to 2:
+
+```json
+"apiVersion": 2,
+"permissions": [
+  { "id": "view", "name": "See the bank", "description": "Open the plugin's page" },
+  { "id": "reset", "name": "Reset accounts", "description": "Take all money from a player", "careful": "Can't be undone" }
+]
+```
+
+Then use its id, on a whole page or on a part of one:
+
+```csharp
+[Page("Bank", Permission = "view")]
+public sealed class BankPage(IBank bank) : ServerPage
+{
+    public override void Build(PageBuilder page)
+    {
+        page.Value("Accounts", bank.All.Count);
+        if (page.User.Can("reset"))
+            page.Button("Reset everyone", () => { bank.Clear(); return "Done."; }, "Reset all accounts?", destructive: true);
+    }
+}
+```
+
+- Leaving out the button is the whole check. The page is built again when somebody presses it, so nobody can press a button that isn't on their page.
+- The website shows the permissions on its Roles page and on each server's Access tab. They are off for everyone except administrators, until somebody turns them on.
+- A page without `Permission` needs "Use plugin pages", which covers the pages of all plugins. Most plugins need nothing else. Add permissions only for what some people should have and others not.
+- An id that isn't in `plugin.json` is an error, so a typing mistake shows at once.
+- Never change an `id` after the first release, because roles store it.
+- Plugin settings have a permission of their own on the website, for all plugins together.
 
 ## More
 

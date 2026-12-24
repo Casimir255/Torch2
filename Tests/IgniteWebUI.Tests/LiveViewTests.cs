@@ -7,6 +7,7 @@ using IgniteWebUI.Components.Live;
 using IgniteWebUI.Configs;
 using IgniteWebUI.Services;
 using IgniteWebUI.Services.InstanceServices;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using MudBlazor;
@@ -21,7 +22,9 @@ public sealed class LiveViewTests : IAsyncLifetime
 {
     private static readonly DateTime Start = new(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
 
+    private readonly string _folder = Directory.CreateTempSubdirectory("ignite-live-").FullName;
     private readonly BunitContext _browser = new();
+    private WebApplication _app = default!;
     private readonly InstanceLogService _logs;
     private readonly InstanceChatService _chat;
     private int _count;
@@ -37,11 +40,22 @@ public sealed class LiveViewTests : IAsyncLifetime
         _logs = new InstanceLogService(config, servers);
         _chat = new InstanceChatService(config);
         _browser.Services.AddSingleton(servers).AddSingleton(_logs).AddSingleton(_chat).AddScoped<VisitorTime>();
+    }
+
+    public async ValueTask InitializeAsync()
+    {
+        _app = await Program.CreateAppAsync(["--urls=http://127.0.0.1:0", "--applicationName=IgniteWebUI"], new IgniteWebUICfg(), _folder);
+        await _browser.SignInAsync(_app);
         _browser.Render<MudPopoverProvider>();
     }
 
-    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
-    public ValueTask DisposeAsync() => _browser.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await _browser.DisposeAsync();
+        await _app.DisposeAsync();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        TestFolder.Delete(_folder);
+    }
 
     private void Log(string message, string level = "Info", string server = "One", string logger = "Game.Core") =>
         _logs.Append(server, new LogLine { LoggerName = logger, Level = level, Message = message, Timestamp = Start.AddSeconds(_count++) }, server);

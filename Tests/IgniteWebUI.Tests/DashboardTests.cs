@@ -104,6 +104,7 @@ public sealed class DashboardTests : IAsyncLifetime
         _browser.Services.AddSingleton(Get<IgniteWebUI.Services.Machines.MachineRegistry>());
         _browser.Services.AddScoped<InstanceCommandService>();
         _browser.Services.AddScoped<ServerControl>();
+        await _browser.SignInAsync(_app);
         _browser.Services.AddFallbackServiceProvider(_app.Services);
     }
 

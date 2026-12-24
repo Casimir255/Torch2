@@ -1,0 +1,38 @@
+@inject MyAccess Access
+@implements IDisposable
+
+@* On every page while somebody looks at the website the way somebody else sees it. *@
+@if (Access.Preview is { } preview)
+{
+    <div class="preview-banner" role="status">
+        <MudIcon Icon="@Icons.Material.Filled.Visibility" Size="Size.Small" />
+        <span>This is what <b>@preview.Name</b> @(preview.UserId == null ? "allows" : "sees"). You can look around, but not change anything.</span>
+        <MudButton Variant="Variant.Outlined" Color="Color.Inherit" Size="Size.Small" OnClick="() => Access.Show(null)">Stop</MudButton>
+    </div>
+}
+
+<style>
+    .preview-banner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 12px;
+        padding: 8px 16px;
+        margin-bottom: 24px;
+        border-radius: 8px;
+        color: var(--mud-palette-info-text);
+        background: var(--mud-palette-info);
+    }
+
+    .preview-banner span {
+        flex: 1 1 240px;
+    }
+</style>
+
+@code {
+    protected override void OnInitialized() => Access.Changed += Refresh;
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Access.Changed -= Refresh;
+}

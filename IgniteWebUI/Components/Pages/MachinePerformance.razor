@@ -1,4 +1,5 @@
 @page "/machines/{MachineId}/performance"
+@attribute [Needs(Permissions.ViewMachines)]
 @using IgniteAPI.Machines
 @using IgniteWebUI.Components.Performance
 @inherits PerformancePage
@@ -47,7 +48,16 @@
                 @foreach (var server in Report.Servers)
                 {
                     <tr @key="server.ServerId">
-                        <th scope="row"><a href="/instances/@(Instances.GetInstanceByID(server.ServerId)?.GetShortId() ?? server.ServerId)/performance">@server.Name</a></th>
+                        <th scope="row">
+                            @if (Instances.GetInstanceByID(server.ServerId) is { } known && Access.CanView(known))
+                            {
+                                <a href="/instances/@known.GetShortId()/performance">@server.Name</a>
+                            }
+                            else
+                            {
+                                @:A server that you can't see
+                            }
+                        </th>
                         <td data-label="Processor">@Cell(server.Now.Cpu, 100, server.Average.Cpu, PerformanceText.Percent, server.IsOn ? "..." : "Off")</td>
                         <td data-label="Memory">@Cell(server.Now.Memory, Report.TotalMemory, server.Average.Memory, PerformanceText.Size, server.IsOn ? "..." : "Off")</td>
                         <td data-label="Disk">@Cell(server.Disk?.Total, Report.TotalDisk, null, PerformanceText.Size, "Not measured yet")</td>

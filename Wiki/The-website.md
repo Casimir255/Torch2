@@ -18,7 +18,7 @@ The website works on a phone too. The pages of a server are in a list there, beh
 
 ## Users
 
-Add people on the **Users** page. Every user can manage all machines and servers, so only add people you trust.
+Add people on the **Users** page and give them roles, which say what they can do. The first user is the owner and can do everything. Somebody without a role sees no servers.
 
 You can change a password there, or sign somebody out everywhere.
 

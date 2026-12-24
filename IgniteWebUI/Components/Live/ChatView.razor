@@ -2,6 +2,7 @@
 @inherits RefreshingComponent
 @inject InstanceChatService Chat
 @inject InstanceManager Servers
+@inject MyAccess Access
 
 <LiveList @ref="_list" TItem="ChatMessage" Title="@Title" Noun="messages" Help="@HelpTexts.Chat" HelpTitle="Chat" Empty="Nobody has said anything yet." ShowServers="@(ServerId == null)"
           Read="Read" TimeOf="m => m.Timestamp" ServerOf="m => m.InstanceName" Matches="Matches" Filters="Channels">
@@ -37,11 +38,14 @@
 
     private void OnChat(string serverId, ChatMessage message)
     {
-        if (ServerId == null || serverId == FullId)
+        if ((ServerId == null || serverId == FullId) && MayRead(serverId))
             _list?.Arrived(message);
     }
 
-    private ChatMessage[] Read() => FullId is { } id ? Chat.GetHistory(id) : Chat.GetAllHistory();
+    /// <summary>Of a page about all servers, only what this person may see.</summary>
+    private bool MayRead(string serverId) => Access.Can(Permissions.ReadChat, serverId);
+
+    private ChatMessage[] Read() => FullId is { } id ? MayRead(id) ? Chat.GetHistory(id) : [] : Chat.GetAllHistory(MayRead);
 
     private static bool Has(string? text, string search) => text?.Contains(search, StringComparison.OrdinalIgnoreCase) == true;
 

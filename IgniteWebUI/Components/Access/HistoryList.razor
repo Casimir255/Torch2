@@ -1,0 +1,86 @@
+@using IgniteWebUI.Models.Database
+@inject HistoryService History
+@inject VisitorTime Times
+@implements IDisposable
+
+@* Who did what, the newest first. *@
+<MudTextField T="string" Value="_search" ValueChanged="SearchAsync" Placeholder="Search for a person or what they did" Immediate="true" DebounceInterval="300" Clearable="true"
+              Variant="Variant.Outlined" Margin="Margin.Dense" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Class="mb-3" Style="max-width: 420px"
+              UserAttributes="@(new() { ["aria-label"] = "Search the history" })" />
+
+@if (_entries == null)
+{
+    <Loading />
+}
+else if (_entries.Count == 0)
+{
+    <EmptyState Title="@(string.IsNullOrWhiteSpace(_search) ? "Nothing here yet" : "Nothing matches your search")"
+                Description="@(string.IsNullOrWhiteSpace(_search) ? "What people change shows here from now on." : "Try fewer or other words.")" Icon="@Icons.Material.Outlined.History" />
+}
+else
+{
+    <MudTable Items="_entries" Elevation="0" Dense="true" Breakpoint="Breakpoint.Sm" Class="panel" RowsPerPage="int.MaxValue">
+        <HeaderContent>
+            <MudTh>When</MudTh>
+            <MudTh>Who</MudTh>
+            <MudTh>What</MudTh>
+            @if (ShowServers)
+            {
+                <MudTh>Server</MudTh>
+            }
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="When"><span title="@Times.Ago(context.Time)" style="white-space: nowrap">@Times.Exact(context.Time)</span></MudTd>
+            <MudTd DataLabel="Who">@context.UserName</MudTd>
+            <MudTd DataLabel="What"><span style="overflow-wrap: anywhere">@(context.Action.Length > 0 ? char.ToUpper(context.Action[0]) + context.Action[1..] : "")</span></MudTd>
+            @if (ShowServers)
+            {
+                <MudTd DataLabel="Server">@(context.ServerId.Length > 0 ? context.ServerName : "-")</MudTd>
+            }
+        </RowTemplate>
+    </MudTable>
+    @if (_entries.Count == _count)
+    {
+        <MudButton Class="mt-3" Variant="Variant.Outlined" OnClick="ShowMoreAsync">Show more</MudButton>
+    }
+}
+
+@code {
+    private const int Step = 100;
+
+    /// <summary>Only what happened on these servers, or null for everything.</summary>
+    [Parameter, EditorRequired] public IReadOnlyCollection<string>? ServerIds { get; set; }
+
+    [Parameter] public bool ShowServers { get; set; }
+
+    private List<HistoryEntry>? _entries;
+    private string? _search;
+    private int _count = Step;
+
+    protected override void OnInitialized() => History.Changed += OnChanged;
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync() => _entries = await History.GetAsync(ServerIds, _search, _count);
+
+    private Task SearchAsync(string? search)
+    {
+        _search = search;
+        _count = Step;
+        return LoadAsync();
+    }
+
+    private Task ShowMoreAsync()
+    {
+        _count += Step;
+        return LoadAsync();
+    }
+
+    private void OnChanged() => InvokeAsync(async () =>
+    {
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    public void Dispose() => History.Changed -= OnChanged;
+}

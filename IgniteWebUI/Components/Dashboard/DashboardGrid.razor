@@ -1,5 +1,7 @@
 @using IgniteWebUI.Models.Contexts
 @inject DashboardStore Store
+@inject InstanceManager Servers
+@inject MyAccess Access
 @inject WidgetCatalog Catalog
 @inject IDialogService Dialogs
 @inject IJSRuntime JS
@@ -11,9 +13,9 @@
         {
             <MudButton Size="Size.Small" OnClick="Reset">Use the standard layout</MudButton>
             <MudButton Size="Size.Small" OnClick="Cancel">Cancel</MudButton>
-            <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">Save</MudButton>
+            <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">Save</MudButton>
         }
-        else
+        else if (MayEdit)
         {
             <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Edit" OnClick="() => _editing = true">Edit</MudButton>
         }
@@ -47,7 +49,7 @@
                 <article @key="widget.Id" class="widget @(widget.Id == _dragged?.Id ? "dragged" : "")" data-id="@widget.Id"
                          style="--x:@(widget.X + 1);--y:@(widget.Y + 1);--w:@widget.Width;--h:@widget.Height;--half:@(widget.Width > 6 ? 2 : 1)"
                          tabindex="@(_editing ? 0 : null)" @onkeydown="e => OnKey(e, widget)">
-                    <WidgetFrame Placement="widget" Editing="_editing" OnSettings="() => OpenSettingsAsync(widget.Id)" OnRemove="() => Remove(widget.Id)" />
+                    <WidgetFrame Placement="widget" Editing="_editing" MayEdit="MayEdit" OnSettings="() => OpenSettingsAsync(widget.Id)" OnRemove="() => Remove(widget.Id)" />
                     @if (_editing)
                     {
                         <div class="widget-resize" data-resize></div>
@@ -71,6 +73,11 @@
     [Parameter, EditorRequired] public IReadOnlyList<WidgetPlacement> Default { get; set; } = default!;
 
     [CascadingParameter] public InstanceContext? Page { get; set; }
+
+    // The home page belongs to everyone who uses the website.
+    private string EditPermission => Page == null ? Permissions.WebsiteSettings : Permissions.ChangeDashboard;
+    private string ServerId => Page == null ? "" : Servers.GetInstanceByID(Page.InstanceId)?.InstanceID ?? Page.InstanceId;
+    private bool MayEdit => Access.Can(EditPermission, ServerId);
 
     private ElementReference _area;
     private DotNetObjectReference<DashboardGrid>? _self;
@@ -208,7 +215,7 @@
 
     private async Task OpenSettingsAsync(Guid id)
     {
-        if (_widgets.Find(w => w.Id == id) is not { } widget || Catalog.Find(widget.Type) is not { } type)
+        if (!MayEdit || _widgets.Find(w => w.Id == id) is not { } widget || Catalog.Find(widget.Type) is not { } type)
             return;
 
         _editing = true;
@@ -230,11 +237,15 @@
         Load();
     }
 
-    private void Save()
+    private async Task SaveAsync()
     {
+        if (!Access.Check(EditPermission, ServerId))
+            return;
+
         _editing = false;
         Store.Save(Id, _widgets);
         Load();
+        await Access.RememberAsync(Page == null ? "changed the home page" : "changed the dashboard", ServerId);
     }
 
     public async ValueTask DisposeAsync()

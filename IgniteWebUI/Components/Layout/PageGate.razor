@@ -1,0 +1,16 @@
+@inject MyAccess Access
+@inject CurrentPage Page
+
+@* Only draws a page for people who may open it. The pages of a server have their own check, inside the server's frame. *@
+@if (Page.Type is { } type && !Page.IsOnServer && !Access.MayOpen(type))
+{
+    <NotAllowed />
+}
+else
+{
+    @ChildContent
+}
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

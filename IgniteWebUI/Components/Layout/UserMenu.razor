@@ -1,5 +1,12 @@
+@inject MyAccess Access
+@inject AccessService Store
+@inject IDialogService Dialogs
+@inject NavigationManager Navigation
+
 <AuthorizeView>
-    <MudText Typo="Typo.body2" Class="mx-2">@context.User.Identity?.Name</MudText>
+    <MudMenu Label="@context.User.Identity?.Name" Variant="Variant.Text" Color="Color.Inherit" EndIcon="@Icons.Material.Filled.ArrowDropDown" Class="mx-1" AriaLabel="Your account">
+        <MudMenuItem Icon="@Icons.Material.Filled.Key" OnClick="ChangePasswordAsync">Change password</MudMenuItem>
+    </MudMenu>
     <form action="/logout" method="post">
         <AntiforgeryToken />
         <MudTooltip Text="Sign out">
@@ -7,3 +14,14 @@
         </MudTooltip>
     </form>
 </AuthorizeView>
+
+@code {
+    private async Task ChangePasswordAsync()
+    {
+        if (Store.Find(Access.Caller) is not { } me)
+            return;
+        var dialog = await Dialogs.ShowAsync<UserDialog>("Change your password", new DialogParameters { ["Person"] = me }, new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+        if (await dialog.Result is { Canceled: false })
+            Navigation.NavigateTo("/login", forceLoad: true);
+    }
+}

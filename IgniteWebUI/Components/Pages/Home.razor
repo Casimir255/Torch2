@@ -1,8 +1,19 @@
 @page "/"
+@attribute [Needs()]
 @using IgniteWebUI.Components.Dashboard
 @using IgniteWebUI.Components.Setup
 @using IgniteWebUI.Widgets
+@inject MyAccess Access
+
+@if (!Access.HasAnything)
+{
+    <WelcomeHome Ready="StateHasChanged" />
+    return;
+}
 
 <LowDiskWarnings />
-<SetupReminder />
+@if (Access.Can(Permissions.Administrator))
+{
+    <SetupReminder />
+}
 <DashboardGrid Id="@DefaultDashboards.HomeId" Title="Home" Default="DefaultDashboards.Home" />

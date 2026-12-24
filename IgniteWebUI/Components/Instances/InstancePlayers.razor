@@ -1,4 +1,5 @@
 @page "/instances/{InstanceId}/players"
+@attribute [Needs(Permissions.ViewPlayers)]
 @using System.Text.Json
 @using IgniteAPI.Games
 @using IgniteAPI.Machines
@@ -11,6 +12,7 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject VisitorTime Times
+@inject MyAccess Access
 
 @* Who plays on this server. The game says what it knows about them and what can be done, so this works for any game. *@
 <PageHeader Title="Players" Description="Who is on this server now, and who has been in its world before." Help="@HelpTexts.Players" />
@@ -193,7 +195,7 @@
         if (_loading)
             return;
         _loading = true;
-        var result = await Machines.ExecuteAsync(_instance.MachineId, MachineOperations.GetPlayers, _instance.InstanceID);
+        var result = await Machines.ExecuteAsync(Access.Caller, _instance.MachineId, MachineOperations.GetPlayers, _instance.InstanceID);
         _loading = false;
         _problem = result.Success ? null : result.Message;
         if (result.Success)
@@ -209,7 +211,7 @@
     /// <summary>In the order of the game's description.</summary>
     private List<ActionDescriptor> ActionsFor(ServerPlayer player) =>
         Machines.FindGame(_instance!.MachineId, _instance.GameId)?.Features.FirstOrDefault(f => f.Id == WellKnownFeatures.Players)?
-            .Actions.Where(a => player.Actions.Contains(a.Id)).ToList() ?? [];
+            .Actions.Where(a => player.Actions.Contains(a.Id) && Access.Can(OperationRules.PermissionOf(WellKnownFeatures.Players, a.Id, Machines.FindGame(_instance?.MachineId, _instance?.GameId)), _instance)).ToList() ?? [];
 
     private async Task RunAsync(ActionDescriptor action, ServerPlayer player)
     {

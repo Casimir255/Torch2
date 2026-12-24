@@ -1,0 +1,16 @@
+@* What a permission allows, with a warning when it needs thought. *@
+<div>
+    <b>@Permission.Name</b>
+    @if (Permission.Description.Length > 0)
+    {
+        <span class="muted small">@Permission.Description</span>
+    }
+    @if (Permission.Careful.Length > 0)
+    {
+        <span class="careful small"><MudIcon Icon="@Icons.Material.Outlined.Warning" Size="Size.Small" /> @Permission.Careful</span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Permission Permission { get; set; } = default!;
+}

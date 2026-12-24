@@ -1,4 +1,5 @@
 @page "/mods"
+@attribute [Needs(Permissions.ManageModLists, Permissions.ChooseMods)]
 @using IgniteWebUI.Components.Mods
 @using IgniteWebUI.Models.DTOs
 @using IgniteWebUI.Services.ModServices
@@ -10,13 +11,17 @@
 @inject IDialogService Dialogs
 @inject NavigationManager Navigation
 @inject VisitorTime Times
+@inject MyAccess Access
 
 <PageHeader Title="Mod lists" Description="Make a list once and use it on as many servers as you like." Help="@HelpTexts.ModLists">
-    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.CallMerge" OnClick="() => MergeAsync(0)" Disabled="@(_lists.Count < 2)">Merge lists</MudButton>
-    <MudMenu Label="New list" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" EndIcon="@Icons.Material.Filled.ArrowDropDown">
-        <MudMenuItem Icon="@Icons.Material.Filled.PlaylistAdd" OnClick="CreateAsync">Empty list</MudMenuItem>
-        <MudMenuItem Icon="@Icons.Material.Filled.Public" OnClick="ImportAsync">From a server's world</MudMenuItem>
-    </MudMenu>
+    @if (MayManage)
+    {
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.CallMerge" OnClick="() => MergeAsync(0)" Disabled="@(_lists.Count < 2)">Merge lists</MudButton>
+        <MudMenu Label="New list" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" EndIcon="@Icons.Material.Filled.ArrowDropDown">
+            <MudMenuItem Icon="@Icons.Material.Filled.PlaylistAdd" OnClick="CreateAsync">Empty list</MudMenuItem>
+            <MudMenuItem Icon="@Icons.Material.Filled.Public" OnClick="ImportAsync">From a server's world</MudMenuItem>
+        </MudMenu>
+    }
 </PageHeader>
 
 @if (_loading)
@@ -26,8 +31,11 @@
 else if (_lists.Count == 0)
 {
     <EmptyState Title="No mod lists yet" Description="Make an empty one, or start from the mods a server already has." Icon="@Icons.Material.Outlined.Extension">
-        <MudButton Variant="Variant.Outlined" OnClick="ImportAsync">From a server's world</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateAsync">Empty list</MudButton>
+        @if (MayManage)
+        {
+            <MudButton Variant="Variant.Outlined" OnClick="ImportAsync">From a server's world</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateAsync">Empty list</MudButton>
+        }
     </EmptyState>
 }
 else
@@ -75,11 +83,17 @@ else
             <MudTd Style="text-align: right">
                 <div @onclick:stopPropagation="true">
                     <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="@($"Actions for {context.Name}")" Dense="true">
-                        <MudMenuItem Icon="@Icons.Material.Filled.Dns" OnClick="() => UseAsync(context)" Disabled="@(_usage == null)">Use on servers</MudMenuItem>
-                        <MudMenuItem Icon="@Icons.Material.Filled.ContentCopy" OnClick="() => DuplicateAsync(context)">Duplicate</MudMenuItem>
-                        <MudMenuItem Icon="@Icons.Material.Filled.CallMerge" OnClick="() => MergeAsync(context.Id)" Disabled="@(_lists.Count < 2)">Merge with another list</MudMenuItem>
-                        <MudMenuItem Icon="@Icons.Material.Filled.Edit" OnClick="() => EditAsync(context)">Rename</MudMenuItem>
-                        <MudMenuItem Icon="@Icons.Material.Filled.Delete" IconColor="Color.Error" OnClick="() => DeleteAsync(context)">Delete</MudMenuItem>
+                        @if (Access.CanAnywhere(Permissions.ChooseMods))
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.Dns" OnClick="() => UseAsync(context)" Disabled="@(_usage == null)">Use on servers</MudMenuItem>
+                        }
+                        @if (MayManage)
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.ContentCopy" OnClick="() => DuplicateAsync(context)">Duplicate</MudMenuItem>
+                            <MudMenuItem Icon="@Icons.Material.Filled.CallMerge" OnClick="() => MergeAsync(context.Id)" Disabled="@(_lists.Count < 2)">Merge with another list</MudMenuItem>
+                            <MudMenuItem Icon="@Icons.Material.Filled.Edit" OnClick="() => EditAsync(context)">Rename</MudMenuItem>
+                            <MudMenuItem Icon="@Icons.Material.Filled.Delete" IconColor="Color.Error" OnClick="() => DeleteAsync(context)">Delete</MudMenuItem>
+                        }
                     </MudMenu>
                 </div>
             </MudTd>
@@ -100,6 +114,8 @@ else
     private ServerWorlds? _usage;
     private string _search = "";
     private bool _loading = true;
+
+    private bool MayManage => Access.Can(Permissions.ManageModLists);
 
     private IEnumerable<ModListDto> Shown => string.IsNullOrWhiteSpace(_search) ? _lists
         : _lists.Where(l => Matches(l.Name) || Matches(l.Description) || l.Mods.Any(m => Matches(m.DisplayName) || m.ModId == _search.Trim()));
@@ -132,7 +148,7 @@ else
 
     private async Task LoadUsageAsync()
     {
-        _usage = await Worlds.LoadAllAsync();
+        _usage = await Worlds.LoadAllAsync(Access.Caller);
         StateHasChanged();
     }
 
@@ -186,7 +202,7 @@ else
 
     private async Task UseAsync(ModListDto list)
     {
-        var parameters = new DialogParameters { ["List"] = list, ["Choices"] = _usage!.Worlds.Where(w => !w.Uses(list)).ToList() };
+        var parameters = new DialogParameters { ["List"] = list, ["Choices"] = _usage!.Worlds.Where(w => !w.Uses(list) && Access.Can(Permissions.ChooseMods, w.Server)).ToList() };
         if (await ShowAsync<UseModListDialog>($"Use '{list.Name}' on", parameters) is { Data: true })
             await LoadUsageAsync();
     }
@@ -195,7 +211,7 @@ else
     {
         var used = _usage?.Worlds.Count(w => w.Uses(list)) ?? 0;
         var message = "This can't be undone." + (used > 0 ? $" {Count(used, "world")} using it will keep the mods they have." : "");
-        if (!await Dialogs.ConfirmAsync($"Delete '{list.Name}'?", message, "Delete list", destructive: true))
+        if (!await Dialogs.ConfirmAsync($"Delete '{list.Name}'?", message, "Delete list", destructive: true) || !Access.Check(Permissions.ManageModLists))
             return;
 
         await ModsService.DeleteModListAsync(list.Id);

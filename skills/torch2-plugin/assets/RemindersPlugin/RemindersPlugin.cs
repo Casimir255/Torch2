@@ -114,7 +114,9 @@ namespace RemindersPlugin
         {
             page.Value("Next reminder", reminder.Next);
             page.Value("Message", settings.Value.Message);
-            page.Button("Send now", () => reminder.Send() ? "Sent." : throw new PluginException("There is no message."));
+            // The permission is in plugin.json. On the website, roles give it to people for each server.
+            if (page.User.Can("send"))
+                page.Button("Send now", () => reminder.Send() ? "Sent." : throw new PluginException("There is no message."));
         }
     }
 }

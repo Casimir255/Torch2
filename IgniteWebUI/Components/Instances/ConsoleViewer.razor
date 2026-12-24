@@ -1,15 +1,24 @@
 @page "/instances/{InstanceId}/consoleviewer"
+@attribute [Needs(Permissions.ReadLogs, Permissions.RunCommands)]
 @using IgniteWebUI.Components.Live
 @using IgniteAPI.Games
 @layout InstanceLayout
 @inject InstanceManager Instances
 @inject MachineRegistry Machines
+@inject MyAccess Access
 
 <PageTitle>Console</PageTitle>
 
 <div class="console">
-    <LogView ServerId="@InstanceId" />
-    @if (_hasCommands)
+    @if (Access.Can(Permissions.ReadLogs, _server))
+    {
+        <LogView ServerId="@InstanceId" />
+    }
+    else
+    {
+        <EmptyState Title="You can't read this server's log" Description="You can still run commands, and see their answers." Icon="@Icons.Material.Outlined.Lock" />
+    }
+    @if (_hasCommands && Access.Can(Permissions.RunCommands, _server))
     {
         <CommandBox @key="InstanceId" ServerId="@InstanceId" />
     }
@@ -18,11 +27,12 @@
 @code {
     [Parameter] public string InstanceId { get; set; } = "";
 
+    private TorchInstance? _server;
     private bool _hasCommands;
 
     protected override void OnParametersSet()
     {
-        var server = Instances.GetInstanceByID(InstanceId);
-        _hasCommands = Machines.FindGame(server?.MachineId, server?.GameId)?.Features.Any(f => f.Id == WellKnownFeatures.Console) == true;
+        _server = Instances.GetInstanceByID(InstanceId);
+        _hasCommands = Machines.FindGame(_server?.MachineId, _server?.GameId)?.Features.Any(f => f.Id == WellKnownFeatures.Console) == true;
     }
 }

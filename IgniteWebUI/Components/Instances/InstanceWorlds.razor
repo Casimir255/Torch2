@@ -1,4 +1,5 @@
 @page "/instances/{InstanceId}/worlds"
+@attribute [Needs()]
 @using System.Text.Json
 @using IgniteAPI.Games
 @using IgniteAPI.Machines
@@ -19,10 +20,14 @@
 @inject IModsService ModLists
 @inject WorldModsService Worlds
 @inject VisitorTime Times
+@inject MyAccess Access
 
 
 <PageHeader Title="Worlds" Description="The worlds saved on this server. One of them loads when it starts." Help="@HelpTexts.Worlds">
-    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateWorldDialog" Disabled="@(_instance == null)">New world</MudButton>
+    @if (MayManage)
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateWorldDialog">New world</MudButton>
+    }
 </PageHeader>
 
 @if (_instance is null || _instance.WorldInfos is null)
@@ -62,18 +67,21 @@
                     @if (Mods(context) is { } world)
                     {
                         var list = WorldModsService.FindList(world.Mods, _lists);
-                        @if (list != null)
+                        @if (list != null && Access.MayOpen(typeof(Pages.Mods)))
                         {
                             <MudLink Href="@($"/mods/{list.Id}")">@list.Name</MudLink>
                         }
                         else
                         {
                             <MudText Class="mud-text-secondary" Typo="Typo.body2">
-                                @(world.Mods.ModListName.Length > 0 ? world.Mods.ModListName : world.Mods.Installed is { Count: > 0 } mods ? $"{mods.Count} mods, no list" : "None")
+                                @(list != null ? list.Name : world.Mods.ModListName.Length > 0 ? world.Mods.ModListName : world.Mods.Installed is { Count: > 0 } mods ? $"{mods.Count} mods, no list" : "None")
                             </MudText>
                         }
                         <WorldModStateChip State="WorldModsService.GetState(world.Mods, list)" Server="_instance" />
-                        <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => ChooseModsAsync(world)">Change</MudButton>
+                        @if (Access.Can(Permissions.ChooseMods, _instance))
+                        {
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => ChooseModsAsync(world)">Change</MudButton>
+                        }
                     }
                 </MudStack>
             </MudTd>
@@ -95,16 +103,19 @@
                 {
                     <MudButton Variant="Variant.Text" Color="Color.Primary" Href="@SettingsPage(context.Name)">Settings</MudButton>
                 }
-                @if (!Is(context, _instance.TargetWorld))
+                @if (MayManage && !Is(context, _instance.TargetWorld))
                 {
                     <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="() => UseWorldAsync(context.Name)">Use this world</MudButton>
                 }
-                <MudButton Variant="Variant.Text"
-                           Color="Color.Error"
-                           Disabled="@(Is(context, _instance.TargetWorld) || Is(context, _instance.LoadedWorld))"
-                           OnClick="() => DeleteWorld(context.Name)">
-                    Delete
-                </MudButton>
+                @if (MayManage)
+                {
+                    <MudButton Variant="Variant.Text"
+                               Color="Color.Error"
+                               Disabled="@(Is(context, _instance.TargetWorld) || Is(context, _instance.LoadedWorld))"
+                               OnClick="() => DeleteWorld(context.Name)">
+                        Delete
+                    </MudButton>
+                }
             </MudTd>
         </RowTemplate>
         <NoRecordsContent>
@@ -119,7 +130,7 @@
             }
             else if (IsOn)
             {
-                @:No worlds yet. Choose "New world" to make one.
+                @(MayManage ? "No worlds yet. Choose \"New world\" to make one." : "No worlds to show. A stopped server doesn't list them.")
             }
             else
             {
@@ -172,24 +183,16 @@
 
     private async Task UseWorldAsync(string world)
     {
-        var field = Machines.FindGame(_instance!.MachineId, _instance.GameId)?.Settings.FirstOrDefault(f => f.Type == SettingType.World);
-        if (field == null)
-            return;
-
-        var current = await CommandService.RunAsync(_instance, MachineOperations.GetSettings);
-        if (!current.Success)
-            return;
-
-        var configuration = current.Data!.Value.Deserialize<ServerConfiguration>(MachineProtocol.JsonOptions)!;
-        configuration.Settings = new() { [field.Key] = SettingValues.ToElement(world) };
-        var saved = await CommandService.RunAsync(_instance, MachineOperations.SaveSettings, configuration);
+        var saved = await CommandService.RunAsync(_instance, MachineOperations.ChooseWorld, new WorldChoice { World = world });
         if (saved.Success)
             Snackbar.Add(saved.Message ?? "Saved.", Severity.Success);
     }
 
-    private bool IsOn => _instance!.ServerStatus is ServerStatusEnum.Running or ServerStatusEnum.Idle;
+    private bool MayManage => Access.Can(Permissions.ManageWorlds, _instance);
 
-    private bool HasSettings => Machines.FindGame(_instance!.MachineId, _instance.GameId)?.SupportsWorldSettings == true;
+    private bool HasSettings => Access.Can(Permissions.ChangeWorldSettings, _instance) && Machines.FindGame(_instance!.MachineId, _instance.GameId)?.SupportsWorldSettings == true;
+
+    private bool IsOn => _instance!.ServerStatus is ServerStatusEnum.Running or ServerStatusEnum.Idle;
 
     private string SettingsPage(string world) => $"/instances/{InstanceId}/worlds/settings?world={Uri.EscapeDataString(world)}";
 
@@ -201,7 +204,7 @@
             return;
 
         _lists = await ModLists.GetAllModListsAsync();
-        _mods = (await Worlds.LoadAsync(_instance)).Worlds;
+        _mods = (await Worlds.LoadAsync(Access.Caller, _instance)).Worlds;
         StateHasChanged();
     }
 

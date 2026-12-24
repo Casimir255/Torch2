@@ -3,6 +3,7 @@
 @using System.Reflection
 @using System.Text.Json
 @inject WidgetCatalog Catalog
+@inject MyAccess Access
 
 <MudDialog>
     <DialogContent>
@@ -72,7 +73,7 @@
         _values = Type.ReadSettings(Placement);
         foreach (var setting in Type.Settings.Where(s => s.Info.Options != null))
         {
-            var options = Catalog.OptionsOf(setting);
+            var options = Catalog.OptionsOf(setting, Access);
 
             // Keep a choice that is gone for now, such as a server on a machine that was removed.
             if (_values[setting.Name] is string { Length: > 0 } value && options.All(o => o.Value != value))

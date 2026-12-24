@@ -30,4 +30,4 @@ Space Engineers, on Windows. Space Engineers 2 isn't supported: it has no dedica
 ## Good to know
 
 - This wiki describes the newest code. The latest release can be older and miss some of the pages described here.
-- Every user of the website can manage everything, including files that may have passwords in them. Only add people you trust.
+- People can only do what their roles allow. Be careful with the permissions that the **Roles** page marks with a warning.

@@ -61,7 +61,7 @@ public sealed class ServerSettingsPageTests : IAsyncLifetime
         _browser.Services.AddMudServices();
         _browser.Services.AddSingleton(Get<MachineRegistry>());
         _browser.Services.AddScoped<InstanceCommandService>();
-        _browser.AddAuthorization().SetAuthorized("Garrison");
+        await _browser.SignInAsync(_app);
         _browser.Services.AddFallbackServiceProvider(_app.Services);
 
         _machine = PanelConnection.Build(await PanelIdentity.EnrollAsync(_app.Urls.Single(), Get<MachineKeys>().CreateCode(), "Box", null, allowHttp: false));
