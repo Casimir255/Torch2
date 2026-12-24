@@ -12,11 +12,12 @@ namespace IgniteWebUI.Services.Machines
     public class MachineRegistry(IHubContext<MachineHub> hub, AccessService access, HistoryService history)
     {
         // A little longer than the manager's own limit, so its explanation arrives first.
-        private static readonly TimeSpan OperationTimeout = TimeSpan.FromSeconds(75);
+        internal TimeSpan OperationTimeout { get; set; } = TimeSpan.FromSeconds(75);
 
         private readonly ConcurrentDictionary<string, ConnectedMachine> _machines = new();
         private readonly ConcurrentDictionary<string, GameDescriptor> _games = new();
         private const string NotConnected = "The machine isn't connected. Check that it is on, and that the Ignite Manager runs on it.";
+        private const string ConnectionLost = "The connection to the machine was lost.";
 
         private readonly ConcurrentDictionary<string, PendingOperation> _pending = new();
 
@@ -34,7 +35,8 @@ namespace IgniteWebUI.Services.Machines
         /// <summary>Asks a machine to do something, when the caller may do that. What people change goes into the history.</summary>
         public async Task<OperationResult> ExecuteAsync(Caller caller, string? machineId, string operation, string serverId = "", object? payload = null)
         {
-            var game = access.FindServer(serverId) is { } server ? FindGame(server.MachineId, server.GameId) : null;
+            var game = payload is CreateServerRequest creating ? FindGame(machineId, creating.GameId)
+                : access.FindServer(serverId) is { } server ? FindGame(server.MachineId, server.GameId) : null;
             var rule = OperationRules.Of(operation, serverId, payload, game);
             if (Refuse(caller, rule, serverId) is { } refused)
                 return OperationResult.Fail(refused);
@@ -53,8 +55,10 @@ namespace IgniteWebUI.Services.Machines
                 SetUser(payload, caller.Name);
 
             var serverName = access.FindServer(serverId)?.Name;
-            var result = await SendAsync(machine, operation, serverId, payload);
-            if (result.Success && rule.Done != null)
+            var (result, answered) = await SendAsync(machine, operation, serverId, payload);
+            if (!answered)
+                rule = rule with { Done = rule.Done == null ? null : rule.Done + ", but the machine didn't say if it worked" };
+            if ((result.Success || !answered) && rule.ChangesSomething && rule.Done != null)
                 await RememberAsync(caller, rule, machine, operation, serverId, serverName, payload, result);
             return result;
         }
@@ -89,7 +93,8 @@ namespace IgniteWebUI.Services.Machines
             return history.AddAsync(caller, rule.Done!, serverId, serverName, player);
         }
 
-        private async Task<OperationResult> SendAsync(ConnectedMachine machine, string operation, string serverId, object? payload)
+        /// <summary>Answered is false when the machine got the request but nobody knows what came of it.</summary>
+        private async Task<(OperationResult Result, bool Answered)> SendAsync(ConnectedMachine machine, string operation, string serverId, object? payload)
         {
             var request = new OperationRequest
             {
@@ -104,14 +109,15 @@ namespace IgniteWebUI.Services.Machines
             {
                 // It may have disconnected before the operation was added, and then nothing would end the wait.
                 if (Find(machine.Id)?.ConnectionId != machine.ConnectionId)
-                    return OperationResult.Fail(NotConnected);
+                    return (OperationResult.Fail(NotConnected), true);
 
                 await hub.Clients.Client(machine.ConnectionId).SendAsync(MachineProtocol.Execute, request);
-                return await pending.Result.Task.WaitAsync(OperationTimeout);
+                var result = await pending.Result.Task.WaitAsync(OperationTimeout);
+                return (result, result.Message != ConnectionLost);
             }
             catch (TimeoutException)
             {
-                return OperationResult.Fail("The machine didn't answer in time. It may still be working on it, so look again in a moment.");
+                return (OperationResult.Fail("The machine didn't answer in time. It may still be working on it, so look again in a moment."), false);
             }
             finally
             {
@@ -175,7 +181,7 @@ namespace IgniteWebUI.Services.Machines
         private void FailPending(string connectionId)
         {
             foreach (var pending in _pending.Values.Where(p => p.ConnectionId == connectionId))
-                pending.Result.TrySetResult(OperationResult.Fail("The connection to the machine was lost."));
+                pending.Result.TrySetResult(OperationResult.Fail(ConnectionLost));
         }
 
         private sealed record PendingOperation(string ConnectionId)

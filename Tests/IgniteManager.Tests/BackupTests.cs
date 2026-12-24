@@ -345,6 +345,18 @@ public sealed class BackupTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task SecondFolder_StaysWhenOnlyTheOtherOptionsChange()
+    {
+        var id = (await CreateWithWorldAsync()).Definition.Id;
+        _backups.SaveOptions(id, new BackupOptions { SecondFolder = Second });
+        _backups.SaveOptions(id, new BackupOptions { SecondFolder = Second + "2", MaxGigabytes = 25, KeepSecondFolder = true });
+        var options = _backups.GetStatus(id).Options;
+        Assert.Equal(25, options.MaxGigabytes);
+        Assert.Equal(Second, options.SecondFolder);
+        Assert.False(Directory.Exists(Second + "2"));
+    }
+
+    [Fact]
     public async Task SecondFolder_HasToBeUsable()
     {
         var id = (await CreateWithWorldAsync()).Definition.Id;

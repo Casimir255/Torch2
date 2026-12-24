@@ -58,5 +58,8 @@ namespace IgniteAPI.Games
 
         /// <summary>The value lives in the game's own files, and goes through <see cref="IGameSettings"/>.</summary>
         public bool StoredByGame { get; set; }
+
+        /// <summary>The value names programs that the game runs. Changing it needs what adding a plugin to the website needs.</summary>
+        public bool LoadsPrograms { get; set; }
     }
 }
