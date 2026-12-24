@@ -20,7 +20,7 @@
             }
             else
             {
-                <MudText Class="mb-4">Makes a new server with the worlds, settings and plugins of your @_info?.Name server. The old one stays as it is.</MudText>
+                <MudText Class="mb-4">Makes a new server with the worlds, settings and plugins of your @_info?.Name server. The old one stays as it is. This is an assistant and can miss things, so check everything on the new server before players join.</MudText>
                 <MudSelect T="ConnectedMachine" Label="Machine" Variant="Variant.Outlined" Value="_machine" ValueChanged="SelectMachine" Class="mb-4"
                            ToStringFunc="@(m => m?.Info.MachineName ?? "")" Disabled="_busy">
                     @foreach (var machine in _machines)
@@ -98,6 +98,7 @@
     .import .choice { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .import .choice > :last-child { white-space: nowrap; color: var(--mud-palette-text-secondary); font-size: .8125rem; }
     .import .remark { margin: 0 0 6px 34px; font-size: .8125rem; color: var(--mud-palette-warning); }
+    .import .checks { margin: 8px 0 0; padding-left: 20px; list-style: disc; }
     .import .folder { overflow-wrap: anywhere; }
 </style>
 
@@ -255,6 +256,7 @@
             {
                 <MudAlert Severity="Severity.Info" Dense="true" Class="mt-3 folder">@note.Text</MudAlert>
             }
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mt-4">The import can miss things. Compare this list with your old server, and check everything again afterwards.</MudAlert>
             <MudText Typo="Typo.body2" Class="mud-text-secondary mt-4">Copies @PerformanceText.Size(Needed). @PerformanceText.Size(preview.FreeSpace) is free.</MudText>
         </div>;
 
@@ -273,7 +275,14 @@
             }
             else
             {
-                <MudAlert Severity="Severity.Success">@run.Name is ready. Start it when you want to.</MudAlert>
+                <MudAlert Severity="Severity.Success">@run.Name was imported.</MudAlert>
+                <MudText Class="mt-4">The import can miss things, so check these before players join:</MudText>
+                <ul class="checks">
+                    <li>Worlds: the right one is chosen, with its mods and world settings</li>
+                    <li>Settings: name, port, password, administrators and bans</li>
+                    <li>Plugins: each one is there, loads, and has its settings</li>
+                    <li>In the game: join, and look at your ships, factions and ranks</li>
+                </ul>
                 @foreach (var note in run.Notes)
                 {
                     <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-3 folder">@note</MudAlert>

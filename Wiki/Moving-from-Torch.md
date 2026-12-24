@@ -2,6 +2,8 @@
 
 Torch2 can make a new server from your old Torch server. It copies the worlds, settings and plugins, and leaves the old folder as it is, so you can always go back.
 
+> The import is an assistant. It can miss things, so check everything on the new server before you let players join. [What to check](#check-everything) has a list.
+
 ## Before you start
 
 - Install Torch2 and connect the machine, as in [Installing](Installing).
@@ -21,7 +23,7 @@ Torch2 can make a new server from your old Torch server. It copies the worlds, s
    ![What was found in the old folder](images/import-overview.png)
 
 4. Press **Import**. You can close the window while it copies.
-5. Open the new server, check its settings and start it.
+5. Open the new server and [check everything](#check-everything). Then start it.
 
 The new server stays off until you start it. If the old one was set to start with the machine, the new one starts with Torch2's manager from then on.
 
@@ -47,6 +49,16 @@ Passwords and tokens are copied, but never shown.
 - The automatic saves that the game keeps in each world's `Backup` folder. Torch2 makes [its own backups](Backups).
 - Logs, downloaded mods and Torch's windows. The game downloads the mods again.
 - Extra DLLs that the game's own settings load. The window tells you when there are any.
+
+## Check everything
+
+Every old server is different, and the import only knows the usual places. Compare the new server with the old one:
+
+- **Worlds:** the right world is chosen, and its [mods](Mods) and [world settings](Worlds) are the same.
+- **Settings:** name, port, password, administrators, bans, reserved places and restarts, on the [Server settings](Server-settings) page.
+- **Plugins:** each one is on the server's [Plugins](Plugins) page, loads without a problem, and has its settings.
+- **Files:** anything that a plugin or mod kept outside of the `Instance` folder isn't copied. Upload it on the [Files](Files) page.
+- **In the game:** join the server yourself, and look at your ships, factions, ranks and commands.
 
 ## Afterwards
 

@@ -97,7 +97,7 @@ await Task.WhenAll(
         await page.GetByLabel("Torch folder on").FillAsync(@"C:\Torch");
         await Button("Next")(page);
         await page.GetByText("Settings that come along").WaitForAsync();
-    }, height: 960),
+    }, height: 1040),
     OpenAsync("add-ons", "/machines", async page =>
     {
         await page.GetByRole(AriaRole.Button, new() { Name = "More for Nova" }).ClickAsync();

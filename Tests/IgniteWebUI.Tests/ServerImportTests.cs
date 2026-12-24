@@ -147,14 +147,16 @@ public sealed class ServerImportTests : IAsyncLifetime
     {
         var dialogs = await OpenAsync();
         Assert.Contains("path in the old folder", dialogs.Markup);
+        Assert.Contains("can miss things", dialogs.Markup);
         Assert.DoesNotContain("The whitelist is on.", dialogs.Markup); // It has a plugin.
         dialogs.FindAll("input[type=checkbox]")[1].Change(false); // Earth
         await ClickAsync(dialogs, "Import");
         dialogs.WaitForAssertion(() => Assert.Contains("Copying the world Mars", dialogs.Markup));
         await FinishAsync();
-        dialogs.WaitForAssertion(() => Assert.Contains("My old server is ready", dialogs.Markup), TimeSpan.FromSeconds(10));
+        dialogs.WaitForAssertion(() => Assert.Contains("My old server was imported", dialogs.Markup), TimeSpan.FromSeconds(10));
 
         Assert.Contains("Port 27016 was taken.", dialogs.Markup);
+        Assert.Contains("can miss things", dialogs.Markup);
         var start = Asked<StartImportRequest>(ImportOperations.Start);
         Assert.Equal(("My old server", @"C:\Torch"), (start.Name, start.Folder));
         Assert.Equal(["Mars"], start.Worlds);
