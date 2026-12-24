@@ -11,9 +11,17 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" />
+    <!-- The version that the server has. -->
+    <PackageReference Include="NLog" Version="6.2.2" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.5.1" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
     <PackageReference Include="xunit.v3" Version="3.2.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The loader itself needs the game. -->
+    <Compile Include="..\Torch2.LegacyTorch.Loader\OldLogCalls.cs;..\Torch2.LegacyTorch.Loader\FluentLog.cs" LinkBase="Loader" />
   </ItemGroup>
 
   <ItemGroup>

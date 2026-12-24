@@ -15,15 +15,28 @@ folder refers to it. Torch2 builds and runs without it.
 Files that were changed say so in their first line. The project files are new. These were removed, because a server
 in Torch2 has no window, isn't started by Torch and isn't updated by it:
 
-- Torch.Server: the windows and their themes (`Views`, `Themes`), `Program`, `Initializer`, `ServerManager`, the
+- Torch.Server: the windows and their themes (`Views`, `Themes`), `Program`, `ServerManager`, the
   Windows service, the console window's writers, `NativeMethods`, `ListBoxExtensions`, `SessionSettingsViewModel1`,
   the plugin list's view models, `Resources`, `Settings` and the icon
+- Torch.Server: `Initializer` only keeps what plugins patch to notice a crash
 - Torch.Server: `AnalyticsManager`, which reported servers to torchapi.com
 - Torch.Server: `UpdateManager` and `GameUpdateManager`. The manager updates the game.
 - Torch.Server: `WorldLoadExceptionPatch`. The server reports a world that can't be loaded itself.
 - Torch: `TorchLauncher`, `DotEnv`, and `KeenLogPatch`, because the server already has the game's log
 - Torch: `VRageGame` only keeps what plugins use. The server creates the game.
 - All `packages.config` and `app.config` files
+
+## What plugins get instead
+
+- Torch's log targets `main`, `console` and `wpf`, which some plugins look for, lead to the server's own ones.
+- Torch had NLog 4, and the server has a newer one. Calls to old methods that it doesn't have are changed while a
+  plugin loads (`OldLogCalls`). The plugin's file stays as it is.
+- Torch's window showed the plugins' settings pages. Some plugins fail without theirs, so the pages are still created,
+  but never shown (`PluginControls`).
+- When a plugin brings a library that only Torch2 has in a newer major version, such as YamlDotNet, it gets its own
+  (`Libraries`).
+- A plugin's manager that fails while the server starts only stops that plugin. In Torch it stopped the server.
+- Answers that a command gives later, such as the results of Profiler, go to the server's log.
 
 ## Building
 
