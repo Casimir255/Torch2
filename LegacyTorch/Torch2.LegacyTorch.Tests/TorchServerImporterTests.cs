@@ -1,7 +1,7 @@
 using System.IO.Compression;
 using System.Xml.Linq;
-using IgniteAPI.Games;
-using IgniteAPI.Imports;
+using Torch2.API.Games;
+using Torch2.API.Imports;
 using Xunit;
 
 namespace Torch2.LegacyTorch.Tests;

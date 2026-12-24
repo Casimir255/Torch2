@@ -5,5 +5,5 @@
 **Changing Torch2 itself?**
 
 - [README.md](README.md) explains the programs, and `Torch2.PluginsAPI` is what plugins are built with. Compiled plugins depend on it, so don't rename or remove its public members.
-- `Build.ps1` builds everything and runs all tests. It needs Windows, the .NET 10 SDK and the game's files in `IgniteSE1/DedicatedServer64`.
+- `Build.ps1` builds everything and runs all tests. It needs Windows, the .NET 10 SDK and the game's files in `Torch2.SE1/DedicatedServer64`.
 - When you change how plugins load, their settings, commands or pages, update `skills/torch2-plugin` too. Its example is built and loaded by the tests.

@@ -1,0 +1,136 @@
+@page "/machines/{MachineId}/performance"
+@attribute [Needs(Permissions.ViewMachines)]
+@using Torch2.API.Machines
+@using Torch2.Web.Components.Performance
+@inherits PerformancePage
+@inject MachineRegistry Machines
+@inject InstanceManager Instances
+
+<PageHeader Title="@($"Performance of {Name}")" Description="What each server uses, next to the whole machine." Help="@HelpTexts.Performance">
+    <RangeButtons Minutes="Minutes" MinutesChanged="ShowAsync" />
+</PageHeader>
+
+@if (Report == null)
+{
+    @if (Problem != null)
+    {
+        <EmptyState Title="The performance can't be shown" Description="@Problem" IsProblem="true">
+            <MudButton Variant="Variant.Outlined" Href="/machines">See all machines</MudButton>
+        </EmptyState>
+    }
+    else
+    {
+        <Loading Text="Loading the performance..." />
+    }
+    return;
+}
+
+@{
+    var serverDisk = Report.Servers.Sum(s => s.Disk?.Total ?? 0);
+    var sharedDisk = Report.Shared.Sum(s => s.Bytes);
+}
+<div class="performance">
+    @if (Problem != null)
+    {
+        <MudAlert Severity="Severity.Warning">@Problem</MudAlert>
+    }
+
+    <div class="figures">
+        <Figure Name="Processor" Text="@(Report.Now.Cpu is { } cpu ? PerformanceText.Percent(cpu) : "...")" Detail="@($"{Report.Cores} cores")" />
+        <Figure Name="Memory" Text="@(Report.Now.Memory is { } memory ? PerformanceText.Size(memory) : "...")" Detail="@($"of {PerformanceText.Size(Report.TotalMemory)}")" />
+        <Figure Name="Free disk space" Text="@PerformanceText.Size(Report.FreeDisk)" Detail="@($"of {PerformanceText.Size(Report.TotalDisk)}, on the drive with the servers")" />
+    </div>
+
+    <section class="panel">
+        <table class="compare">
+            <thead><tr><th scope="col">Now</th><th scope="col">Processor</th><th scope="col">Memory</th><th scope="col">Disk</th></tr></thead>
+            <tbody>
+                @foreach (var server in Report.Servers)
+                {
+                    <tr @key="server.ServerId">
+                        <th scope="row">
+                            @if (Instances.GetInstanceByID(server.ServerId) is { } known && Access.CanView(known))
+                            {
+                                <a href="/instances/@known.GetShortId()/performance">@server.Name</a>
+                            }
+                            else
+                            {
+                                @:A server that you can't see
+                            }
+                        </th>
+                        <td data-label="Processor">@Cell(server.Now.Cpu, 100, server.Average.Cpu, PerformanceText.Percent, server.IsOn ? "..." : "Off")</td>
+                        <td data-label="Memory">@Cell(server.Now.Memory, Report.TotalMemory, server.Average.Memory, PerformanceText.Size, server.IsOn ? "..." : "Off")</td>
+                        <td data-label="Disk">@Cell(server.Disk?.Total, Report.TotalDisk, null, PerformanceText.Size, "Not measured yet")</td>
+                    </tr>
+                }
+                <tr>
+                    <th scope="row">Everything else<div class="muted small">The system, other programs and shared files</div></th>
+                    <td data-label="Processor">@Cell(Rest(Report.Now.Cpu, s => s.Now.Cpu), 100, null, PerformanceText.Percent, "...", quiet: true)</td>
+                    <td data-label="Memory">@Cell(Rest(Report.Now.Memory, s => s.Now.Memory), Report.TotalMemory, null, PerformanceText.Size, "...", quiet: true)</td>
+                    <td data-label="Disk">@Cell(Rest(Report.Now.Disk, s => s.Disk?.Total), Report.TotalDisk, null, PerformanceText.Size, "...", quiet: true)</td>
+                </tr>
+            </tbody>
+        </table>
+    </section>
+
+    <div class="graphs">
+        <HistoryGraph Title="Processor of the whole machine" FromUtc="Report.FromUtc" ToUtc="Report.ToUtc" Format="PerformanceText.Percent"
+                      Points="Report.Graph(p => p.Cpu, p => p.CpuPeak)" Top="100"
+                      Summary="@PerformanceText.Summary(Report.History, p => p.Cpu, p => p.CpuPeak, PerformanceText.Percent)" />
+        <HistoryGraph Title="Memory of the whole machine" FromUtc="Report.FromUtc" ToUtc="Report.ToUtc" Format="PerformanceText.Size"
+                      Points="Report.Graph(p => p.Memory, p => p.MemoryPeak)" Top="Math.Max(1, Report.TotalMemory)"
+                      Summary="@PerformanceText.Summary(Report.History, p => p.Memory, p => p.MemoryPeak, PerformanceText.Size)" />
+        <HistoryGraph Title="Used disk space" FromUtc="Report.FromUtc" ToUtc="Report.ToUtc" Format="PerformanceText.Size"
+                      Points="Report.Graph(p => p.Disk)" Top="Math.Max(1, Report.TotalDisk)" />
+        <section class="panel uses">
+            <h3>Disk space of the servers</h3>
+            @if (Report.Shared.Count == 0 && serverDisk == 0)
+            {
+                <p class="muted small">Not measured yet. The first time is within a few minutes.</p>
+            }
+            else
+            {
+                <div class="use-rows">
+                    <UseRow Name="Files of single servers, with their backups" Text="@PerformanceText.Size(serverDisk)" Value="serverDisk" Whole="serverDisk + sharedDisk" />
+                    @foreach (var folder in Report.Shared)
+                    {
+                        <UseRow @key="folder.Name" Name="@($"{folder.Name}, shared by all servers")" Text="@PerformanceText.Size(folder.Bytes)"
+                                Value="folder.Bytes" Whole="serverDisk + sharedDisk" IsQuiet="true" />
+                    }
+                </div>
+                <p class="muted small" style="margin-top: 12px">Measured once an hour.</p>
+            }
+        </section>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string MachineId { get; set; } = default!;
+
+    protected override (string? MachineId, string ServerId) Target => (MachineId, "");
+
+    private string Name => Machines.Find(MachineId)?.Info.MachineName
+        ?? Instances.ActiveInstances.Values.FirstOrDefault(i => i.MachineId == MachineId)?.MachineName
+        ?? "this machine";
+
+    /// <summary>What is left of the machine's total. A server's own numbers can be a moment older, so never below 0.</summary>
+    private double? Rest(double? total, Func<ServerPerformance, double?> part) =>
+        total is { } all ? Math.Max(0, all - Report!.Servers.Sum(s => part(s) ?? 0)) : null;
+
+    private RenderFragment Cell(double? value, double whole, double? average, Func<double, string> format, string missing, bool quiet = false) =>
+        @<text>
+            @if (value is { } now)
+            {
+                <span>@format(now)</span>
+                <span class="use-bar" aria-hidden="true"><i class="@(quiet ? "quiet" : "")" style="width: @PerformanceText.Width(now, whole)"></i></span>
+            }
+            else
+            {
+                <span class="muted">@missing</span>
+            }
+            @if (average is { } usual)
+            {
+                <div class="muted small">average @format(usual)</div>
+            }
+        </text>;
+}

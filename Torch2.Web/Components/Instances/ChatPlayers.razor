@@ -1,0 +1,12 @@
+@page "/instances/{InstanceId}/chat"
+@attribute [Needs(Permissions.ReadChat)]
+@using Torch2.Web.Components.Live
+@layout InstanceLayout
+
+<PageTitle>Chat</PageTitle>
+
+<ChatView ServerId="@InstanceId" />
+
+@code {
+    [Parameter] public string InstanceId { get; set; } = "";
+}

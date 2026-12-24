@@ -1,0 +1,261 @@
+@page "/instances/{InstanceId}/players"
+@attribute [Needs(Permissions.ViewPlayers)]
+@using System.Text.Json
+@using Torch2.API.Games
+@using Torch2.API.Machines
+@layout InstanceLayout
+@implements IDisposable
+@inject InstanceManager Instances
+@inject InstanceCommandService Commands
+@inject MachineRegistry Machines
+@inject PlayerDirectory Directory
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject VisitorTime Times
+@inject MyAccess Access
+
+@* Who plays on this server. The game says what it knows about them and what can be done, so this works for any game. *@
+<PageHeader Title="Players" Description="Who is on this server now, and who has been in its world before." Help="@HelpTexts.Players" />
+
+@if (_instance?.ServerStatus != ServerStatusEnum.Running)
+{
+    <EmptyState Title="The server isn't running" Description="Its players show here once the game has started." Icon="@Icons.Material.Outlined.People" />
+    return;
+}
+
+@if (_players == null)
+{
+    @if (_problem != null)
+    {
+        <EmptyState Title="The players can't be shown" Description="@_problem" IsProblem="true" />
+    }
+    else
+    {
+        <Loading Text="Loading the players..." />
+    }
+    return;
+}
+
+@if (_problem != null)
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-3">@_problem</MudAlert>
+}
+
+@if (_shortened)
+{
+    <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">This world has too many players to list. Shown are the @PlayerList.Limit latest, and everyone online.</MudAlert>
+}
+
+<MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Spacing="3" Class="mb-3">
+    <MudToggleGroup T="Shown" @bind-Value="_shown" Color="Color.Primary" Size="Size.Small" CheckMark="false" Style="flex: none">
+        <MudToggleItem Value="Shown.Online">Online (@_players.Count(p => p.IsOnline))</MudToggleItem>
+        <MudToggleItem Value="Shown.Everyone">Everyone (@_players.Count)</MudToggleItem>
+        <MudToggleItem Value="Shown.Banned">Banned (@_players.Count(p => p.IsBanned))</MudToggleItem>
+    </MudToggleGroup>
+    <MudTextField @bind-Value="_search" Placeholder="Search by name or ID" Immediate="true" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                  Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Style="max-width: 320px"
+                  UserAttributes="@(new() { ["aria-label"] = "Search players" })" />
+</MudStack>
+
+<MudTable T="ServerPlayer" Items="Rows" Elevation="0" Class="panel player-list" Dense="true" Hover="true" Breakpoint="Breakpoint.None" RowsPerPage="50">
+    <HeaderContent>
+        <MudTh>Player</MudTh>
+        <MudTh>ID</MudTh>
+        <MudTh>Status</MudTh>
+        <MudTh>Rank</MudTh>
+        <MudTh></MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd Class="player-name">
+            <b>@Name(context)</b>
+            @foreach (var (label, value) in context.Details)
+            {
+                <span class="muted small ml-2" title="@label">@value</span>
+            }
+        </MudTd>
+        <MudTd Class="player-id muted small">
+            @if (context.ProfileUrl is { } url && url.StartsWith("https://"))
+            {
+                <a href="@url" target="_blank" rel="noopener noreferrer" title="Open the profile">@context.Id</a>
+            }
+            else
+            {
+                @context.Id
+            }
+        </MudTd>
+        <MudTd Class="player-status">
+            @if (context.IsBanned)
+            {
+                <span class="mr-2"><StatusBadge Color="Color.Error" Text="Banned" /></span>
+            }
+            @if (context.IsOnline)
+            {
+                <span class="mr-2"><StatusBadge Color="Color.Success" Text="Online" /></span>
+            }
+            @if (context.SinceUtc is { } since)
+            {
+                <span class="muted small" title="@Times.Exact(since)">@(context.IsOnline ? $"for {Display.Duration(DateTime.UtcNow - since)}" : $"Last seen {Times.Ago(since)}")</span>
+            }
+        </MudTd>
+        <MudTd Class="player-rank">@context.Rank</MudTd>
+        <MudTd Class="player-menu">
+            @if (ActionsFor(context) is { Count: > 0 } actions)
+            {
+                <MudMenu Icon="@Icons.Material.Filled.MoreHoriz" Size="Size.Small" Dense="true" AriaLabel="@($"Actions for {Name(context)}")" Disabled="_busy">
+                    @foreach (var action in actions)
+                    {
+                        <MudMenuItem OnClick="() => RunAsync(action, context)">@action.Name</MudMenuItem>
+                    }
+                </MudMenu>
+            }
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>@Nobody</NoRecordsContent>
+    <PagerContent>
+        @if (Rows.Count > 50)
+        {
+            <MudTablePager PageSizeOptions="[50, 100, 250]" />
+        }
+    </PagerContent>
+</MudTable>
+
+<PlayerTableStyle />
+
+@code {
+    private enum Shown { Online, Everyone, Banned }
+
+    [Parameter] public string InstanceId { get; set; } = default!;
+
+    private TorchInstance? _instance;
+    private List<ServerPlayer>? _players;
+    private bool _shortened;
+    private Shown _shown = Shown.Online;
+    private string? _search;
+    private string? _problem;
+    private bool _loading;
+    private bool _busy;
+    private (ServerStatusEnum Status, int Online) _seen;
+    private Timer? _timer;
+
+    private List<ServerPlayer> Rows => _players!
+        .Where(p => _shown switch { Shown.Online => p.IsOnline, Shown.Banned => p.IsBanned, _ => true })
+        .Where(p => string.IsNullOrWhiteSpace(_search)
+            || p.Name.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase) || p.Id.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase))
+        .OrderByDescending(p => p.IsOnline).ThenByDescending(p => p.IsOnline ? null : p.SinceUtc).ThenBy(Name, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
+    private string Nobody => !string.IsNullOrWhiteSpace(_search) ? "No player matches the search."
+        : _shown switch { Shown.Online => "Nobody is online right now.", Shown.Banned => "Nobody is banned.", _ => "Nobody has played in this world yet." };
+
+    protected override async Task OnInitializedAsync()
+    {
+        _instance = Instances.GetInstanceByID(InstanceId);
+        Instances.OnChange += OnInstanceChanged;
+        _seen = Current;
+        await LoadAsync();
+
+        // Ranks and bans can also change in the game itself.
+        _timer = new Timer(_ => _ = InvokeAsync(LoadAsync), null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
+    }
+
+    public void Dispose()
+    {
+        Instances.OnChange -= OnInstanceChanged;
+        _timer?.Dispose();
+    }
+
+    private (ServerStatusEnum, int) Current => (_instance?.ServerStatus ?? ServerStatusEnum.Offline, _instance?.PlayersOnline ?? 0);
+
+    /// <summary>Servers report every second. The list is only asked for when somebody came or went.</summary>
+    private void OnInstanceChanged(string serverId)
+    {
+        if (serverId != _instance?.InstanceID)
+            return;
+
+        _ = InvokeAsync(async () =>
+        {
+            _instance = Instances.GetInstanceByID(InstanceId);
+            if (_seen == Current)
+                return;
+            _seen = Current;
+            StateHasChanged();
+            await LoadAsync();
+        });
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_instance?.ServerStatus != ServerStatusEnum.Running)
+        {
+            _players = null;
+            _problem = null;
+            return;
+        }
+
+        if (_loading)
+            return;
+        _loading = true;
+        var result = await Machines.ExecuteAsync(Access.Caller, _instance.MachineId, MachineOperations.GetPlayers, _instance.InstanceID);
+        _loading = false;
+        _problem = result.Success ? null : result.Message;
+        if (result.Success)
+        {
+            var list = result.Data!.Value.Deserialize<PlayerList>(MachineProtocol.JsonOptions)!;
+            (_players, _shortened) = (list.Players, list.IsShortened);
+        }
+        StateHasChanged();
+    }
+
+    private static string Name(ServerPlayer player) => player.Name.Length > 0 ? player.Name : "Unknown name";
+
+    /// <summary>In the order of the game's description.</summary>
+    private List<ActionDescriptor> ActionsFor(ServerPlayer player) =>
+        Machines.FindGame(_instance!.MachineId, _instance.GameId)?.Features.FirstOrDefault(f => f.Id == WellKnownFeatures.Players)?
+            .Actions.Where(a => player.Actions.Contains(a.Id) && Access.Can(OperationRules.PermissionOf(WellKnownFeatures.Players, a.Id, Machines.FindGame(_instance?.MachineId, _instance?.GameId)), _instance)).ToList() ?? [];
+
+    private async Task RunAsync(ActionDescriptor action, ServerPlayer player)
+    {
+        if (await AskAsync(action, player) is not { } values)
+            return;
+
+        values[PlayerInput.Player] = SettingValues.ToElement(player.Id);
+        _busy = true;
+        var result = await Commands.RunAsync(_instance, MachineOperations.InvokeFeature, new FeatureRequest
+        {
+            Feature = WellKnownFeatures.Players,
+            Action = action.Id,
+            Args = JsonSerializer.SerializeToElement(values)
+        });
+        _busy = false;
+        Directory.AskAgain(_instance!.InstanceID);
+        if (result.Success)
+            Snackbar.Add(string.IsNullOrWhiteSpace(result.Message) ? "Done." : result.Message, Severity.Success);
+        await LoadAsync();
+    }
+
+    /// <summary>Asks what the action needs, or whether to go ahead. Returns null when the user doesn't want to.</summary>
+    private async Task<Dictionary<string, JsonElement>?> AskAsync(ActionDescriptor action, ServerPlayer player)
+    {
+        var fields = action.Inputs.Where(i => i.Key != PlayerInput.Player).ToList();
+        if (fields.Count == 0)
+        {
+            return !action.IsDestructive || await Dialogs.ConfirmAsync($"{action.Name} {Name(player)}?", action.Description, action.Name, destructive: true)
+                ? []
+                : null;
+        }
+
+        // Fields the user doesn't touch still show their default, so it has to be sent.
+        var values = fields.Where(f => f.Default != null).ToDictionary(f => f.Key, f => f.Default!.Value);
+        if (fields.Any(f => f.Key == PlayerInput.Rank) && player.Rank.Length > 0)
+            values[PlayerInput.Rank] = SettingValues.ToElement(player.Rank);
+
+        var parameters = new DialogParameters<PlayerActionDialog>
+        {
+            { d => d.Action, action },
+            { d => d.Fields, fields },
+            { d => d.Values, values }
+        };
+        var dialog = await Dialogs.ShowAsync<PlayerActionDialog>($"{action.Name}: {Name(player)}", parameters, new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+        return await dialog.Result is { Canceled: false, Data: Dictionary<string, JsonElement> chosen } ? chosen : null;
+    }
+}

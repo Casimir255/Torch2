@@ -1,4 +1,4 @@
-using IgniteWebUI.Widgets;
+using Torch2.Web.Widgets;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace FakeWebPlugin;

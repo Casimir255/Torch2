@@ -14,9 +14,9 @@ Torch2 runs Space Engineers servers from a website. This wiki explains how to se
 
 | Word | Meaning |
 |---|---|
-| **Website** | `IgniteWebUI`, the program you use in your browser. You need one. |
+| **Website** | `Torch2.Web`, the program you use in your browser. You need one. |
 | **Machine** | A computer that runs game servers. |
-| **Manager** | `IgniteManager`, the program on each machine that installs, starts and watches its servers. |
+| **Manager** | `Torch2.Manager`, the program on each machine that installs, starts and watches its servers. |
 | **Server** | One Space Engineers server. A machine can have many. |
 | **World** | A save of the game. A server can have several, and runs one of them. |
 | **Mod list** | Mods you choose once and use in any world. |

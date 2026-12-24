@@ -1,0 +1,58 @@
+@using Torch2.Web.Services.Website
+@inject WebsiteBackups Backups
+@inject VisitorTime Times
+
+<MudPaper Class="panel pa-4" Elevation="0">
+    <MudStack Spacing="3">
+        <div>
+            <MudText Typo="Typo.h6" HtmlTag="h2">Backup of this website</MudText>
+            <MudText Typo="Typo.body2" Class="muted">
+                Users, machines, mod lists, players, dashboards, plugins and these settings. Worlds have their own backups.
+                The website makes a copy every day and keeps the last @WebsiteBackups.Kept.
+            </MudText>
+        </div>
+
+        @if (Backups.Problem is { } problem)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true">The last daily copy didn't work: @problem</MudAlert>
+        }
+
+        <div>
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.FileDownload" Href="@WebsiteBackupDownloads.NewLink" download>Download</MudButton>
+            <MudText Typo="Typo.caption" Class="muted d-block mt-1">
+                How everything is right now. Save one somewhere else now and then, because the daily copies are on the same computer as the website.
+                Keep it private, because it has the scrambled passwords of all users in it.
+            </MudText>
+        </div>
+
+        @if (_backups.Count > 0)
+        {
+            <details>
+                <summary>Daily copies, the last one @Times.Ago(_backups[0].CreatedUtc)</summary>
+                <ul class="mt-2 ml-4">
+                    @foreach (var backup in _backups)
+                    {
+                        <li><a href="@WebsiteBackupDownloads.Link(backup)" download>@Times.Exact(backup.CreatedUtc)</a> <span class="muted small">@Size(backup.Size)</span></li>
+                    }
+                </ul>
+            </details>
+        }
+
+        <details>
+            <summary>How to restore one</summary>
+            <ol class="mt-2 ml-4">
+                <li>Close the website.</li>
+                <li>Unpack the zip file into the folder that has <code>website.yml</code>, and replace the files there.</li>
+                <li>Start the website. Everyone signs in with the password they had then.</li>
+            </ol>
+        </details>
+    </MudStack>
+</MudPaper>
+
+@code {
+    private List<WebsiteBackup> _backups = [];
+
+    protected override void OnInitialized() => _backups = Backups.List();
+
+    private static string Size(long bytes) => bytes < 1024 * 1024 ? $"{Math.Max(1, bytes / 1024)} KB" : $"{bytes / 1024d / 1024:0.0} MB";
+}

@@ -16,7 +16,7 @@ The manager copies the folder at each start. So you can build while the server r
 ## See whether it works
 
 - The server's **Plugins** page says **Loaded**, **Didn't load** with the reason, or shows warnings.
-- The log is `Logs\ignite-<yyyy-MM-dd>.log` in the server's data folder, which is `Data\Servers\<server's id>\data` in the manager's folder. The plugin's lines have its `name`. The game's own log is `Keen-<yyyy-MM-dd>.log` beside it. The website's Logs page shows both.
+- The log is `Logs\torch2-<yyyy-MM-dd>.log` in the server's data folder, which is `Data\Servers\<server's id>\data` in the manager's folder. The plugin's lines have its `name`. The game's own log is `Keen-<yyyy-MM-dd>.log` beside it. The website's Logs page shows both.
 - `ILog.Debug` only shows on the website, not in the file.
 - `Loaded the plugin <name> <version>` in the log means that constructors and `StartingAsync` worked. The world loads after that.
 - The plugin's data is in `PluginData\<id>` in the server's data folder: `settings.json`, `description.json` (what the website shows) and its own files.
@@ -25,11 +25,11 @@ Search the log for the plugin's name and for `[ERROR` and `[WARN`, after every s
 
 ## Run commands without the game
 
-On the server's machine, in the folder with `IgniteSE1.exe`:
+On the server's machine, in the folder with `Torch2.SE1.exe`:
 
 ```
-IgniteSE1 --servers
-IgniteSE1 --server "My server" bank give Bob 50
+Torch2.SE1 --servers
+Torch2.SE1 --server "My server" bank give Bob 50
 ```
 
 The Console page on the website does the same. The console may use every command, so ranks, `caller.Player`, `Joined` and chat messages can only be tried by a person in the game. Say which of those weren't tested.

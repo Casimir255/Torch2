@@ -1,17 +1,17 @@
 using System.Collections.Concurrent;
 using System.IO.Compression;
 using System.Text.Json;
-using IgniteAPI.DTOs.Chat;
-using IgniteAPI.DTOs.Instances;
-using IgniteAPI.DTOs.Logs;
-using IgniteAPI.Games;
-using IgniteAPI.Imports;
-using IgniteAPI.Machines;
-using IgniteAPI.Models;
-using IgniteAPI.Models.Configs;
-using IgniteAPI.Plugins;
-using IgniteManager.Configs;
-using IgniteManager.Games.SE1;
+using Torch2.API.DTOs.Chat;
+using Torch2.API.DTOs.Instances;
+using Torch2.API.DTOs.Logs;
+using Torch2.API.Games;
+using Torch2.API.Imports;
+using Torch2.API.Machines;
+using Torch2.API.Models;
+using Torch2.API.Models.Configs;
+using Torch2.API.Plugins;
+using Torch2.Manager.Configs;
+using Torch2.Manager.Games.SE1;
 using Microsoft.AspNetCore.SignalR.Client;
 
 namespace Screenshots;
@@ -362,7 +362,7 @@ internal static class MadeUp
 
     private static List<LogFileInfo> LogFiles() =>
     [
-        .. Enumerable.Range(0, 7).SelectMany(day => new[] { ("ignite", 180_000), ("Keen", 2_400_000) }.Select(file => new LogFileInfo
+        .. Enumerable.Range(0, 7).SelectMany(day => new[] { ("torch2", 180_000), ("Keen", 2_400_000) }.Select(file => new LogFileInfo
         {
             Name = $"{file.Item1}-{Now.AddDays(-day):yyyy-MM-dd}.log", Size = file.Item2 - day * 21_000, ChangedUtc = day == 0 ? Now : Now.Date.AddDays(1 - day).AddMinutes(-1)
         }))
@@ -438,15 +438,15 @@ internal static class MadeUp
         {
             ("Manager", "Info", "Starting the server"),
             ("Install", "Info", "The game is up to date"),
-            ("IgniteSE1.Services.ModService", "Info", $"{ModDetails.Length} mods are ready"),
+            ("Torch2.SE1.Services.ModService", "Info", $"{ModDetails.Length} mods are ready"),
             ("Keen", "Info", $"Loading world: {server.World}"),
             ("Keen", "Info", "Session loaded"),
-            ("IgniteSE1.Services.PluginService", "Info", "Loaded Welcome 1.0.0"),
-            ("IgniteSE1.Services.PluginService", "Info", "Loaded Daily Rewards 2.3.1"),
+            ("Torch2.SE1.Services.PluginService", "Info", "Loaded Welcome 1.0.0"),
+            ("Torch2.SE1.Services.PluginService", "Info", "Loaded Daily Rewards 2.3.1"),
             ("Keen", "Warn", "Cargo Labels: a texture wasn't found, using the standard one"),
             ("Welcome", "Info", "Moonpie joined for the 12th time"),
             ("Keen", "Info", "World saved in 412 ms"),
-            ("IgniteSE1.Services.BackupService", "Info", "The world was backed up"),
+            ("Torch2.SE1.Services.BackupService", "Info", "The world was backed up"),
             ("Welcome", "Info", "RustyDrill joined for the 3rd time"),
             ("Keen", "Warn", "Sim speed was below 0.90 for 8 seconds"),
             ("Daily Rewards", "Info", "Gave today's reward to 6 players"),

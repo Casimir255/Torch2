@@ -1,0 +1,32 @@
+@using Torch2.Web.Services.Import
+@inject MachineRegistry Machines
+@inject MyAccess Access
+@inject NavigationManager Navigation
+@inject InstanceManager Servers
+@inject IDialogService Dialogs
+@inherits RefreshingComponent
+
+@* A button for each kind of server that a connected machine can import. Shows nothing when there is none. *@
+@if (ServerImports.Needs.All(p => Access.Can(p)))
+{
+    @foreach (var name in Machines.Machines.SelectMany(m => m.Info.Games).SelectMany(g => g.Imports).DistinctBy(i => i.Id))
+    {
+        <MudButton @key="name.Id" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.DriveFolderUpload" OnClick="() => OpenAsync(name.Id, name.Name)">Import from @name.Name</MudButton>
+    }
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        Machines.Changed += Refresh;
+        OnRemoved(() => Machines.Changed -= Refresh);
+    }
+
+    private async Task OpenAsync(string importer, string name)
+    {
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, BackdropClick = false };
+        var dialog = await Dialogs.ShowAsync<ImportServerDialog>($"Import from {name}", new DialogParameters<ImportServerDialog> { { d => d.Importer, importer } }, options);
+        if (await dialog.Result is { Canceled: false, Data: string id })
+            Navigation.NavigateTo($"/instances/{Servers.GetInstanceByID(id)?.GetShortId() ?? id}");
+    }
+}

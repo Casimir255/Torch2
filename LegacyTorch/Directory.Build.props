@@ -8,9 +8,9 @@
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <InstallFolder>$(MSBuildThisFileDirectory)bin\</InstallFolder>
-    <ManagerFolder>$(MSBuildThisFileDirectory)..\IgniteManager\bin\$(Configuration)\net10.0\</ManagerFolder>
-    <WebsiteFolder>$(MSBuildThisFileDirectory)..\IgniteWebUI\bin\$(Configuration)\net10.0\</WebsiteFolder>
-    <GameFolder>$(MSBuildThisFileDirectory)..\IgniteSE1\DedicatedServer64\</GameFolder>
+    <ManagerFolder>$(MSBuildThisFileDirectory)..\Torch2.Manager\bin\$(Configuration)\net10.0\</ManagerFolder>
+    <WebsiteFolder>$(MSBuildThisFileDirectory)..\Torch2.Web\bin\$(Configuration)\net10.0\</WebsiteFolder>
+    <GameFolder>$(MSBuildThisFileDirectory)..\Torch2.SE1\DedicatedServer64\</GameFolder>
   </PropertyGroup>
 
 </Project>

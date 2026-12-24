@@ -3,8 +3,8 @@
 
 set /p path="Please enter the folder location of your DedicatedServer64: "
 cd %~dp0
-rmdir IgniteSE1\DedicatedServer64 > nul 2>&1
-mklink /J IgniteSE1\DedicatedServer64 "%path%"
+rmdir Torch2.SE1\DedicatedServer64 > nul 2>&1
+mklink /J Torch2.SE1\DedicatedServer64 "%path%"
 if errorlevel 1 goto Error
 echo Done!
 

@@ -4,7 +4,7 @@ using System.IO;
 using System.Reflection;
 using System.Threading;
 using HarmonyLib;
-using IgniteAPI.Plugins;
+using Torch2.API.Plugins;
 using NLog;
 
 namespace Torch2.LegacyTorch

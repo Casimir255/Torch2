@@ -257,7 +257,7 @@ Generated_Code/
 # because we have git ;-)
 _UpgradeReport_Files/
 Backup*/
-!IgniteManager/Backups/
+!Torch2.Manager/Backups/
 UpgradeLog*.XML
 UpgradeLog*.htm
 ServiceFabricBackup/
@@ -363,12 +363,12 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
-/IgniteSE1/GameBinaries
-/IgniteSE2/obj/Debug/net9.0/IgniteSE2.AssemblyInfo.cs
-/Ignite/steamcmd
-/Ignite/installed_games/se1
+/Torch2.SE1/GameBinaries
+/Torch2.SE2/obj/Debug/net9.0/Torch2.SE2.AssemblyInfo.cs
+/Torch2/steamcmd
+/Torch2/installed_games/se1
 
-IgniteSE1/DedicatedServer64/
+Torch2.SE1/DedicatedServer64/
 
 # Build.ps1
 /Output/

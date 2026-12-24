@@ -1,0 +1,62 @@
+using System.Text.Json;
+using Torch2.API.DTOs.Instances;
+using Torch2.API.Machines;
+using Torch2.Web.Services.Accounts;
+using Torch2.Web.Services.Machines;
+using MudBlazor;
+
+namespace Torch2.Web.Services.InstanceServices
+{
+    /// <summary>
+    /// Sends commands from the web UI to the machine that runs an instance, and shows the user what came of it.
+    /// </summary>
+    public class InstanceCommandService(MachineRegistry machines, ISnackbar snackbar, MyAccess access)
+    {
+        private static readonly Dictionary<string, string> Lifecycle = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Server/Start"] = MachineOperations.StartServer,
+            ["Server/Open"] = MachineOperations.OpenServer,
+            ["Server/Stop"] = MachineOperations.StopServer,
+            ["Server/Restart"] = MachineOperations.RestartServer,
+            ["Server/Kill"] = MachineOperations.KillServer
+        };
+
+        public Task<bool> SendCommand(TorchInstanceBase? instance, string command) => SendCommand(instance, command, new { });
+
+        /// <summary>
+        /// Runs "Server/Start" and the like, or an action of one of the game's features, such as
+        /// "Config/Worlds/Create" for the action "create" of the feature "worlds".
+        /// </summary>
+        /// <returns>True when it worked. Otherwise the user has been told why.</returns>
+        public async Task<bool> SendCommand(TorchInstanceBase? instance, string command, object args)
+        {
+            if (Lifecycle.TryGetValue(command, out var operation))
+                return (await RunAsync(instance, operation)).Success;
+
+            if (command.Split('/') is not ["Config", var feature, var action])
+            {
+                snackbar.Add("Servers can't do that yet.", Severity.Warning);
+                return false;
+            }
+
+            var result = await RunAsync(instance, MachineOperations.InvokeFeature, new FeatureRequest
+            {
+                Feature = feature.ToLowerInvariant(),
+                Action = action.ToLowerInvariant(),
+                Args = JsonSerializer.SerializeToElement(args)
+            });
+            return result.Success;
+        }
+
+        /// <summary>Runs any operation on the instance and shows the reason when it fails.</summary>
+        public async Task<OperationResult> RunAsync(TorchInstanceBase? instance, string operation, object? payload = null)
+        {
+            var result = instance == null
+                ? OperationResult.Fail("That instance no longer exists.")
+                : await machines.ExecuteAsync(access.Caller, instance.MachineId, operation, instance.InstanceID, payload);
+            if (!result.Success)
+                snackbar.Add(result.Message ?? "That didn't work.", Severity.Error);
+            return result;
+        }
+    }
+}

@@ -6,12 +6,12 @@
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File Build.ps1
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File Build.ps1 -GameCache C:\Caches\ignite-se -Version 1.0.0.25
+    powershell -ExecutionPolicy Bypass -File Build.ps1 -GameCache C:\Caches\torch2-se -Version 1.0.0.25
 #>
 param(
     # Shown by the programs and in the names of the zip files.
     [string]$Version = "1.0.0",
-    # Downloads and updates the game here with SteamCMD. Without it, IgniteSE1\DedicatedServer64 has to exist.
+    # Downloads and updates the game here with SteamCMD. Without it, Torch2.SE1\DedicatedServer64 has to exist.
     [string]$GameCache,
     # Steam branch of the game, with its password after a space if it has one. Empty for the normal release.
     [string]$GameBranch
@@ -62,7 +62,7 @@ $env:Torch2Version = $Version # Directory.Build.props reads it.
 $output = "$PSScriptRoot\Output"
 $results = "$output\TestResults"
 $stage = "$PSScriptRoot\obj\package"
-$game = "$PSScriptRoot\IgniteSE1\DedicatedServer64"
+$game = "$PSScriptRoot\Torch2.SE1\DedicatedServer64"
 
 if ($GameCache) {
     # Runners on the same machine can share the folder, and the game's files must not change during a build.
@@ -93,7 +93,7 @@ foreach ($folder in $stage, $output, "$PSScriptRoot\LegacyTorch\bin\Loaders", "$
 }
 New-Item -ItemType Directory -Force $stage, $results | Out-Null
 
-Invoke-Dotnet build IgniteSE1.slnx -c Release -v minimal -nologo
+Invoke-Dotnet build Torch2.slnx -c Release -v minimal -nologo
 Invoke-Dotnet build LegacyTorch\LegacyTorch.slnx -c Release -v minimal -nologo
 
 # All test projects at the same time. Each one writes to its own file, so the output stays readable.
@@ -112,12 +112,12 @@ foreach ($run in $runs) {
 $failed = @($runs | Where-Object { $_.Process.ExitCode -ne 0 })
 if ($failed) { throw "Tests failed: $($failed.Name -join ', ')" }
 
-Invoke-Dotnet publish IgniteWebUI\IgniteWebUI.csproj -c Release -o "$stage\Website" -v minimal -nologo
+Invoke-Dotnet publish Torch2.Web\Torch2.Web.csproj -c Release -o "$stage\Website" -v minimal -nologo
 foreach ($system in "win-x64", "linux-x64") {
-    Invoke-Dotnet publish IgniteManager\IgniteManager.csproj -c Release -r $system --self-contained false -o "$stage\Manager-$system" -v minimal -nologo
+    Invoke-Dotnet publish Torch2.Manager\Torch2.Manager.csproj -c Release -r $system --self-contained false -o "$stage\Manager-$system" -v minimal -nologo
 }
 # The place where the manager looks for the server's program.
-Invoke-Dotnet publish IgniteSE1\IgniteSE1.csproj -c Release -o "$stage\Manager-win-x64\Hosts\SE1" -v minimal -nologo
+Invoke-Dotnet publish Torch2.SE1\Torch2.SE1.csproj -c Release -o "$stage\Manager-win-x64\Hosts\SE1" -v minimal -nologo
 # Off until somebody installs it on the website. The programs only learn to read these plugins.
 Copy-Item LegacyTorch\bin\Loaders "$stage\Manager-win-x64\AddOns" -Recurse
 foreach ($program in "Website", "Manager-win-x64") { Copy-Item LegacyTorch\bin\PluginFormats "$stage\$program" -Recurse }
@@ -130,7 +130,7 @@ foreach ($folder in Get-ChildItem $stage -Directory) { Copy-Item LICENSE, THIRD-
 $gameFiles = @(Get-ChildItem $stage -Recurse -File | Where-Object { Test-Path -LiteralPath "$game\$($_.Name)" } | Where-Object { $_.Name -match '^(Sandbox|SpaceEngineers|VRage|Havok)' })
 if ($gameFiles) { throw "The game's files got into the packages: $($gameFiles.FullName -join ', ')" }
 
-$wrong = @(Get-ChildItem $stage -Recurse -File -Include Ignite*.exe, Ignite*.dll, Torch*.dll | Where-Object { $_.VersionInfo.FileVersion -ne $Version.Split("-")[0] })
+$wrong = @(Get-ChildItem $stage -Recurse -File -Include Torch2*.exe, Torch2*.dll, Torch*.dll | Where-Object { $_.VersionInfo.FileVersion -ne $Version.Split("-")[0] })
 if ($wrong) { throw "These files don't have version ${Version}: $($wrong.FullName -join ", ")" }
 
 foreach ($folder in Get-ChildItem $stage -Directory) {

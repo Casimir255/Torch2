@@ -11,7 +11,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <!-- The website brings these itself, so they don't go in the plugin's folder. -->
-    <ProjectReference Include="..\..\IgniteWebUI\IgniteWebUI.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="..\..\Torch2.Web\Torch2.Web.csproj" Private="false" ExcludeAssets="runtime" />
   </ItemGroup>
 
 </Project>

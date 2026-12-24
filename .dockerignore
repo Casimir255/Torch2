@@ -4,9 +4,9 @@
 !LICENSE
 !THIRD-PARTY-NOTICES.md
 !LGPL-2.1.txt
-!IgniteAPI
-!IgniteManager
-!IgniteWebUI
+!Torch2.API
+!Torch2.Manager
+!Torch2.Web
 **/bin
 **/obj
 !obj/package/Manager-win-x64

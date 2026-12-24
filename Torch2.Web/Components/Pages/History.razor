@@ -1,0 +1,16 @@
+@page "/history"
+@attribute [Needs(Permissions.Administrator, Permissions.ViewHistory)]
+@using Torch2.Web.Components.Access
+@inject MyAccess Access
+
+<PageHeader Title="History" Description="Who did what on this website and its servers in the last three months." />
+
+<HistoryList ServerIds="_servers" ShowServers="true" />
+
+@code {
+    // Only administrators see what is about the whole website, or about servers that are gone.
+    private IReadOnlyCollection<string>? _servers;
+
+    protected override void OnInitialized() =>
+        _servers = Access.Can(Permissions.Administrator) ? null : [.. Access.Servers.Where(s => Access.Can(Permissions.ViewHistory, s)).Select(s => s.InstanceID)];
+}

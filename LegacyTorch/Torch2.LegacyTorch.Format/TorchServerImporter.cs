@@ -9,10 +9,10 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Xml;
 using System.Xml.Linq;
-using IgniteAPI.Games;
-using IgniteAPI.Imports;
-using IgniteAPI.Models.SE1;
-using IgniteAPI.Plugins;
+using Torch2.API.Games;
+using Torch2.API.Imports;
+using Torch2.API.Models.SE1;
+using Torch2.API.Plugins;
 
 namespace Torch2.LegacyTorch
 {

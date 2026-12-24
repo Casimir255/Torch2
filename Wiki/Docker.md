@@ -46,7 +46,7 @@ docker run -d --name torch2-manager --hostname torch2-manager -m 8g --cpus 4 --s
 Link it with a code from the **Machines** page, then restart it:
 
 ```powershell
-docker exec torch2-manager IgniteManager.exe enroll <website> <code>
+docker exec torch2-manager Torch2.Manager.exe enroll <website> <code>
 ```
 
 ```powershell
@@ -61,7 +61,7 @@ It can't run Space Engineers servers. To start it together with the website:
 
 ```sh
 docker compose -f Docker/docker-compose.yml --profile manager up -d --build
-docker compose -f Docker/docker-compose.yml exec manager ./IgniteManager enroll http://website:7076 <code> --allow-http
+docker compose -f Docker/docker-compose.yml exec manager ./Torch2.Manager enroll http://website:7076 <code> --allow-http
 docker compose -f Docker/docker-compose.yml restart manager
 ```
 

@@ -1,0 +1,391 @@
+@page "/instances/{InstanceId}/files"
+@attribute [Needs(Permissions.ReadFiles)]
+@using System.Text.Json
+@using Torch2.API.Machines
+@using Torch2.Web.Components.Files
+@using Torch2.Web.Services.Files
+@layout InstanceLayout
+@implements IDisposable
+@inject InstanceManager Instances
+@inject InstanceCommandService Commands
+@inject MachineRegistry Machines
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject VisitorTime Times
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider Login
+@inject MyAccess Access
+
+<PageHeader Title="Files" Description="The files of this server, such as the settings of mods and plugins. Files that Torch2 looks after itself aren't shown." Help="@HelpTexts.Files">
+    @if (_instance != null)
+    {
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.History" OnClick="ShowChangesAsync">Recent changes</MudButton>
+        @if (File == null && _folder is { Locked: null } && MayChange)
+        {
+            <MudFileUpload T="IReadOnlyList<IBrowserFile>" @ref="_upload" MaximumFileCount="50" FilesChanged="UploadAsync" Disabled="_busy">
+                <CustomContent Context="upload">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.FileUpload" Disabled="_busy" OnClick="@upload.OpenFilePickerAsync">Upload</MudButton>
+                </CustomContent>
+            </MudFileUpload>
+        }
+    }
+</PageHeader>
+
+@if (_instance == null)
+{
+    <EmptyState Title="The files can't be shown" Description="That server doesn't exist." IsProblem="true" />
+    return;
+}
+
+@if (File != null)
+{
+    <FileEditor @ref="_editor" @key="(File, _editorVersion)" Server="_instance" Path="@File" BackLink="@FolderLink(Parent(File))" OnDownload="() => DownloadAsync(File)" />
+    return;
+}
+
+@if (_folder is { Shortcuts.Count: > 0 })
+{
+    <nav class="d-flex flex-wrap mb-4" style="gap: 8px" aria-label="Shortcuts">
+        @foreach (var shortcut in _folder.Shortcuts)
+        {
+            <MudButton @key="shortcut.Path" Href="@FolderLink(shortcut.Path)" Size="Size.Small" Variant="@(IsHere(shortcut) ? Variant.Filled : Variant.Outlined)"
+                       Color="@(IsHere(shortcut) ? Color.Primary : Color.Default)" aria-current="@(IsHere(shortcut) ? "page" : null)">@shortcut.Name</MudButton>
+        }
+    </nav>
+}
+
+@if (_problem != null)
+{
+    <EmptyState Title="The folder can't be shown" Description="@_problem" IsProblem="true">
+        <MudButton Variant="Variant.Outlined" OnClick="LoadAsync">Try again</MudButton>
+        @if (Current.Length > 0)
+        {
+            <MudButton Variant="Variant.Outlined" Href="@FolderLink("")">Server folder</MudButton>
+        }
+    </EmptyState>
+    return;
+}
+
+@if (_folder == null)
+{
+    <Loading Text="Loading the files..." />
+    return;
+}
+
+<div class="files-bar">
+    <nav aria-label="Folder">
+        @if (Current.Length == 0)
+        {
+            <b>Server folder</b>
+        }
+        else
+        {
+            <MudLink Href="@FolderLink("")">Server folder</MudLink>
+            var names = Current.Split('/');
+            @foreach (var (i, name) in names.Index())
+            {
+                <span class="muted" aria-hidden="true">/</span>
+                @if (i == names.Length - 1)
+                {
+                    <b>@name</b>
+                }
+                else
+                {
+                    <MudLink Href="@FolderLink(string.Join('/', names[..(i + 1)]))">@name</MudLink>
+                }
+            }
+        }
+    </nav>
+    @if (_folder.Entries.Count > 15)
+    {
+        <MudTextField @bind-Value="_search" Placeholder="Search this folder" Immediate="true" DebounceInterval="200" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Class="flex-grow-0" UserAttributes="@(new() { ["aria-label"] = "Search this folder" })" />
+    }
+</div>
+
+@if (_folder.Locked != null)
+{
+    <MudAlert Severity="Severity.Info" Class="mb-3">@_folder.Locked You can still look at the files and download them.</MudAlert>
+}
+@if (_uploading != null)
+{
+    <MudAlert Severity="Severity.Info" Class="mb-3">@_uploading</MudAlert>
+}
+
+@if (_folder.Entries.Count == 0)
+{
+    <EmptyState Title="This folder is empty" Description="Most mods and plugins make their files the first time the server runs with them." />
+}
+else if (Found.Count == 0)
+{
+    <EmptyState Title="No file matches your search" />
+}
+else
+{
+    <div class="panel files">
+        @foreach (var entry in Found.Take(_shown))
+        {
+            var path = Join(Current, entry.Name);
+            <div class="file" @key="path">
+                <MudIcon Icon="@(entry.IsFolder ? Icons.Material.Filled.Folder : Icons.Material.Outlined.Description)" Color="@(entry.IsFolder ? Color.Primary : Color.Default)" />
+                <div class="name">
+                    <a href="@(entry.IsFolder ? FolderLink(path) : FileLink(path))">@(entry.Label != null && entry.IsFolder ? entry.Label : entry.Name)</a>
+                    @if (entry.Label != null)
+                    {
+                        <span class="muted small">@(entry.IsFolder ? entry.Name : entry.Label)</span>
+                    }
+                </div>
+                @if (entry.IsWaiting)
+                {
+                    <StatusBadge Color="Color.Info" Text="Changes at next start" />
+                }
+                <span class="muted small size">@(entry.IsFolder ? "" : SizeText(entry.Size))</span>
+                <span class="muted small time">@Times.Local(entry.ModifiedUtc).ToString("yyyy-MM-dd HH:mm")</span>
+                @if (entry.IsFolder && (entry.IsFixed || entry.Locked != null || !MayChange))
+                {
+                    <span class="no-menu"></span>
+                }
+                else
+                {
+                    <MudMenu Icon="@Icons.Material.Filled.MoreHoriz" AriaLabel="@($"More for {entry.Name}")" Disabled="_busy">
+                        @if (!entry.IsFolder)
+                        {
+                            <MudMenuItem OnClick="() => DownloadAsync(path)">Download</MudMenuItem>
+                        }
+                        @if (!entry.IsFixed && entry.Locked == null && MayChange)
+                        {
+                            <MudMenuItem OnClick="() => RenameAsync(entry)">Rename</MudMenuItem>
+                            <MudMenuItem OnClick="() => DeleteAsync(entry)">Delete</MudMenuItem>
+                        }
+                    </MudMenu>
+                }
+            </div>
+        }
+        @if (Found.Count > _shown)
+        {
+            <MudButton FullWidth="true" OnClick="() => _shown += PageSize">Show more (@(Found.Count - _shown) left)</MudButton>
+        }
+    </div>
+}
+
+<style>
+    .files-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 40px; margin-bottom: 12px; }
+    .files-bar nav { display: flex; flex-wrap: wrap; gap: 6px; overflow-wrap: anywhere; }
+    .file { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto 80px 120px 48px; align-items: center; gap: 12px; min-height: 52px; padding: 2px 8px 2px 16px; }
+    .file + .file { border-top: 1px solid var(--mud-palette-lines-default); }
+    .file:hover { background: var(--mud-palette-action-default-hover); }
+    .file .name { display: flex; flex-direction: column; grid-column: 2; overflow-wrap: anywhere; }
+    .file .name a { color: inherit; }
+    .file .name a:hover { text-decoration: underline; }
+    .file .size { grid-column: 4; text-align: right; }
+    .file .time { grid-column: 5; }
+    .file > :last-child { grid-column: 6; }
+
+    @@media (max-width: 699.98px) {
+        .file { grid-template-columns: 24px minmax(0, 1fr) auto 48px; }
+        .file .size, .file .time { display: none; }
+        .file > :last-child { grid-column: 4; }
+    }
+</style>
+
+@code {
+    private const int PageSize = 200;
+
+    [Parameter] public string InstanceId { get; set; } = default!;
+    [SupplyParameterFromQuery] public string? Folder { get; set; }
+
+    /// <summary>The file that is open, or null to show the folder.</summary>
+    [SupplyParameterFromQuery] public string? File { get; set; }
+
+    private TorchInstance? _instance;
+    private FolderListing? _folder;
+    private (string Id, string Folder, bool IsOpen)? _loaded;
+    private string? _problem;
+    private string? _search;
+    private string? _uploading;
+    private int _shown = PageSize;
+    private int _editorVersion;
+    private bool _busy;
+    private ServerStatusEnum _status;
+    private FileEditor? _editor;
+    private MudFileUpload<IReadOnlyList<IBrowserFile>>? _upload;
+
+    private string Current => Folder ?? "";
+
+    private bool MayChange => Access.Can(Permissions.ChangeFiles, _instance);
+
+    private bool IsOn => _instance?.ServerStatus is not (null or ServerStatusEnum.Stopped or ServerStatusEnum.Offline);
+
+    private List<FileEntry> Found => string.IsNullOrWhiteSpace(_search) ? _folder!.Entries : [.. _folder!.Entries.Where(e =>
+        e.Name.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase) || e.Label?.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase) == true)];
+
+    protected override void OnInitialized() => Instances.OnChange += OnInstanceChanged;
+
+    public void Dispose() => Instances.OnChange -= OnInstanceChanged;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _instance = Instances.GetInstanceByID(InstanceId);
+        var wanted = (InstanceId, Current, File != null);
+        if (_instance == null || _loaded == wanted)
+            return;
+
+        _loaded = wanted;
+        _status = _instance.ServerStatus;
+        if (File != null)
+            return;
+        (_folder, _search, _shown) = (null, null, PageSize);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var asked = Current;
+        var result = await Machines.ExecuteAsync(Access.Caller, _instance!.MachineId, MachineOperations.ListFiles, _instance.InstanceID, new FileRequest { Path = asked });
+        if (asked != Current)
+            return; // Another folder was opened meanwhile.
+
+        _problem = result.Success ? null : result.Message ?? "The machine sent no answer.";
+        if (result.Success)
+            _folder = result.Data!.Value.Deserialize<FolderListing>(MachineProtocol.JsonOptions);
+    }
+
+    private void OnInstanceChanged(string id) => InvokeAsync(async () =>
+    {
+        if (_instance == null || id != _instance.InstanceID || Instances.GetInstanceByID(InstanceId) is not { } current)
+            return;
+
+        // Compared because the server's numbers arrive every second. What can be changed depends on what it is doing.
+        _instance = current;
+        if (_status == current.ServerStatus)
+            return;
+        _status = current.ServerStatus;
+        if (File == null)
+            await LoadAsync();
+        else if (_editor != null)
+            await _editor.RefreshAsync();
+        StateHasChanged();
+    });
+
+    private string FolderLink(string folder) => $"/instances/{InstanceId}/files" + (folder.Length > 0 ? $"?folder={Uri.EscapeDataString(folder)}" : "");
+
+    private string FileLink(string file) => $"/instances/{InstanceId}/files?file={Uri.EscapeDataString(file)}";
+
+    private bool IsHere(FileShortcut shortcut) => shortcut.Path.Equals(Current, StringComparison.OrdinalIgnoreCase);
+
+    private static string Join(string folder, string name) => folder.Length == 0 ? name : $"{folder}/{name}";
+
+    private static string Parent(string path) => path.Contains('/') ? path[..path.LastIndexOf('/')] : "";
+
+    private static string SizeText(long bytes) => bytes < 1024 ? $"{bytes} B" : bytes < 1 << 20 ? $"{bytes / 1024.0:0} KB" : $"{bytes / (double)(1 << 20):0.0} MB";
+
+    private async Task DownloadAsync(string path)
+    {
+        // Tried first, because a browser doesn't show why a download failed.
+        if ((await Commands.RunAsync(_instance, MachineOperations.ReadFile, new FileRequest { Path = path })).Success)
+            Navigation.NavigateTo(FileTransfers.Link(_instance!.InstanceID, path), forceLoad: true);
+    }
+
+    private async Task UploadAsync(IReadOnlyList<IBrowserFile>? files)
+    {
+        if (files is not { Count: > 0 })
+            return;
+
+        _busy = true;
+        var folder = Current;
+        try
+        {
+            var existing = files.Select(f => f.Name).Where(name => _folder!.Entries.Any(e => e.Name.Equals(name, StringComparison.OrdinalIgnoreCase))).ToList();
+            if (existing.Count > 0 && !await Dialogs.ConfirmAsync(existing.Count == 1 ? "Replace the file?" : $"Replace {existing.Count} files?",
+                    $"Already in this folder: {string.Join(", ", existing)}. You can undo this under Recent changes.", "Replace"))
+                return;
+
+            var atNextStart = false;
+            if (IsOn)
+            {
+                if (await ServerOnDialog.AskAsync(Dialogs) is not { } answer)
+                    return;
+                atNextStart = answer;
+            }
+
+            var user = (await Login.GetAuthenticationStateAsync()).User.Identity?.Name;
+            var done = 0;
+            foreach (var file in files)
+            {
+                if (file.Size > PlaceFileRequest.MaxBytes)
+                {
+                    Snackbar.Add($"{file.Name} is too big. It can be up to 500 MB.", Severity.Error);
+                    continue;
+                }
+
+                Show(file, 0);
+                await using var stream = file.OpenReadStream(PlaceFileRequest.MaxBytes);
+                var request = new PlaceFileRequest { Path = Join(folder, file.Name), Replace = existing.Contains(file.Name), AtNextStart = atNextStart, User = user };
+                if (await Machines.UploadAsync(Access.Caller, _instance!, stream, request, sent => Show(file, sent)) is { } problem)
+                    Snackbar.Add($"{file.Name}: {problem}", Severity.Error);
+                else
+                    done++;
+            }
+
+            if (done > 0)
+                Snackbar.Add((done == 1 ? "1 file uploaded." : $"{done} files uploaded.") + (atNextStart ? " It is used when the server starts again." : ""), Severity.Success);
+        }
+        catch (IOException)
+        {
+            Snackbar.Add("A file couldn't be read from your computer.", Severity.Error);
+        }
+        finally
+        {
+            (_busy, _uploading) = (false, null);
+            if (_upload != null)
+                await _upload.ClearAsync(); // Otherwise the same file can't be chosen again.
+        }
+
+        await LoadAsync();
+
+        void Show(IBrowserFile file, long sent)
+        {
+            _uploading = $"Uploading {file.Name}: {(file.Size == 0 ? 100 : 100 * sent / file.Size)}%";
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task RenameAsync(FileEntry entry)
+    {
+        var dialog = await Dialogs.ShowAsync<RenameFileDialog>($"Rename {entry.Name}", new DialogParameters<RenameFileDialog> { { d => d.Name, entry.Name } },
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true });
+        if (await dialog.Result is { Canceled: false, Data: string name })
+            await ChangeAsync(MachineOperations.RenameFile, new RenameFileRequest { Path = Join(Current, entry.Name), NewName = name }, "Renamed.");
+    }
+
+    private async Task DeleteAsync(FileEntry entry)
+    {
+        var text = (IsOn ? "The server is on, so a mod or plugin may make it again. " : "") + "You can undo this under Recent changes.";
+        if (await Dialogs.ConfirmAsync($"Delete {entry.Name}?", text, "Delete", destructive: true))
+            await ChangeAsync(MachineOperations.DeleteFile, new FileChangeRequest { Path = Join(Current, entry.Name) }, "Deleted.");
+    }
+
+    private async Task ChangeAsync(string operation, FileChangeRequest request, string done)
+    {
+        _busy = true;
+        if ((await Commands.RunAsync(_instance, operation, request)).Success)
+            Snackbar.Add(done, Severity.Success);
+        _busy = false;
+        await LoadAsync();
+    }
+
+    private async Task ShowChangesAsync()
+    {
+        var parameters = new DialogParameters<FileChangesDialog> { { d => d.Server, _instance }, { d => d.Undone, OnUndoneAsync } };
+        await Dialogs.ShowAsync<FileChangesDialog>("Recent changes", parameters, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true });
+    }
+
+    private Task OnUndoneAsync() => InvokeAsync(async () =>
+    {
+        if (File == null)
+            await LoadAsync();
+        else
+            _editorVersion++; // Opens the file again.
+        StateHasChanged();
+    });
+}

@@ -1,0 +1,94 @@
+@using Torch2.Web.Components.NavMenus
+@using Torch2.Web.Models.Contexts
+@inherits LayoutComponentBase
+@layout MainLayout
+@inject NavigationManager Nav
+@inject InstanceManager InstanceManager
+@inject MyAccess Access
+@inject CurrentPage Page
+@implements IDisposable
+
+@* The server's name, state and pages. The menu around it stays the same as on every other page. *@
+@if (_instance is null || !Access.CanView(_instance))
+{
+    <PageTitle>Server not found</PageTitle>
+    <EmptyState Title="This server doesn't exist" Description="It may have been deleted, or its machine was removed." Icon="@Icons.Material.Outlined.SearchOff">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/">Go to the home page</MudButton>
+    </EmptyState>
+}
+else
+{
+    <CascadingValue Value="_context">
+        <div style="--page-top: 232px" @key="_context.InstanceId">
+            <div class="page-header server-header">
+                <div>
+                    <h1>@_instance.Name</h1>
+                    <ServerStatusBadge Status="_instance.ServerStatus" />
+                    @if (_instance.ServerStatus == ServerStatusEnum.Running)
+                    {
+                        <span class="muted small">for <Uptime Server="_instance" /></span>
+                    }
+                    <span class="muted small">@Summary(_instance)</span>
+                </div>
+                <div class="actions">
+                    <ServerActions Server="_instance" />
+                    <Hint About="@ServerStatusColors.Name(_instance.ServerStatus)" Text="@HelpTexts.Status(_instance.ServerStatus)" />
+                </div>
+            </div>
+
+            <InstanceNavMenu ServerId="@_context.InstanceId" Server="_instance" />
+
+            @if (Page.Type is { } type && !Access.MayOpen(type, _instance))
+            {
+                <NotAllowed />
+            }
+            else
+            {
+                @Body
+            }
+        </div>
+    </CascadingValue>
+}
+
+@code {
+    // The server in the address. Rendering uses the context instead, which only changes together with the page.
+    private string InstanceId =>
+        Nav.ToBaseRelativePath(Nav.Uri)
+            .Split('/', '?', '#')
+            .Where(part => part.Length > 0)
+            .ElementAtOrDefault(1) ?? "";
+
+    private TorchInstance? _instance;
+    private InstanceContext _context = new() { InstanceId = "" };
+
+    protected override void OnInitialized() => InstanceManager.OnChange += OnInstanceUpdated;
+
+    // This layout stays when the user goes from one server to another.
+    protected override void OnParametersSet()
+    {
+        if (_context.InstanceId == InstanceId)
+            return;
+
+        _context = new InstanceContext { InstanceId = InstanceId };
+        _instance = InstanceManager.GetInstanceByID(InstanceId);
+    }
+
+    /// <summary>What the server is busy with or why it failed, and where it is.</summary>
+    private static string Summary(TorchInstance server) => string.Join(" · ", new[]
+    {
+        server.StateMessage,
+        server.MachineName
+    }.Where(part => !string.IsNullOrWhiteSpace(part)));
+
+    private void OnInstanceUpdated(string updatedId) => InvokeAsync(() =>
+    {
+        var current = InstanceManager.GetInstanceByID(_context.InstanceId);
+        if (current?.InstanceID != updatedId && _instance?.InstanceID != updatedId)
+            return;
+
+        _instance = current;
+        StateHasChanged();
+    });
+
+    public void Dispose() => InstanceManager.OnChange -= OnInstanceUpdated;
+}

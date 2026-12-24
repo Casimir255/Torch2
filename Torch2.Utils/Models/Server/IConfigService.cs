@@ -1,0 +1,20 @@
+﻿using Torch2.Utils.Identification;
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace Torch2.Utils.Models.Server
+{
+    //Interface for the config service
+    public interface IConfigService
+    {
+        public InstanceIdentification Identification { get; }
+
+        public string InstanceName { get; }
+
+        public string SteamCMDPath { get; }
+
+        public string GamePath { get; }
+
+    }
+}

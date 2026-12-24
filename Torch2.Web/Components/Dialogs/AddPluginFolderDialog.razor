@@ -1,0 +1,59 @@
+@using Torch2.Web.Services.Plugins
+@inject ServerPluginService ServerPlugins
+@inject MyAccess Access
+
+<MudDialog>
+    <DialogContent>
+        <MudText Class="mb-4">For a plugin that you are making. The server loads it from the folder again at each start, so build it and restart the server to try a change.</MudText>
+        @if (Servers.Count > 1)
+        {
+            <MudSelect T="TorchInstance" @bind-Value="_server" Label="Server" Variant="Variant.Outlined" Class="mb-4" ToStringFunc="s => s?.Name" Disabled="_busy">
+                @foreach (var server in Servers)
+                {
+                    <MudSelectItem T="TorchInstance" Value="server" @key="server.InstanceID">@server.Name</MudSelectItem>
+                }
+            </MudSelect>
+        }
+        <MudTextField @bind-Value="_folder" Label="@(_server == null ? "Folder on the server's machine" : $"Folder on {_server.MachineName}")" Variant="Variant.Outlined" Immediate="true" AutoFocus="@(Servers.Count == 1)" Disabled="_busy"
+                      HelperText="The one with plugin.json and the plugin's DLL, usually its build output" OnKeyDown="OnKeyAsync" />
+        @if (_problem != null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-3" Style="overflow-wrap: anywhere">@_problem</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => MudDialog.Cancel()">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddAsync" Disabled="@(!CanAdd)">Add plugin</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] public IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>The servers to choose from. The dialog returns the chosen one.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<TorchInstance> Servers { get; set; } = [];
+
+    private TorchInstance? _server;
+    private string _folder = "";
+    private string? _problem;
+    private bool _busy;
+
+    private bool CanAdd => !_busy && _server != null && !string.IsNullOrWhiteSpace(_folder);
+
+    protected override void OnInitialized() => _server = Servers.Count == 1 ? Servers[0] : null;
+
+    private Task OnKeyAsync(KeyboardEventArgs key) =>
+        key.Key == "Enter" && CanAdd ? AddAsync() : Task.CompletedTask;
+
+    // Stays open when it doesn't work, so the path can be corrected.
+    private async Task AddAsync()
+    {
+        _busy = true;
+        var result = await ServerPlugins.UseFolderAsync(Access.Caller, _server!, _folder);
+        _busy = false;
+        if (result.Success)
+            MudDialog.Close(DialogResult.Ok(_server));
+        else
+            _problem = result.Message ?? "That didn't work.";
+    }
+}

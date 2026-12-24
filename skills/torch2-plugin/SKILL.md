@@ -1,6 +1,6 @@
 ---
 name: torch2-plugin
-description: Write, change, test and package server plugins for Torch2 (also called Ignite), the Space Engineers dedicated server manager with a website. Use it when someone wants a Torch2 plugin, chat or console commands, plugin settings, a plugin page on the website, or a Harmony patch on a Torch2 server, when a project references Torch2.PluginsAPI, or when such a plugin doesn't load.
+description: Write, change, test and package server plugins for Torch2 (also called Torch2), the Space Engineers dedicated server manager with a website. Use it when someone wants a Torch2 plugin, chat or console commands, plugin settings, a plugin page on the website, or a Harmony patch on a Torch2 server, when a project references Torch2.PluginsAPI, or when such a plugin doesn't load.
 license: Apache-2.0
 ---
 
@@ -22,7 +22,7 @@ This isn't the old Torch. `TorchPluginBase`, `ITorchBase`, `manifest.xml`, `Comm
 
 ## Steps
 
-1. **Find `Torch2.PluginsAPI.dll`.** It is next to `IgniteSE1.exe`: in `Hosts\SE1` in the manager's folder, or in `IgniteSE1\bin\Release` of a repository that was built. If you can't find it, ask where the manager is installed. It isn't on NuGet.
+1. **Find `Torch2.PluginsAPI.dll`.** It is next to `Torch2.SE1.exe`: in `Hosts\SE1` in the manager's folder, or in `Torch2.SE1\bin\Release` of a repository that was built. If you can't find it, ask where the manager is installed. It isn't on NuGet.
 2. **Copy `assets/RemindersPlugin`** and rename the project, the namespace, and `id`, `name`, `author` and `server` in `plugin.json`. Set `Torch2Folder` in the project file.
 3. **Write the plugin**, with the rules below.
 4. **Build** with `dotnet build -c Release`. The .NET SDK is enough, on any system. This makes the folder `bin\Release\net481`, which a server can load as it is, and `bin\<name>.zip` for the website.

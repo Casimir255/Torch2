@@ -1,0 +1,96 @@
+@using Torch2.API.Games
+@using Torch2.Web.Components.Mods
+@using Torch2.Web.Models.DTOs
+@using Torch2.Web.Services.ModServices
+@inject IModsService Mods
+@inject WorldModsService Worlds
+@inject ISnackbar Snackbar
+@inject MyAccess Access
+
+@* Chooses the mod list of one world. *@
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            @if (_lists == null)
+            {
+                <MudProgressLinear Indeterminate="true" />
+            }
+            else
+            {
+                <MudSelect T="int" Value="_choice" ValueChanged="Choose" Label="Mod list" Variant="Variant.Outlined"
+                           HelperText="Lists are shared: any number of servers can use the same one">
+                    <MudSelectItem T="int" Value="0">No list</MudSelectItem>
+                    @foreach (var list in _lists)
+                    {
+                        <MudSelectItem T="int" Value="list.Id">@list.Name (@list.Mods.Count mods)</MudSelectItem>
+                    }
+                </MudSelect>
+
+                @if (_choice == 0 && World.Mods.Installed is { Count: > 0 } installed)
+                {
+                    <MudCheckBox @bind-Value="_removeMods" T="bool" Dense="true" Label="@($"Also remove the {installed.Count} mod(s) this world has")" />
+                }
+
+                @if (Changes is { } changes)
+                {
+                    <ModChangesView Changes="changes" />
+                    @if (changes.Any)
+                    {
+                        <MudAlert Severity="@(changes.Removed.Count > 0 ? Severity.Warning : Severity.Info)" Dense="true">
+                            The mods load at the server's next start.
+                            @if (changes.Removed.Count > 0)
+                            {
+                                <text>Everything in the world that was built with the removed mods is deleted then. Only a backup can bring it back.</text>
+                            }
+                        </MudAlert>
+                    }
+                }
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="MudDialog.Cancel">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="@(Changes?.Removed.Count > 0 ? Color.Error : Color.Primary)" OnClick="SaveAsync" Disabled="@(_busy || _lists == null)">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] public IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter, EditorRequired] public ServerWorld World { get; set; } = default!;
+
+    private List<ModListDto>? _lists;
+    private int _choice;
+    private bool _removeMods;
+    private bool _busy;
+
+    private ModListDto? Chosen => _lists?.FirstOrDefault(l => l.Id == _choice);
+
+    private ModChanges? Changes => Chosen is { } list ? WorldModsService.GetChanges(World.Mods, WorldModsService.References(list))
+        : _removeMods ? WorldModsService.GetChanges(World.Mods, [])
+        : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var lists = await Mods.GetAllModListsAsync();
+        _choice = WorldModsService.FindList(World.Mods, lists)?.Id ?? 0;
+        _lists = [.. lists.OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    private void Choose(int id)
+    {
+        _choice = id;
+        _removeMods = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        var result = Chosen is { } list ? await Worlds.UseListAsync(Access.Caller, World, list) : await Worlds.UseNoListAsync(Access.Caller, World, _removeMods);
+        _busy = false;
+        if (result.Success)
+            MudDialog.Close(DialogResult.Ok(true));
+        else
+            Snackbar.Add(result.Message ?? "That didn't work.", Severity.Error);
+    }
+}

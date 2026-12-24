@@ -1,0 +1,62 @@
+@using System.Text.Json
+@using Torch2.API.Games
+@using Torch2.API.Machines
+@inject InstanceManager Instances
+@inject InstanceCommandService Commands
+
+@* Runs commands on a server. The arrow keys bring back earlier ones. *@
+@if (_answer != null)
+{
+    <pre class="console-answer" role="status">@_answer</pre>
+}
+<form class="console-box" @onsubmit="RunAsync">
+    <MudTextField @bind-Value="_text" Immediate="true" OnKeyDown="Recall" Placeholder="Type a command, or help" aria-label="Command"
+                  Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="_busy" autocomplete="off" spellcheck="false" />
+    @* Never disabled while there is no text yet, because Enter does nothing in a form with a disabled button. *@
+    <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Disabled="_busy">Run</MudButton>
+    <Hint About="Commands" Text="@HelpTexts.Commands" />
+</form>
+
+@code {
+    [Parameter, EditorRequired] public string ServerId { get; set; } = "";
+
+    private readonly List<string> _history = [];
+    private int _position;
+    private string _text = "";
+    private string? _answer;
+    private bool _busy;
+
+    private async Task RunAsync()
+    {
+        var text = _text.Trim();
+        if (_busy || text.Length == 0)
+            return;
+
+        if (_history.LastOrDefault() != text)
+            _history.Add(text);
+        _position = _history.Count;
+        _busy = true;
+        var result = await Commands.RunAsync(Instances.GetInstanceByID(ServerId), MachineOperations.InvokeFeature, new FeatureRequest
+        {
+            Feature = WellKnownFeatures.Console,
+            Action = "send",
+            Args = JsonSerializer.SerializeToElement(new { text })
+        });
+        _busy = false;
+        if (!result.Success)
+            return; // The text stays, and a message says why.
+
+        _text = "";
+        _answer = result.Message?.Trim() is { Length: > 0 } answer ? answer : null;
+    }
+
+    private void Recall(KeyboardEventArgs e)
+    {
+        var to = e.Key switch { "ArrowUp" => _position - 1, "ArrowDown" => _position + 1, _ => -1 };
+        if (to < 0 || to > _history.Count)
+            return;
+
+        _position = to;
+        _text = to < _history.Count ? _history[to] : "";
+    }
+}

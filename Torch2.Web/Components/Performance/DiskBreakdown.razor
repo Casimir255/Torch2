@@ -1,0 +1,27 @@
+@using Torch2.API.Machines
+@inject VisitorTime Times
+@* What a server's disk space is used for, from the last hourly measurement. *@
+<h3>What takes up the space</h3>
+<div class="use-rows">
+    @foreach (var part in PerformanceText.DiskParts(Disk))
+    {
+        <UseRow @key="part.Name" Name="@part.Name" Text="@PerformanceText.PartSize(part.Bytes)" Value="part.Bytes" Whole="Disk.Total" />
+    }
+</div>
+@if (Shared.Count > 0)
+{
+    <h3>Shared by all servers of the machine</h3>
+    <p class="muted">Not counted in this server's disk space.</p>
+    <div class="use-rows">
+        @foreach (var folder in Shared.OrderByDescending(s => s.Bytes))
+        {
+            <UseRow @key="folder.Name" Name="@folder.Name" Text="@PerformanceText.PartSize(folder.Bytes)" Value="folder.Bytes" Whole="Shared.Sum(s => s.Bytes)" IsQuiet="true" />
+        }
+    </div>
+}
+<p class="muted">Measured @Times.Ago(Disk.MeasuredUtc), once an hour.</p>
+
+@code {
+    [Parameter, EditorRequired] public ServerDiskUse Disk { get; set; } = default!;
+    [Parameter, EditorRequired] public List<FolderSize> Shared { get; set; } = [];
+}

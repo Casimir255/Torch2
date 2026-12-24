@@ -1,0 +1,24 @@
+@using Torch2.API.Machines
+@* The two parts of a server's memory that can be told apart. *@
+@{
+    var total = Server.Now.Memory ?? 0;
+}
+<h3>What uses the memory</h3>
+@if (Server.ManagedMemory is { } reported)
+{
+    // The two are measured at slightly different moments.
+    var code = Math.Min(reported, total);
+    <div class="use-rows">
+        <UseRow Name="Game code, mods and plugins" Text="@PerformanceText.PartSize(code)" Value="code" Whole="total" />
+        <UseRow Name="Physics, engine and loaded files" Text="@PerformanceText.PartSize(total - code)" Value="total - code" Whole="total" />
+    </div>
+    <p class="muted">This is an estimate. The game can't tell how much each mod or plugin uses.</p>
+}
+else
+{
+    <p class="muted">This server doesn't report it. It needs to be running, with the newest version of its server program.</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public ServerPerformance Server { get; set; } = default!;
+}

@@ -1,10 +1,10 @@
 using System.Text.Json;
-using IgniteAPI.Links;
-using IgniteAPI.Machines;
-using IgniteAPI.Models.SE1;
-using IgniteAPI.Plugins;
+using Torch2.API.Links;
+using Torch2.API.Machines;
+using Torch2.API.Models.SE1;
+using Torch2.API.Plugins;
 
-// Stands in for a game server in the manager's tests. With a link it behaves like IgniteSE1, and without one it is
+// Stands in for a game server in the manager's tests. With a link it behaves like Torch2.SE1, and without one it is
 // a plain console program that echoes its input.
 if (args.Contains("--crash"))
     return 3;

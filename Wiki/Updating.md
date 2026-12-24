@@ -10,13 +10,13 @@ Update the website and all managers together. When their versions don't fit, the
 ## The website
 
 1. Close it.
-2. Unzip the new version over the old folder. Your settings are in `IgniteWebUI.yml` and your data is in `Data`. The download contains neither.
+2. Unzip the new version over the old folder. Your settings are in `website.yml` and your data is in `Data`. The download contains neither.
 3. Start it.
 
 ## A manager
 
 1. Close it with Ctrl+C, or stop the service.
-2. Unzip the new version over the old folder. Your servers are in `Data`, and the settings are in `manager.yml`. The Windows download includes the matching `IgniteSE1` in `Hosts/SE1`.
+2. Unzip the new version over the old folder. Your servers are in `Data`, and the settings are in `manager.yml`. The Windows download includes the matching `Torch2.SE1` in `Hosts/SE1`.
 3. Start it.
 
 If a machine uses an [add-on](Old-Torch-plugins), open **Add-ons** in its menu afterwards. It offers an update when the manager came with a newer one.

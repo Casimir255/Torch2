@@ -1,0 +1,119 @@
+@using Torch2.Web.Models.Contexts
+@inject WidgetCatalog Catalog
+@inject InstanceManager Servers
+@inject MyAccess Access
+@using Torch2.Web.Components.NavMenus
+@inject ILogger<WidgetFrame> Logger
+
+<header>
+    <MudIcon Icon="@(_type?.Info.Icon ?? Icons.Material.Filled.ExtensionOff)" Size="Size.Small" Color="Color.Primary" />
+    <h2>@(Placement.Title ?? _type?.Info.Name ?? "Missing widget")@if (_target != null)
+        {<span>&nbsp;@_target</span>}
+    </h2>
+    @if (Editing)
+    {
+        @if (_type != null)
+        {
+            <MudIconButton Icon="@Icons.Material.Filled.Settings" Size="Size.Small" title="Settings" aria-label="Settings" OnClick="OnSettings" />
+        }
+        <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" title="Remove" aria-label="Remove" OnClick="OnRemove" />
+    }
+    else if (_type?.Info.Link is { } link && (SitePages.Find(link) is not { } page || Access.MayOpen(page.Page)))
+    {
+        <MudIconButton Icon="@Icons.Material.Filled.OpenInNew" Size="Size.Small" title="Open page" aria-label="Open page" Href="@link" />
+    }
+</header>
+<div class="widget-body">
+    @if (_type == null)
+    {
+        <div class="widget-empty">The plugin with "@Placement.Type" isn't installed.</div>
+    }
+    else if (_isHidden)
+    {
+        <div class="widget-empty">It is about a server that you can't see.</div>
+    }
+    else if (_missing != null)
+    {
+        <div class="widget-empty">
+            @if (MayEdit)
+            {
+                <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="OnSettings">@_missing.Info.Empty</MudButton>
+            }
+            else
+            {
+                @:This widget isn't set up yet.
+            }
+        </div>
+    }
+    else
+    {
+        <ErrorBoundary @key="Placement.Settings">
+            <ChildContent>
+                <DynamicComponent Type="_type.Component" Parameters="_values" />
+            </ChildContent>
+            <ErrorContent Context="error">
+                @{ LogOnce(error); }
+                <div class="widget-empty">This widget stopped working. The website's log says why.</div>
+            </ErrorContent>
+        </ErrorBoundary>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public WidgetPlacement Placement { get; set; } = default!;
+    [Parameter] public bool Editing { get; set; }
+
+    /// <summary>False when this person can't change the dashboard.</summary>
+    [Parameter] public bool MayEdit { get; set; } = true;
+    [Parameter] public EventCallback OnSettings { get; set; }
+    [Parameter] public EventCallback OnRemove { get; set; }
+    [CascadingParameter] public InstanceContext? Page { get; set; }
+
+    private WidgetType? _type;
+    private Dictionary<string, object?> _values = [];
+    private IReadOnlyDictionary<string, System.Text.Json.JsonElement>? _shownSettings;
+    private string? _shownTitle;
+    private string? _target;
+    private WidgetSetting? _missing;
+    private bool _isHidden;
+    private bool _wasEditing;
+    private bool _changed;
+    private Exception? _logged;
+
+    // Moving a widget only changes the element around this one, so its content isn't drawn again.
+    protected override bool ShouldRender() => _changed;
+
+    protected override void OnAfterRender(bool firstRender) => _changed = false;
+
+    protected override void OnParametersSet()
+    {
+        _changed |= _wasEditing != Editing || _shownTitle != Placement.Title;
+        _wasEditing = Editing;
+        _shownTitle = Placement.Title;
+        if (ReferenceEquals(_shownSettings, Placement.Settings))
+            return;
+
+        _changed = true;
+        _shownSettings = Placement.Settings;
+        _type = Catalog.Find(Placement.Type);
+        _values = _type?.ReadSettings(Placement) ?? [];
+        _target = null;
+        _isHidden = false;
+        _missing = _type?.MissingSetting(Placement, Page != null);
+        foreach (var setting in _type?.Settings.Where(s => s.Info.Options != null) ?? [])
+        {
+            if (_values[setting.Name] is not string { Length: > 0 } value)
+                continue;
+            _isHidden |= Servers.GetInstanceByID(value) is { } server && !Access.CanView(server);
+            _target ??= Catalog.OptionsOf(setting, Access).FirstOrDefault(o => o.Value == value)?.Label;
+        }
+    }
+
+    private void LogOnce(Exception error)
+    {
+        if (ReferenceEquals(_logged, error))
+            return;
+        _logged = error;
+        Logger.LogError(error, "The widget {Widget} stopped working", Placement.Type);
+    }
+}

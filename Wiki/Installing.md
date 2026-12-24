@@ -20,7 +20,7 @@ The manager also runs on Linux (`Torch2-Manager-linux-x64`), but Space Engineers
 ## 1. Start the website
 
 1. Download `Torch2-Website` from the [releases](https://github.com/Casimir255/Torch2/releases) and unzip it.
-2. Start `IgniteWebUI.exe`. Its window shows a **setup code**.
+2. Start `Torch2.Web.exe`. Its window shows a **setup code**.
 3. Open `http://localhost:7076` on the same computer.
 4. Enter the setup code, and choose a name and a password of at least 10 characters.
 
@@ -36,10 +36,10 @@ The setup guide opens after you create your account. It shows the right command 
 2. Open a terminal in its folder and run the command from the guide. It looks like this:
 
    ```powershell
-   .\IgniteManager enroll http://localhost:7076 ABCD-EFGH-JKMN
+   .\Torch2.Manager enroll http://localhost:7076 ABCD-EFGH-JKMN
    ```
 
-3. Start `IgniteManager.exe` and keep it open.
+3. Start `Torch2.Manager.exe` and keep it open.
 
 To add more computers later, use **Add machine** on the **Machines** page. A code works once, for 15 minutes.
 
@@ -67,14 +67,14 @@ The manager itself needs no open port, because it connects out to the website.
 In a terminal opened as administrator:
 
 ```powershell
-sc.exe create IgniteManager binPath= "C:\Ignite\IgniteManager.exe" start= auto
+sc.exe create Torch2.Manager binPath= "C:\Torch2\Torch2.Manager.exe" start= auto
 ```
 
 Use the folder where your manager is. The service's account needs access to that folder, and to a second backup folder if you use one.
 
 ### Linux (systemd)
 
-Use a unit with `Type=notify` and `ExecStart=/opt/ignite/IgniteManager`.
+Use a unit with `Type=notify` and `ExecStart=/opt/torch2/Torch2.Manager`.
 
 - If servers should keep running when the manager closes, add `KillMode=process`.
 - If servers need more than 90 seconds to save and stop, set a longer `TimeoutStopSec`.

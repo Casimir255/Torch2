@@ -17,7 +17,7 @@ The manager's own log is in the `Logs` folder next to it.
 ## Space Engineers isn't available on a machine
 
 - The machine has to run Windows.
-- The manager needs `IgniteSE1.exe` in `Hosts/SE1`. It is in the Windows download. If you built the manager yourself, copy it there or change `sE1HostPath` in `manager.yml`.
+- The manager needs `Torch2.SE1.exe` in `Hosts/SE1`. It is in the Windows download. If you built the manager yourself, copy it there or change `sE1HostPath` in `manager.yml`.
 
 ## My server doesn't start
 

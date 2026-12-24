@@ -1,0 +1,106 @@
+@inject MachineKeys Keys
+@inject MachineRegistry Machines
+@inject NavigationManager Navigation
+@inherits RefreshingComponent
+
+@* How to get a manager running and linked. The guide moves on by itself when it connects. *@
+@foreach (var machine in Machines.Machines)
+{
+    <MudAlert Severity="Severity.Warning" Dense="true" @key="machine.Id">
+        @machine.Info.MachineName is connected, but it can't run a game server.
+        @machine.Info.Games.FirstOrDefault(g => !g.IsAvailable)?.UnavailableReason
+    </MudAlert>
+}
+
+<p>The manager is the program that installs and runs your game servers. Space Engineers needs a Windows computer.</p>
+
+<MudToggleGroup T="Place" @bind-Value="_place" Color="Color.Primary" Size="Size.Small" CheckMark="false" Class="places" aria-label="Where should the game servers run?">
+    <MudToggleItem Value="Place.Here" Text="Same computer as this website" />
+    <MudToggleItem Value="Place.Other" Text="Another computer" />
+    <MudToggleItem Value="Place.Docker" Text="Docker" />
+</MudToggleGroup>
+
+@if (_place != Place.Here)
+{
+    <MudTextField @bind-Value="_website" Immediate="true" Label="Address of this website" Variant="Variant.Outlined" Margin="Margin.Dense"
+                  Placeholder="http://192.168.1.20:7076"
+                  HelperText="@(_place == Place.Docker ? "As the container reaches it, so not localhost." : "As the other computer reaches it.")" />
+}
+
+<ol class="instructions">
+    @if (_place == Place.Docker)
+    {
+        <li>
+            Build and start the manager's container on a Windows computer, as the <a href="@(Repository)#docker" target="_blank" rel="noopener">Docker part of the README</a> says.
+        </li>
+        <li>Link it to this website: @Command("docker exec torch2-manager Torch2.Manager.exe")</li>
+        <li>Restart it: <CopyText Text="docker restart torch2-manager" /></li>
+    }
+    else
+    {
+        <li>
+            Download <strong>Torch2-Manager-win-x64</strong> from the <a href="@(Repository)/releases" target="_blank" rel="noopener">releases</a> and unzip it.
+            It also needs the <a href="https://dotnet.microsoft.com/download/dotnet/10.0" target="_blank" rel="noopener">.NET 10 Runtime</a>.
+        </li>
+        <li>Right-click an empty spot in its folder, choose <strong>Open in Terminal</strong>, and run: @Command(".\\Torch2.Manager")</li>
+        <li>Start <strong>Torch2.Manager.exe</strong> and keep it open. If it was already running, close it first.</li>
+    }
+</ol>
+
+@if (_place != Place.Here && EnrollCommand.IsUnencrypted(Website))
+{
+    <p class="muted small">This address isn't encrypted, so only use it in a network you trust. That is what <code>--allow-http</code> confirms.</p>
+}
+
+<p class="waiting" role="status">
+    <MudProgressCircular Indeterminate="true" Size="Size.Small" Color="Color.Primary" />
+    @(_linked == null ? "Waiting for the manager..." : $"{_linked} is linked. Waiting for its manager to start...")
+</p>
+
+@code {
+    private const string Repository = "https://github.com/Casimir255/Torch2";
+
+    private enum Place { Here, Other, Docker }
+
+    private Place _place;
+    private string? _website;
+    private string? _code;
+    private string? _linked;
+    private Timer? _newCode;
+
+    private string Website => _place == Place.Here ? EnrollCommand.OnThisComputer(Navigation.BaseUri) : _website?.Trim() ?? "";
+
+    private RenderFragment Command(string program) =>
+        !EnrollCommand.IsAddress(Website) ? @<p class="muted">Enter the website's address above first.</p>
+        : _code == null ? @<p class="muted">Loading...</p>
+        : @<CopyText Text="@EnrollCommand.Create(program, Website, _code)" />;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _website = EnrollCommand.ForOtherComputers(Navigation.BaseUri, Environment.MachineName,
+            Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true");
+
+        // The page is first drawn once without a connection to the browser, and that copy is thrown away.
+        if (!RendererInfo.IsInteractive)
+            return;
+
+        // A download can take longer than a code lasts. The one that was on the page keeps working for a while.
+        _code = Keys.CreateCode();
+        _newCode = new Timer(_ => { _code = Keys.CreateCode(); Refresh(); }, null, MachineKeys.CodeLifetime / 2, MachineKeys.CodeLifetime / 2);
+        Keys.Enrolled += OnEnrolled;
+        Machines.Changed += Refresh;
+        OnRemoved(() =>
+        {
+            _newCode.Dispose();
+            Keys.Enrolled -= OnEnrolled;
+            Machines.Changed -= Refresh;
+        });
+        _linked = (await Keys.ListAsync()).LastOrDefault(m => Machines.Find(m.Id) == null)?.Name;
+    }
+
+    private void OnEnrolled(string name)
+    {
+        _linked = name;
+        Refresh();
+    }
+}

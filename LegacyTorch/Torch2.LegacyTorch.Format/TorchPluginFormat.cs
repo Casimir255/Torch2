@@ -5,8 +5,8 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
-using IgniteAPI.Games;
-using IgniteAPI.Plugins;
+using Torch2.API.Games;
+using Torch2.API.Plugins;
 
 namespace Torch2.LegacyTorch
 {

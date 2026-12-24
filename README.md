@@ -27,7 +27,7 @@ You need a Windows computer for the game servers, with about 10 GB of free disk 
 
 1. Install the [.NET 10 runtimes](https://dotnet.microsoft.com/download/dotnet/10.0): **ASP.NET Core Runtime** for the website and **.NET Runtime** for the manager.
 2. Download `Torch2-Website` and `Torch2-Manager-win-x64` from the [releases](https://github.com/Casimir255/Torch2/releases) and unzip each into its own folder.
-3. Start `IgniteWebUI.exe` and open `http://localhost:7076`. Create your account with the setup code from its window.
+3. Start `Torch2.Web.exe` and open `http://localhost:7076`. Create your account with the setup code from its window.
 4. Follow the setup guide on the website. It connects the manager, creates a server and starts it.
 
 [Installing](https://github.com/Casimir255/Torch2/wiki/Installing) has every step, and also covers a second computer, Linux and Docker.
@@ -40,9 +40,9 @@ The website also runs in Docker, and so does the manager, with Windows container
 
 | Program | Where it runs | What it does |
 |---|---|---|
-| `IgniteWebUI` | One place | The website |
-| `IgniteManager` | Every computer with game servers | Installs, starts and watches the servers |
-| `IgniteSE1` | Started by the manager, Windows only | One Space Engineers server |
+| `Torch2.Web` | One place | The website |
+| `Torch2.Manager` | Every computer with game servers | Installs, starts and watches the servers |
+| `Torch2.SE1` | Started by the manager, Windows only | One Space Engineers server |
 
 The manager connects out to the website, so only the game ports of your servers have to be open to players.
 
@@ -62,7 +62,7 @@ The [wiki](https://github.com/Casimir255/Torch2/wiki) explains every page. Good 
 You need Windows and the .NET 10 SDK. This downloads the game's files into a folder you choose, builds and tests everything, and puts the zip files in `Output`:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File Build.ps1 -GameCache C:\Caches\ignite-se
+powershell -ExecutionPolicy Bypass -File Build.ps1 -GameCache C:\Caches\torch2-se
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) before you send a change.

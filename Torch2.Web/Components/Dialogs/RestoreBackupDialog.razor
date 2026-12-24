@@ -1,0 +1,37 @@
+@using Torch2.API.Machines
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            <MudText>Everything that happened in @Backup.World after @When will be undone. The world as it is now is backed up first, so you can change your mind.</MudText>
+            @if (IsRunning)
+            {
+                <MudText Class="mud-text-secondary">Players online get a one minute warning. Then the server stops, goes back and starts again.</MudText>
+            }
+            <MudCheckBox @bind-Value="_withSettings" Label="Also bring back the server settings from then" Color="Color.Primary" />
+            @if (Backup.HasServerFiles)
+            {
+                <div>
+                    <MudCheckBox @bind-Value="_withServerFiles" Label="Also bring back mod and plugin files of the whole server" Color="Color.Primary" />
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">These aren't part of the world, so its other worlds use them too. Files that came later stay.</MudText>
+                </div>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => Dialog.Close(DialogResult.Ok((_withSettings, _withServerFiles)))">Restore</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public WorldBackup Backup { get; set; } = default!;
+    [Parameter] public string When { get; set; } = "";
+
+    /// <summary>True when the server is running the world that is restored.</summary>
+    [Parameter] public bool IsRunning { get; set; }
+
+    private bool _withSettings;
+    private bool _withServerFiles;
+}

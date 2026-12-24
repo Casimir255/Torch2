@@ -1,0 +1,19 @@
+@page "/"
+@attribute [Needs()]
+@using Torch2.Web.Components.Dashboard
+@using Torch2.Web.Components.Setup
+@using Torch2.Web.Widgets
+@inject MyAccess Access
+
+@if (!Access.HasAnything)
+{
+    <WelcomeHome Ready="StateHasChanged" />
+    return;
+}
+
+<LowDiskWarnings />
+@if (Access.Can(Permissions.Administrator))
+{
+    <SetupReminder />
+}
+<DashboardGrid Id="@DefaultDashboards.HomeId" Title="Home" Default="DefaultDashboards.Home" />

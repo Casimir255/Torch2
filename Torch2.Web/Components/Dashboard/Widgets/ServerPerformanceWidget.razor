@@ -1,0 +1,61 @@
+@using System.Text.Json
+@using Torch2.API.Machines
+@using Torch2.Web.Components.Performance
+@inherits WidgetBase
+@inject InstanceManager Servers
+@inject MachineRegistry Machines
+@inject MyAccess Access
+@attribute [Widget("server.performance", "Performance", Category = WidgetCategories.OneServer, Description = "Processor, memory and disk space a server uses", Icon = Icons.Material.Filled.MonitorHeart, Width = 4, Height = 3)]
+
+@if (Servers.GetInstanceByID(ServerOrPage(Server)) is not { } server)
+{
+    <div class="widget-empty">This server is gone.</div>
+}
+else if (_report?.Servers.FirstOrDefault(s => s.ServerId == server.InstanceID) is not { } use)
+{
+    <div class="widget-empty">@(_problem ?? "Loading...")</div>
+}
+else
+{
+    <div class="use-rows">
+        <UseRow Name="Processor" Text="@(use.Now.Cpu is { } cpu ? PerformanceText.Percent(cpu) : use.IsOn ? "..." : "Off")" Value="use.Now.Cpu ?? 0" Whole="100" />
+        <UseRow Name="Memory" Text="@(use.Now.Memory is { } memory ? PerformanceText.Size(memory) : use.IsOn ? "..." : "Off")" Value="use.Now.Memory ?? 0" Whole="_report.TotalMemory" />
+        <UseRow Name="Disk" Text="@(use.Disk != null ? PerformanceText.Size(use.Disk.Total) : "...")" Value="use.Disk?.Total ?? 0" Whole="_report.TotalDisk" />
+    </div>
+    <a class="small" href="/instances/@server.GetShortId()/performance">See the history</a>
+}
+
+@code {
+    [Parameter, WidgetSetting("Server", Options = typeof(ServerOptions), Empty = "Choose a server", Required = true)] public string Server { get; set; } = "";
+
+    private PerformanceReport? _report;
+    private string? _problem;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        using var closed = new CancellationTokenSource();
+        var token = closed.Token;
+        OnRemoved(closed.Cancel);
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+        try
+        {
+            do
+            {
+                if (Servers.GetInstanceByID(ServerOrPage(Server)) is not { } server)
+                    continue;
+
+                var result = await Machines.ExecuteAsync(Access.Caller, server.MachineId, MachineOperations.GetPerformance, server.InstanceID, new PerformanceRequest());
+                _report = result.Success ? result.Data!.Value.Deserialize<PerformanceReport>(MachineProtocol.JsonOptions) : null;
+                _problem = result.Message;
+                Refresh();
+            }
+            while (await timer.WaitForNextTickAsync(token));
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+}

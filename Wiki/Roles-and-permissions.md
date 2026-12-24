@@ -81,7 +81,7 @@ The first user is the owner. The owner can do everything, and nobody else can ch
 If the owner can't sign in anymore, run this on the website's computer, in the website's folder:
 
 ```powershell
-.\IgniteWebUI set-owner <name>
+.\Torch2.Web set-owner <name>
 ```
 
 Restart the website after that.

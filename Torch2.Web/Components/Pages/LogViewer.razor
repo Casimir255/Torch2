@@ -1,0 +1,7 @@
+@page "/logs"
+@attribute [Needs(Permissions.ReadLogs, Permissions.ViewMachines)]
+@using Torch2.Web.Components.Live
+
+<PageTitle>Logs from all servers</PageTitle>
+
+<LogView Title="Logs from all servers" />

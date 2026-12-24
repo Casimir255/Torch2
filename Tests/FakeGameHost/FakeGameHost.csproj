@@ -9,7 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\IgniteAPI\IgniteAPI.csproj" />
+    <ProjectReference Include="..\..\Torch2.API\Torch2.API.csproj" />
   </ItemGroup>
 
 </Project>
