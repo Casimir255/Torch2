@@ -6,6 +6,7 @@ using IgniteManager.Configs;
 using IgniteManager.Files;
 using IgniteManager.Games.Apps;
 using IgniteManager.Games.SE1;
+using IgniteManager.Imports;
 using IgniteManager.Panel;
 using IgniteManager.Performance;
 using IgniteManager.Plugins;
@@ -85,6 +86,7 @@ public static class Program
 
         builder.Services.AddSingleton<ServerSupervisor>();
         builder.Services.AddSingleton<AddOnService>();
+        builder.Services.AddSingleton<ImportService>();
         builder.Services.AddSingleton<BackupStore>();
         builder.Services.AddSingleton<BackupService>();
 
