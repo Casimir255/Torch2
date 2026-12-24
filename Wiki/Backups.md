@@ -42,7 +42,7 @@ In the menu of a backup:
 
 ## Keep a second copy
 
-The backups are on the same computer as the server. If its disk breaks, both are gone. Under **More options**, set a **Second backup folder** on another drive or computer, and every backup is copied there. A manager that runs as a Windows service needs permission for that folder.
+The backups are on the same computer as the server. If its disk breaks, both are gone. Under **More options**, set a **Second backup folder** on another drive or computer, and every backup is copied there. A manager that runs as a Windows service needs permission for that folder. To set it, your [role](Roles-and-permissions) needs both **Delete backups** and **Download backups**.
 
 If you lose the first folder, copy the zip files to `Backups/<server's id>` in the manager's data folder.
 

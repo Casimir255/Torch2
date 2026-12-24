@@ -11,7 +11,7 @@ A server's **Console** page shows its log as it happens. **Logs** in the menu sh
 - Filter by level, such as **Warnings and errors**, by where a line comes from, or by text.
 - **Keen** is the game itself. **Ignite** is Torch2.
 - A long message shows its first line. Press the button next to it for the rest.
-- **Files** has the log files of each day, to download.
+- **Files** has the log files of each day, to download. Your [role](Roles-and-permissions) decides which ones you see. For the website, only administrators get more than its own log.
 
 ![Only warnings and errors](images/log-errors.png)
 

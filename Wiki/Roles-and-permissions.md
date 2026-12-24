@@ -15,7 +15,7 @@ These roles are only for the website. A player's rank in the game is something e
 
 ![Choosing the roles of a person](images/change-roles.png)
 
-Changes count at once, also on pages that are already open. Somebody without a role can sign in, but only sees a page that tells them to ask for one:
+Changes count at once, also on pages that are already open. A window that is open on them closes, so unsaved changes in it are lost. Somebody without a role can sign in, but only sees a page that tells them to ask for one:
 
 ![What somebody without a role sees](images/no-role.png)
 
@@ -41,7 +41,7 @@ Somebody with several roles can do everything that any of them allows.
 
 ### The order of roles
 
-Roles higher in the list are more powerful. People can only change roles and people below their own highest role, and can't give a permission they don't have. So nobody can give themselves more, or take rights from the people above them.
+Roles higher in the list are more powerful. People can only change roles and people below their own highest role, and can't give a permission they don't have. They also can't change a role or an exception in a way that takes something from people who aren't below them. The page then names the permission and the person. Administrators can do it.
 
 ## Exceptions on one server
 
@@ -92,7 +92,13 @@ The first user becomes the owner, and everyone else becomes an administrator. So
 
 ## History
 
-**History** shows who did what in the last 90 days. A server's own **History** tab shows only that server.
+**History** shows who did what in the last 90 days. A server's own **History** tab shows only that server. You can search for a person or for what they did.
+
+- It has what people changed, and what they downloaded: backups, files, logs and world settings.
+- It has every sign-in, and wrong passwords for names that exist. Wrong passwords show at most once every 5 minutes for each person.
+- Of a console command it only keeps the name, because the rest can be a password.
+- When a machine didn't answer, the entry says that nobody knows if it worked.
+- What the website does by itself, such as scheduled restarts, isn't in it.
 
 ![The history](images/history.png)
 
@@ -105,7 +111,7 @@ The first user becomes the owner, and everyone else becomes an administrator. So
 | **View server** | See the server, its state, worlds, mods, plugins and performance |  |
 | **Start and stop** | Start, stop, restart, and open for setup |  |
 | **Force stop** | End a stuck server without saving | Can lose progress |
-| **Change server settings** | Name, notes, restart times and the game's settings | Includes who is an admin in the game |
+| **Change server settings** | Name, notes, restart times and the game's settings. The game's own plugins also need Manage plugin library, and the world needs Manage worlds | Includes who is an admin in the game |
 | **Change the dashboard** | Move, add and remove the widgets everyone sees |  |
 | **View history** | See who did what on this server |  |
 | **Delete server** | Its backups only go too with Delete backups | Can't be undone |
@@ -141,8 +147,8 @@ The first user becomes the owner, and everyone else becomes an administrator. So
 |---|---|---|
 | **Make backups** | Make a backup now, and mark one to keep |  |
 | **Restore backups** | Go back to a backup, or open it as a new world | Replaces the world |
-| **Download backups** | Save a backup as a zip file | The whole world leaves the machine |
-| **Delete backups** | Delete backups and change how many are kept | Can't be undone |
+| **Download backups** | Save a backup as a zip file, and with Delete backups choose the second folder | The whole world leaves the machine |
+| **Delete backups** | Delete backups and change how many are kept. The second backup folder also needs Download backups | Can't be undone |
 
 ### Files
 
@@ -168,14 +174,14 @@ These don't belong to one server, so servers can't make exceptions for them.
 | **Administrator** | Everything, on every server, now and after updates | Full control |
 | **Create servers** | Add a new server on any machine |  |
 | **Manage mod lists** | Create, edit, merge and delete the shared lists |  |
-| **Manage plugin library** | Upload plugins, add one from a folder, and turn on website parts | Full control, because plugins are programs |
+| **Manage plugin library** | Upload plugins, add one from a folder, change the game's own ones, and turn on website parts | Full control, because plugins are programs |
 | **View machines** | Machines, their performance, and the logs of managers and the website |  |
-| **Manage machines** | Add and remove machines, their settings and add-ons | Can cut off all their servers |
+| **Manage machines** | Add and remove machines, their settings and add-ons | Can cut off all their servers, or connect a machine that isn't yours |
 | **Manage users** | Add and remove people, set new passwords, sign people out | Only people below them |
-| **Manage roles** | Edit and give roles, and make exceptions on servers | Only roles below theirs |
+| **Manage roles** | Edit and give roles, and make exceptions on servers | Only roles below theirs, and they can't take anything from people above them |
 | **Website settings** | Name, colours, home page, time to stay signed in, logs and HTTPS | Can make the website unreachable |
 | **Website backups** | Download a copy of the website's data | Full control, because it has everyone's scrambled passwords |
 
 ### Permissions of plugins
 
-A plugin can bring its own permissions. They are in a group with the plugin's name, on the **Roles** page and on the **Access** tabs. Only administrators have them until you turn them on for a role.
+A plugin can bring its own permissions. They are in a group called **Plugin:** and the plugin's name, on the **Roles** page and on the **Access** tabs. Only administrators have them until you turn them on for a role.

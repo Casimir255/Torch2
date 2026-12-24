@@ -214,6 +214,8 @@ async Task SaveAsync(IPage page, string name, int height = 900, int width = 1440
         return;
     await page.SetViewportSizeAsync(width, height);
     await page.WaitForTimeoutAsync(1000); // Charts and fonts.
+    // A window fades in, which takes longer on a busy computer. Some things, such as a loading bar, never stop moving.
+    await page.WaitForFunctionAsync("() => document.getAnimations().every(a => a.playState !== 'running' || a.effect.getComputedTiming().endTime === Infinity)");
     // The website runs on any free port here. On the pictures it has its normal address.
     await page.EvaluateAsync("""
         port => {
